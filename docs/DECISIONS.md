@@ -185,8 +185,11 @@ As of this document nothing has run on testnet. Update this table as issues clos
 | Uniswap position on Robinhood Chain testnet | Planned | [#12](https://github.com/r0bops/MakerMind/issues/12), [#14](https://github.com/r0bops/MakerMind/issues/14) |
 | x402 data purchase | Planned | [#19](https://github.com/r0bops/MakerMind/issues/19) |
 | Agent identity (HCS-14) | Planned | [#21](https://github.com/r0bops/MakerMind/issues/21) |
-| SaucerSwap V3 order-book quoting | Planned | No build issue yet |
-| 1inch Aqua strategy; Aqua0 policy API | Planned | No issue yet |
+| SaucerSwap V3 order-book quoting | Planned | [#27](https://github.com/r0bops/MakerMind/issues/27) |
+| 1inch Aqua strategy; Aqua0 policy API | Planned | [#28](https://github.com/r0bops/MakerMind/issues/28) |
+| Decision trail on HCS | Planned | [#24](https://github.com/r0bops/MakerMind/issues/24) |
+| Agents coordinating over HCS-10 | Planned | [#26](https://github.com/r0bops/MakerMind/issues/26) |
+| Owner dashboard and onboarding | Planned | [#25](https://github.com/r0bops/MakerMind/issues/25) |
 
 ### Edits the pitch PDF still needs
 - Page 1 and page 4: the template wording, per the decision above.
@@ -197,6 +200,9 @@ As of this document nothing has run on testnet. Update this table as issues clos
 
 ## Open questions
 
-1. **Which scenario opens the demo?** The 17 interviews were with forex-stablecoin LPs, but the headline scenario is a weekend equity shock. An FX version (a widening gap between on-chain and bank FX rates, or a redemption delay) tests the pain the interviewees described. Either keep the equity story and say why, or add the FX case to the replay.
-2. **Which stack?** The PRD builds on scaffold-hbar's `payments-scheduler` template with Foundry and HCS-10. [TECH_STACK.md](TECH_STACK.md) describes four Docker Compose services with PostgreSQL. They can coexist (the template for contracts and dashboard, the workers for agents), but the team should pick one description.
-3. **ENS track.** [TRACKS.md](TRACKS.md) lists ENS as a candidate. Neither the PRD nor any issue covers it.
+1. **Which scenario opens the demo?** (tracked in [#23](https://github.com/r0bops/MakerMind/issues/23)) The 17 interviews were with forex-stablecoin LPs, but the headline scenario is a weekend equity shock. An FX version (a widening gap between on-chain and bank FX rates, or a redemption delay) tests the pain the interviewees described. Either keep the equity story and say why, or add the FX case to the replay.
+
+## Decided
+
+- **One stack (4 Dec 2026).** scaffold-hbar with Foundry and the Docker Compose services with PostgreSQL are layers of the same system. The template supplies the contracts and the Next.js app; the decision and executor workers and PostgreSQL run beside them under Docker Compose. See [TECH_STACK.md](TECH_STACK.md).
+- **No ENS track (4 Dec 2026).** Agent identity uses Hedera's standards (HCS-14 identifiers linked to HCS-11 profiles). ENS is removed from [TRACKS.md](TRACKS.md).

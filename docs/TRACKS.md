@@ -6,7 +6,8 @@
 | --- | --- | --- |
 | Primary | Hedera · Smartest DeFi Agent | Let the agent choose and execute a DeFi action on Hedera testnet or mainnet. Show the market input, alternatives, risk decision, and resulting transaction. The public README must cover setup, architecture, and decision logic. |
 | Candidate | Uniswap Foundation · Build with Uniswap | Demonstrate a working Uniswap integration and point to its code and contracts. Include `FEEDBACK.md` in the repository and submit the developer feedback form with a link to that file. |
-| Candidate | ENS · Best Integration of AI Agents with ENSv2 | Demonstrate how a registered name resolving on Sepolia or Ethereum mainnet adds useful identity or discovery to the live product. |
+
+The ENS track is not targeted: agent identity uses Hedera's own standards (HCS-14 identifiers linked to HCS-11 profiles).
 
 For the Hedera demo, the PRD proposes live market data, spending limits, owner approval, HCS decision records, agent coordination, x402 data payments, and onchain agent identity. The bounty awards additional credit for these features when demonstrated. [Official prizes and qualifications](https://ethglobal.com/events/agenticmarkets/prizes) · [Uniswap feedback form](https://developers.uniswap.org/hackathon-feedback)
 

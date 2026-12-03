@@ -315,6 +315,8 @@ We start from Hedera's own tooling rather than an empty repo. This saves about 8
 | **Hedera harness** (`hedera-harness` plugin) [S30] | One **spec recipe** (`.harness/spec.yaml`) per P0 user journey, written with `/create-harness-spec`, audited with `/review-harness-spec`, checked with `check-spec.sh`, and run with `hedera-harness run --max-attempts 3`, using **Playwright smoke tests** | Adds automatic proof of the definition of done; repeatable checks before the demo |
 | **Custom Agent Kit plugin** (built with the `agent-kit-plugin` skill) | `makermind-saucerswap-lp`: tools for minting, increasing, decreasing, collecting and burning V2 positions through the vault. The official SaucerSwap plugin only does swaps. | Another contribution to the ecosystem |
 
+**One stack.** The template supplies the contracts (Foundry) and the Next.js app. The decision worker, executor worker and PostgreSQL sit beside them, and Docker Compose runs the app, both workers and the database locally. PostgreSQL holds working state (jobs, approvals, execution status) so a worker can restart safely; HCS holds the public record. [docs/TECH_STACK.md](docs/TECH_STACK.md) has the layer-by-layer view.
+
 **Hour-0 setup**
 ```bash
 npx scaffold-hbar@latest makermind --template payments-scheduler \
@@ -425,12 +427,14 @@ Plus: **dark/light mode**, keyboard-accessible controls, colour-blind-safe statu
 | Agent coordination | Off-chain API calls / plain HCS / **HCS-10** | HCS-10 connection topic | Coordination is consensus-ordered and uses an ecosystem standard; plain HCS as fallback |
 | Kill switch | Off-chain keeper / **HIP-1215 self-scheduling** | HIP-1215 | Doesn't depend on our servers being up; network-enforced |
 | Owner approval | Safe-style multisig / **ScheduleCreate + ScheduleSign** | Hedera scheduled transaction | Native, no extra contracts; signed in HashPack |
-| Identity | ERC-8004 / **HCS-14 + HCS-11** | HCS-14 (ERC-8004 as stretch) | Hedera-native, less work, links to HCS-10 topics [S15, S16] |
 | x402 asset | USDC / **HBAR** | HBAR for the demo (USDC optional) | No token association needed; fewer failure points |
 | Robinhood Chain venue | Mainnet / **self-deployed Uniswap v3 on testnet** | Testnet with real faucet stock tokens | No official testnet deployment [S20]; avoids eligibility restrictions [S6] |
 | Token standard on Hedera | ERC-20 / **HTS** | HTS | Matches SaucerSwap and SODAX assets |
 | Repo base | Empty repo / scaffold-hbar `blank` / **scaffold-hbar `payments-scheduler`** | `payments-scheduler` | Its HSS-scheduled `ScheduledVault` with pluggable strategies is already the shape of `MandateVault` and the heartbeat |
 | Solidity framework | Hardhat / **Foundry** | Foundry | Matches the template; fast fuzz tests for vault limits |
+| Off-chain state | HCS only / in-memory / **PostgreSQL + HCS** | PostgreSQL for working state, HCS for the public record | A restarted executor must know what it already submitted; HCS alone is too slow to query for that |
+| Local runtime | Separate processes / **Docker Compose** | Docker Compose: app, decision worker, executor worker, PostgreSQL | One command to run; same layout in CI replay |
+| Agent identity | ENS / **HCS-14 + HCS-11** | HCS-14 and HCS-11; the ENS track is not targeted. Registering in ERC-8004 on Hedera testnet stays an optional stretch [S15, S16] | Identity lives on the same network as the audit trail |
 | Acceptance testing | Manual QA / **Hedera harness recipes + Playwright** | Harness | Machine-checked definition of done; uses Hedera's own tooling |
 | SaucerSwap tooling for the agent | Official `saucer-swap-plugin` (swaps only) / **custom Agent Kit plugin** | Custom `makermind-saucerswap-lp` | Needs concentrated-liquidity position management; reusable by others |
 
