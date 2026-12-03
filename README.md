@@ -1,6 +1,7 @@
 # MakerMind independent product review
 
-[Read the four-page comparison of MakerMind as a finished product](Judging-Review.pdf)
+- [Finished-product evaluation](Judging-Review.pdf) — the independent scorecards, design findings and conditions that would restore credit.
+- [Review differentiators](Review-Differentiators.pdf) — the criterion-by-criterion comparison with the supplied external assessment. Page 2 gives the projected score after either fix and after both.
 
 The report follows the original pitch through the customer, product, market opportunity and architecture. Both columns apply the same rubric to the same finished multi-venue desk and protocol API. The team’s pitch contains no numerical ratings. The as-pitched column is the reviewer’s estimate with the product claims taken at face value. The reviewed column incorporates the technical findings.
 
