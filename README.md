@@ -1,25 +1,21 @@
-# MakerMind independent review
+# MakerMind independent product review
 
 [Read the six-page evaluation of the team’s PRD and revised pitch](Judging-Review.pdf)
 
-To compare both local branches, run `git diff --stat design...second-opinion`.
+This branch evaluates MakerMind as the finished product the team describes. An LP delegates bounded market-making decisions across separately funded venues. A protocol can consume the same financial decision as a signed policy through an API. Both uses benefit from the ability to decline an opportunity when holding the inventory has better expected value.
 
-MakerMind’s strongest idea is to compare providing liquidity with holding the same assets under the same owner limits. A judge can test that idea by changing one input and watching the agent choose a different action. The team’s reviewed branch contains a PRD, a pitch and a README heading. A working demonstration and its transaction evidence are the biggest outstanding items.
-
-| Independent assessment, 3 December 2026 | Result |
+| Framework | Finished-product assessment |
 |---|---|
-| Hedera Hackathon Submission Validator | **39/100** for the evidence available. The PRD addresses all ten sections of the planning template. |
-| Austin Griffith’s ETHGlobal judging aid | **4/10 provisional**. The six observable criteria average 3.5. Live presentation awaits judge notes or a transcript. |
+| Hedera hackathon rubric | **55 of 65 available weighted points** across Innovation, Feasibility, Execution, Integration and written Pitch. Validation and Success account for the remaining 35 points and depend on actual customer and network outcomes. |
+| Griffith ETHGlobal judging aid | **7.8/10** across Technicality, Originality, Practicality, UI/UX/DX and WOW. Demo and Presentation require observation. |
 
-The report includes both scorecards, a page-by-page pitch review, findings on custody and how the team benchmarks financial decisions, an assessment of each PRD section, three questions for the team and five changes ranked by likely scoring impact.
+The main technical exception is the PRD’s fallback that lets the executor own the LP position directly. That ownership prevents the vault from guaranteeing owner revocation over the position. The report also explains how to enforce a shared exposure cap, specify the unit behind a “60% reduction,” and require owner authorization for large moves.
 
-## The two views
+## The two branches
 
-- **Team’s design.** The original proposal builds a market-making desk for independent LPs and DeFi protocols across multiple venues. [Original PRD](https://github.com/r0bops/MakerMind/blob/cb7bac065b7486c2739927d77265b680a7e4239b/HACKATHON-PRD.md) · [Original pitch](https://github.com/r0bops/MakerMind/blob/cb7bac065b7486c2739927d77265b680a7e4239b/MakerMind_Pitch.pdf)
-- **Independent view.** Prove one owner-controlled SaucerSwap decision, verify the resulting balances and show that the owner can exit. A separate design note explores a narrower deadline-based first use case. [Independent design note](SECOND-OPINION.md)
+- `design` contains the team’s original documents at `cb7bac0`. [Original PRD](https://github.com/r0bops/MakerMind/blob/cb7bac065b7486c2739927d77265b680a7e4239b/HACKATHON-PRD.md) · [Original pitch](https://github.com/r0bops/MakerMind/blob/cb7bac065b7486c2739927d77265b680a7e4239b/MakerMind_Pitch.pdf)
+- `second-opinion` contains the independent evaluation of that same product. The supplied revised pitch expands the first-page tagline to include bootstrapped DeFi protocols. Its extracted text matches the original on pages 2–4. [Technical verdict](SECOND-OPINION.md)
 
-The evaluation uses the PRD at design commit `cb7bac0` and the supplied revised pitch. The revised PDF expands the page-one tagline to include bootstrapped DeFi protocols. The extracted text matches the branch pitch on pages 2–4.
+To compare the local branches, run `git diff --stat design...second-opinion`.
 
-## Judging sources
-
-The Hedera skills supply the planning template, 1–5 rating descriptors and weights. The Griffith skill supplies the repository scan, From Scratch check, 1–10 criteria and calibration. ETHGlobal publishes the event’s sponsor and submission requirements. [Hedera PRD skill](https://github.com/hedera-dev/hedera-skills/blob/8b1fccd8ccbbe73e928037b76028caf79900b12e/plugins/hackathon-helper/skills/hackathon-prd/SKILL.md) · [Hedera submission validator](https://github.com/hedera-dev/hedera-skills/blob/8b1fccd8ccbbe73e928037b76028caf79900b12e/plugins/hackathon-helper/skills/validate-submission/SKILL.md) · [Griffith judging skill](https://github.com/austintgriffith/ethglobal-judge/blob/5e8671ec089b2fd5268025374328668c549d5b47/skill/SKILL.md) · [Event prizes](https://ethglobal.com/events/agenticmarkets/prizes) · [Submission guide](https://ethglobal.com/events/agenticmarkets/info/details)
+The report uses the pinned local judging skills and the organizer’s event rules. [Hedera PRD skill](https://github.com/hedera-dev/hedera-skills/blob/8b1fccd8ccbbe73e928037b76028caf79900b12e/plugins/hackathon-helper/skills/hackathon-prd/SKILL.md) · [Hedera criteria](https://github.com/hedera-dev/hedera-skills/blob/8b1fccd8ccbbe73e928037b76028caf79900b12e/plugins/hackathon-helper/skills/validate-submission/references/judging-criteria.md) · [Griffith rubric](https://github.com/austintgriffith/ethglobal-judge/blob/5e8671ec089b2fd5268025374328668c549d5b47/skill/rubric.md) · [Event prizes](https://ethglobal.com/events/agenticmarkets/prizes)
