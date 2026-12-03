@@ -8,10 +8,10 @@ MakerMind’s strongest idea is to compare providing liquidity with holding the 
 
 | Independent assessment, 3 December 2026 | Result |
 |---|---|
-| Hedera Hackathon Submission Validator | **37/100** for the evidence available. The PRD addresses all ten sections of the planning template. |
+| Hedera Hackathon Submission Validator | **39/100** for the evidence available. The PRD addresses all ten sections of the planning template. |
 | Austin Griffith’s ETHGlobal judging aid | **4/10 provisional**. The six observable criteria average 3.5. Live presentation awaits judge notes or a transcript. |
 
-The report includes both scorecards, a page-by-page pitch review, findings on custody and scheduling, an assessment of each PRD section, three questions for the team and five changes ranked by likely scoring impact.
+The report includes both scorecards, a page-by-page pitch review, findings on custody and how the team benchmarks financial decisions, an assessment of each PRD section, three questions for the team and five changes ranked by likely scoring impact.
 
 ## The two views
 
