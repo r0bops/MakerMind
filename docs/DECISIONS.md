@@ -1,0 +1,202 @@
+# Design decisions
+
+Answers to the design questions in the [roadmap](https://github.com/r0bops/MakerMind/issues/1) that can be settled on paper. Each section says which issue it answers and what evidence the issue still needs before it can close.
+
+Values marked **(proposed)** are defaults for Adrija to confirm or change. Nothing here has been run on testnet yet.
+
+| Issue | Status after this document |
+|---|---|
+| [#2](https://github.com/r0bops/MakerMind/issues/2) Define the 60% action | Answered. Ready to close once Adrija confirms. |
+| [#6](https://github.com/r0bops/MakerMind/issues/6) When a price is safe for sizing | Rules defined. Still needs the three fixtures and a test. |
+| [#15](https://github.com/r0bops/MakerMind/issues/15) Order-book fill economics | Documented from the SaucerSwap RFC. Still needs measured fills. |
+| [#18](https://github.com/r0bops/MakerMind/issues/18) Treasury approval and recovery | Default policy drafted. Still needs a real treasury to agree it. |
+| [#20](https://github.com/r0bops/MakerMind/issues/20) Align pitch and PRD | Template and video decisions recorded; PRD updated. Pitch PDF edits and final labels wait for [#10](https://github.com/r0bops/MakerMind/issues/10). |
+
+---
+
+## 1. What the 60% liquidity action changes (#2)
+
+**The action:** call `decreaseLiquidity` on the vault's SaucerSwap V2 position for **60% of the position's liquidity units (`L`)**, then `collect` the released tokens **to the vault**.
+
+| Field | Value |
+|---|---|
+| Quantity and unit | 60% of the position's liquidity `L` (the `uint128 liquidity` of the position NFT) |
+| Position | The single `tSTOCK`/USDC position NFT held by `MandateVault` |
+| What does not change | Tick bounds, fee tier, NFT owner (the vault) |
+| End state | Position liquidity = 40% of the starting `L`, same ticks. The released `tSTOCK` and USDC, plus accrued fees, sit idle in the vault, where the owner can withdraw them. |
+| Not part of this action | No swap and no hedge |
+
+We say "remove 60% of the position's liquidity". We do not say "reduce the range by 60%": the range (tick interval) stays the same.
+
+### What it does to exposure
+
+At a fixed price and fixed ticks, removing 60% of `L` releases 60% of each token held in the position.
+
+- **Risk from providing liquidity falls by 60%.** The remaining position earns 40% of the fees and suffers 40% of the loss to arbitrageurs (LVR). This is the risk the action targets: on a weekend shock the pool price can be stale and the desk can't hedge, so being a passive counterparty is expensive.
+- **Directional exposure to the stock token does not fall.** The released `tSTOCK` still belongs to the owner. Immediately after the action the owner holds the same number of stock tokens as before: 40% inside the position and 60% idle in the vault.
+- **After the action the two parts behave differently.** The 40% still in the pool keeps rebalancing as the price moves (it buys the stock token as the price falls). The 60% in the vault stays fixed.
+
+So the honest one-line description is: *"cut our liquidity-provision risk by 60%; our stock-token holding is unchanged."*
+
+### What a hedge would change
+
+If the mandate also wants less directional exposure, that is a **separate, explicitly sized second action**: swap a stated amount of the collected `tSTOCK` to USDC. It is ranked by the quant engine like any other option, after swap fee and price impact at executable depth. In the weekend scenario the Risk Officer is expected to reject it, because depth is thin and the swap would cost more than the risk it removes. The demo's base action therefore has no swap.
+
+### Worked example (illustrative; the #5 replay fixture will pin exact ticks and decimals)
+
+Position: price 250 USDC per `tSTOCK`, range 225–275, worth 10,000 USDC.
+
+| | `tSTOCK` | USDC | Value at 250 |
+|---|---|---|---|
+| Position before | 19.0232 | 5,244.20 | 10,000 |
+| Position after (40% of `L`) | 7.6093 | 2,097.68 | 4,000 |
+| Collected to the vault (60%) | 11.4139 | 3,146.52 | 6,000 |
+| **Owner's total after** | **19.0232** | **5,244.20** | **10,000** |
+
+If the price then moves, before fees and costs:
+
+| Price moves to | Hold the starting tokens | Keep the full position | Remove 60% |
+|---|---|---|---|
+| 225 (−10%) | 9,524 | 9,255 (−269 vs hold) | 9,417 (−108 vs hold) |
+| 212.5 (−15%) | 9,287 | 8,741 (−546 vs hold) | 9,068 (−218 vs hold) |
+| 275 (+10%) | 10,476 | 10,232 (−243 vs hold) | 10,378 (−97 vs hold) |
+
+The shortfall against holding shrinks by exactly 60% in every case. The action wins when the fee income given up on the removed 60% is smaller than that saving plus gas. When expected fees are higher than the expected shortfall, keeping the full position wins, and the replay in #5 must include such a case.
+
+---
+
+## 2. When a price is safe to use for sizing (#6)
+
+### The mark for the first pair (`tSTOCK`/USDC on SaucerSwap V2 testnet)
+
+| Field | Value |
+|---|---|
+| Reference source | An oracle price for the underlying stock in USD (Pyth or Chainlink on Hedera). **Record the exact feed ID here when it is chosen at build time.** |
+| Pool source | The pool's own price: current tick (`slot0`) and a 5-minute time-weighted average (TWAP) **(proposed)** |
+| Currency | USD per one whole `tSTOCK`. USDC is treated as 1 USD only while its own mark is within 0.995–1.005 **(proposed)**. |
+| Decimals | USDC 6. `tSTOCK` 8 **(proposed)**: HTS supply is a 64-bit integer, so 18 decimals isn't practical. The oracle's exponent is read from the feed and never hard-coded. |
+| Timestamp | The oracle's publish time and the consensus timestamp of the pool read, both stored in the decision record |
+
+### Three states
+
+| State | Conditions | What the desk may do |
+|---|---|---|
+| **VALID** | Reference age ≤ 60 s; oracle confidence interval ≤ 0.5% of price; pool spot within 1.0% of pool TWAP; pool TWAP within 1.5% of the reference **(all proposed)** | Any action the mandate allows |
+| **CLOSED** | The reference is older than 60 s **because its market is closed** (inside the published closure window), and the pool spot is within 1.0% of the pool TWAP | Hold, remove liquidity, cancel or widen quotes, withdraw. **No action that adds risk.** Sizing uses the pool TWAP with a larger uncertainty penalty. |
+| **INVALID** | Anything else: stale while the market is open, zero or negative price, confidence too wide, spot far from TWAP, decimals or feed mismatch, USDC off its peg | Hold only. Open quotes are cancelled. |
+
+**"Adds risk"** means: increasing liquidity units, narrowing a range, increasing an order's size, or tightening a spread.
+
+**The owner's exit is never gated by a price.** Pause, revoke and withdraw work in every state.
+
+The CLOSED state matters for this product. A stock oracle stops updating on weekends by design, so a plain staleness check would treat the weekend as an outage. The weekend is exactly when the desk needs to keep reasoning, but only in the risk-reducing direction.
+
+### Still needed to close #6
+Three recorded fixtures (valid, stale, divergent) and a test showing that an invalid mark blocks a risk-adding action while an owner withdrawal still succeeds.
+
+---
+
+## 3. SaucerSwap order-book fill economics (#15)
+
+This is desk research. No MakerMind order has been placed yet.
+
+### What is documented
+From SaucerSwap's V3 calibration RFC (9 July 2026) and routing docs, as read on 4 December 2026. Re-check before quoting them in the pitch.
+
+- The book's market maker quoted both sides for 25 days and received **zero external fills**. The RFC blames missing order-book routing, weak maker incentives and settlement costs.
+- DOVU/HBAR fees: **0.80% taker, 0.20% maker rebate**. The RFC caps maker rebates at 25%. Minimum order is about 350 HBAR.
+- Unified quote selection sends a swap to **either** the AMM or the order book, never split. The book wins only if its all-in price is at least **0.05% better**, the quote is fresh and the order can be filled in full.
+
+### When a quote is worth posting
+A taker's all-in cost on the book is the maker's half-spread plus the 0.80% taker fee. On the AMM it is the pool fee plus price impact. With the 0.05% rule, a MakerMind quote is only routed when:
+
+> AMM pool fee + AMM price impact for that size  >  half-spread + 0.80% + 0.05%
+
+So against a 0.30% pool, a quote is reached only by orders large enough to move the AMM price by more than about 0.55% plus our half-spread. In practice that means **large orders relative to AMM depth, or pairs whose AMM pool charges 1%**. For small orders in a deep pool the book cannot win, however tight the quote.
+
+For the desk, posting is better than leaving the same inventory in the AMM or idle only when:
+
+> fill probability × (half-spread + rebate) − expected loss to informed flow − inventory cost − settlement cost  >  the value of the best alternative use
+
+### Missing observations
+- Whether unified quote selection is actually deployed (the docs conflict)
+- The current fee schedule for each market, and settlement cost per fill
+- Any external fill data since the September routing change
+- Order-size distribution on the pairs we would quote
+
+### Measurement rule
+Tag every order with the desk's own account IDs. A fill counts as **external** only when the taker is not a team account. Report external fills, team-generated fills and unfilled quote time separately.
+
+---
+
+## 4. Who can approve and recover capital for a treasury (#18)
+
+A default policy for a protocol treasury. A real treasury will change the numbers, and the issue stays open until one has agreed them.
+
+The treasury's Hedera account uses a native **threshold key** (for example 2 of 3 signers). Signatures for an approval are collected on a scheduled transaction, so signers don't need to be online together.
+
+| Role | Who | Can do | Cannot do |
+|---|---|---|---|
+| **Owner** | Treasury account, threshold key, 2 of 3 **(proposed)** | Raise limits, approve large moves, revoke the executor, withdraw, rotate keys | — |
+| **Guardian** | Any single treasury signer | Pause the vault; lower a limit | Move funds, raise limits, unpause |
+| **Executor** | MakerMind's restricted key | Risk-checked actions inside the mandate, on allow-listed venues | Withdraw to any address, change limits, hold position NFTs, act while paused |
+| **Analyst, Risk Officer** | AI agents | Propose, veto, escalate | Sign any transaction over funds |
+| **Heartbeat** | Scheduled call on the network | Switch the vault to withdraw-only when the agent is silent | Move funds |
+
+The rule behind the table: **reducing risk needs one signer; adding risk or moving funds needs the threshold.**
+
+### When a signer is unavailable
+- **One of three missing:** nothing changes. Two signers still meet the threshold.
+- **An approval isn't signed in time:** the scheduled transaction expires (24 hours **(proposed)**) and the move does not happen. No approval means no action.
+- **The agent or MakerMind's servers are down:** the heartbeat puts the vault in withdraw-only mode. The owner can still revoke and withdraw.
+- **Below the threshold permanently (two keys lost):** funds would be stuck. Guard against it at onboarding by naming a recovery address with a 7-day delay **(proposed)** that any remaining signer can cancel.
+
+### Recovery procedure
+1. Any signer pauses the vault.
+2. The owner revokes the executor.
+3. The owner withdraws: position NFTs are unwound to tokens, or transferred in kind, to the treasury account.
+4. The withdrawal and the reason are recorded on the mandate's HCS topic.
+
+### Still needed to close #18
+The limits and this procedure agreed with the intended treasury, and a test or signed policy linked from the issue.
+
+---
+
+## 5. Aligning the pitch and the PRD (#20)
+
+### Template
+The pitch promises a published scaffold-hbar template. The PRD treats it as stretch work.
+
+**Decision (proposed):** the submission says "published template" only if `npx scaffold-hbar@latest --template r0bops/MakerMind` installs and runs from a clean machine. If that check hasn't passed by feature freeze, the pitch and README say "template release planned" instead. The PRD now says this in its non-goals and in §4.
+
+### Video and pitch length
+The bounty allows up to 5 minutes, but ETHGlobal's upload accepts **2–4 minutes**, and live finalist judging gives 4 minutes plus 3 for questions. The PRD's script is now cut to 4 minutes.
+
+### Live, replayed or planned
+As of this document nothing has run on testnet. Update this table as issues close, and use the same labels in the README, video and pitch.
+
+| Capability | Status today | Evidence needed for "live" |
+|---|---|---|
+| Agent decision and execution on SaucerSwap V2 | Planned | [#10](https://github.com/r0bops/MakerMind/issues/10): HashScan receipt, HCS record, reconciled balances |
+| Owner-recoverable custody | Planned | [#4](https://github.com/r0bops/MakerMind/issues/4) |
+| Decision replay against holding | Planned | [#5](https://github.com/r0bops/MakerMind/issues/5) |
+| Owner approval bound to the action | Planned | [#7](https://github.com/r0bops/MakerMind/issues/7) |
+| Heartbeat and owner withdrawal | Planned | [#8](https://github.com/r0bops/MakerMind/issues/8) |
+| Uniswap position on Robinhood Chain testnet | Planned | [#12](https://github.com/r0bops/MakerMind/issues/12), [#14](https://github.com/r0bops/MakerMind/issues/14) |
+| x402 data purchase | Planned | [#19](https://github.com/r0bops/MakerMind/issues/19) |
+| Agent identity (HCS-14) | Planned | [#21](https://github.com/r0bops/MakerMind/issues/21) |
+| SaucerSwap V3 order-book quoting | Planned | No build issue yet |
+| 1inch Aqua strategy; Aqua0 policy API | Planned | No issue yet |
+
+### Edits the pitch PDF still needs
+- Page 1 and page 4: the template wording, per the decision above.
+- Page 2: describe the action in the units from section 1 of this document.
+- Page 4: remove the idea that an executor may hold a position; state owner-recoverable custody.
+
+---
+
+## Open questions
+
+1. **Which scenario opens the demo?** The 17 interviews were with forex-stablecoin LPs, but the headline scenario is a weekend equity shock. An FX version (a widening gap between on-chain and bank FX rates, or a redemption delay) tests the pain the interviewees described. Either keep the equity story and say why, or add the FX case to the replay.
+2. **Which stack?** The PRD builds on scaffold-hbar's `payments-scheduler` template with Foundry and HCS-10. [TECH_STACK.md](TECH_STACK.md) describes four Docker Compose services with PostgreSQL. They can coexist (the template for contracts and dashboard, the workers for agents), but the team should pick one description.
+3. **ENS track.** [TRACKS.md](TRACKS.md) lists ENS as a candidate. Neither the PRD nor any issue covers it.

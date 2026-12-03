@@ -14,4 +14,4 @@ The app and API, decision worker, executor worker, and PostgreSQL are planned as
 
 Keep the LP position under owner-recoverable custody. An executor-owned position would let the executor retain control after its vault permissions are revoked. Describe a change in liquidity units, range width, or inventory exposure using the actual unit measured. [Independent technical review](https://github.com/r0bops/MakerMind/blob/second-opinion/SECOND-OPINION.md)
 
-SaucerSwap V3 order-book quoting, Uniswap on Robinhood Chain, and the x402 policy API are proposed integrations. Add network, deployment, and transaction references when an adapter runs end to end. [Product requirements](https://github.com/r0bops/MakerMind/blob/design/HACKATHON-PRD.md)
+SaucerSwap V3 order-book quoting, Uniswap on Robinhood Chain, and the x402 policy API are proposed integrations. Add network, deployment, and transaction references when an adapter runs end to end. [Product requirements](../HACKATHON-PRD.md)

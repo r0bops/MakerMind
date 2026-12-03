@@ -4,6 +4,7 @@
 **Tagline:** Plug-and-play agentic market making for independent LPs and bootstrapped DeFi protocols.
 **Team:** Adrija Chakravorty (product & quantitative risk) · Roberto (engineering lead)
 **Build window:** 72 focused hours, AI-assisted: scaffold-hbar (`payments-scheduler` base), Hedera harness spec recipes, Hedera Skills, Hedera Agent Kit JS v4, AI coding agents
+**Decisions and review:** answers to the open design questions are in [docs/DECISIONS.md](docs/DECISIONS.md); the independent technical review is on the [`second-opinion` branch](https://github.com/r0bops/MakerMind/blob/second-opinion/SECOND-OPINION.md).
 **Last updated:** 2026-12-04. Every external fact is footnoted in [Sources](#sources). Anything marked *(verify)* still needs checking on-chain before you rely on it.
 
 ---
@@ -56,7 +57,7 @@ MakerMind is a desk of AI agents that makes markets under an owner-defined **man
 The Analyst and Risk Officer **talk to each other on-chain over an HCS-10 connection topic**, so the coordination itself is consensus-ordered. Every proposal, veto, approval and receipt is also recorded on the mandate's **HCS audit topic**, including actions on Robinhood Chain. Hedera is the desk's control plane, not just one venue.
 
 **Headline demo: one news shock, three venues, three different decisions, one audit trail.** A tokenized-stock earnings headline lands on a weekend, when the mint/burn window is closed. MakerMind:
-- **reduces** the SaucerSwap V2 range position on Hedera,
+- **removes 60% of the liquidity** from the SaucerSwap V2 position on Hedera (same ticks; the collected tokens stay in the owner's vault),
 - **widens and skews** its SaucerSwap V3 order-book quotes,
 - **holds** (rather than recentring) the Uniswap v3 stock-token position on Robinhood Chain, because the hedge route is closed.
 
@@ -68,7 +69,7 @@ Each decision shows the alternatives it rejected and their scores against holdin
 |---|---|
 | ✅ Agent decides **and executes** a DeFi action on Hedera | Agent-selected mint, increase, decrease or burn on **SaucerSwap V2 testnet** (verified contracts [S10]), plus post-only orders on the **SaucerSwap V3 testnet order book** [S11] |
 | ✅ Public repo with README (setup, architecture, decision logic) | README includes the decision-value formula, agent roles, an HCS message schema, example decisions with HashScan links, and backtest results |
-| ✅ Demo ≤ 5 minutes | Scripted weekend-shock scenario (§10), with a live mode and a deterministic replay mode |
+| ✅ Demo video | 2–4 minutes (ETHGlobal's upload limit; the bounty itself allows up to 5). Scripted weekend-shock scenario (§10), with live and replayed parts labelled |
 | 💡 Bounty ideas matched | **Order manager** (places, moves and cancels SaucerSwap limit orders), **Treasury agent** (proposals executed after owner signature), **Smart DCA**-style sizing by volatility |
 | ⭐ Reacts to live data | Pool `slot0` and QuoterV2, Chainlink feeds for stock tokens [S6], V3 order-book WebSocket, news feed |
 | ⭐ Guardrails | Vault caps, Risk Officer veto, **owner approval via a scheduled transaction signed in HashPack**, **HIP-1215 heartbeat that pauses the vault if the agent goes silent** [S12] |
@@ -83,11 +84,11 @@ Each decision shows the alternatives it rejected and their scores against holdin
 2. **Multi-agent decision loop with a quant core, ending in a real SaucerSwap V2 action.** *Why:* this is the "smart agent" being judged; the quant core is our edge.
 3. **HCS audit ledger, HCS-10 coordination and HCS-14 identities**, with a dashboard that rebuilds every decision from the Mirror Node. *Why:* lets judges see the agent's reasoning, not just its result.
 4. **Human approval and dead-man's switch.** Large moves become a ScheduleCreate the owner signs in HashPack. The vault schedules `checkHeartbeat()` on itself via HIP-1215. *Why:* novel use of Hedera, and the safety LPs asked for.
-5. **Three venues:** SaucerSwap V2 (P0), SaucerSwap V3 order book (P1), and Uniswap v3 on Robinhood Chain with real testnet stock tokens (P0-lite; see §3). 1inch Aqua `ship`/`dock` on a Robinhood Chain fork (P1). *Why:* "capital stuck in one place" is a top interview pain point.
+5. **Three venues:** SaucerSwap V2 (P0), SaucerSwap V3 order book (P1), and Uniswap v3 on Robinhood Chain with real testnet stock tokens (P1; see §3). 1inch Aqua `ship`/`dock` on a Robinhood Chain fork (P1). *Why:* "capital stuck in one place" is a top interview pain point.
 6. **x402 data purchase.** The Analyst buys a premium signal only when its confidence is low, and the payment receipt goes in the decision record. *Why:* shows the agent deciding whether evidence is worth paying for.
 7. **Public shadow report (P0).** Anyone enters a position and sees MakerMind vs their strategy vs holding; the report is attested on HCS, and claiming it creates a Hedera account. *Why:* turns "smart" into numbers and brings new users to Hedera.
 8. **Two-minute onboarding.** Wallet (HashPack, or an EVM wallet with a Hedera account created automatically) → preset mandate → activate. *Why:* low-friction UX for LPs who aren't quants, and a way to onboard users from other chains.
-9. **Live network-impact counter** fed by a 36h soak run of 3 desks. *Why:* the Success score is backed by measured numbers.
+9. **Live network-impact counter** fed by a soak run that starts with one SaucerSwap V2 desk and adds venues as their gates pass. *Why:* the Success score is backed by measured numbers.
 
 ### Non-goals (for these 72 hours)
 
@@ -97,7 +98,7 @@ Each decision shows the alternatives it rejected and their scores against holdin
 - ❌ CoW solver and 1inch Fusion resolver integrations (roadmap)
 - ❌ Fully calibrated models. MVP parameters are documented assumptions plus one backtest.
 - ❌ Multi-user SaaS, auth, billing
-- ❌ A polished scaffold-hbar template release. The repo is *structured* as a template; publishing comes after the hackathon.
+- ❌ A polished, upstreamed scaffold-hbar template. In scope as P1: a `template.json` so the repo loads with `--template r0bops/MakerMind`. The pitch may say "published template" only if that install-and-run check passes; otherwise it says "template planned".
 
 ---
 
@@ -116,13 +117,24 @@ Each decision shows the alternatives it rejected and their scores against holdin
 | **Mirror Node** | Decision timeline, balances, positions, exchange rate (for the V2 mint fee) | Rebuilds the full history from public data |
 | **Hedera Agent Kit JS v4.2** | Agent runtime: core HCS, HTS, account and query plugins. Executor runs in **AUTONOMOUS** mode within vault limits; owner flows use **RETURN_BYTES** for signing [S19] | Built-in modes for human approval; LangChain and Vercel AI SDK adapters |
 
+### Authority and custody invariants
+
+These hold on every venue. A feature that can't meet them is cut, not weakened.
+
+1. **Owner-recoverable custody.** LP position NFTs are held only by `MandateVault`. The executor account never owns a position. If a vault mint fails, the transaction reverts and the funds stay in the vault.
+2. **Owner exit without the agent.** The owner can revoke the executor and withdraw with every agent and server offline, and even if a scheduled heartbeat check is missed.
+3. **Approval is bound to the exact action.** An owner approval covers one action hash (venue, position, size, recipient, expiry). A different size or destination, or an expired action, needs a new approval.
+4. **One exposure budget.** Positions, open orders and exercisable quotes on all venues draw on the same mandate. Capacity is reserved before signing and released when an order is cancelled or filled.
+5. **An HCS record is a commitment, not a settlement.** A receipt for another chain links to the finalized destination transaction and is reconciled against the resulting balances.
+6. **Invalid price, no new risk.** If the mark fails the validity rules in [docs/DECISIONS.md](docs/DECISIONS.md), the desk may only hold or reduce.
+
 ### Venue plan (what testnet actually supports)
 
 | Venue | Testnet reality | MakerMind plan | Priority |
 |---|---|---|---|
-| **SaucerSwap V2** (concentrated liquidity, Hedera) | ✅ Deployed on testnet: Factory `0.0.1197038`, NonfungiblePositionManager `0.0.1308184`, SwapRouter `0.0.1414040`, QuoterV2 `0.0.1390002`, WHBAR `0.0.15057` [S10] | Create our own `tSTOCK`/USDC pool and seed it, so the demo doesn't depend on outside liquidity. The agent manages the position through the vault. | **P0** |
+| **SaucerSwap V2** (concentrated liquidity, Hedera) | ✅ Deployed on testnet: Factory `0.0.1197038`, NonfungiblePositionManager `0.0.1308184`, SwapRouter `0.0.1414040`, QuoterV2 `0.0.1390002`, WHBAR wrapper contract `0.0.15057` (the WHBAR HTS token is `0.0.15058`), LP NFT collection `0.0.1310436` [S10] | Create our own `tSTOCK`/USDC pool and seed it, so the demo doesn't depend on outside liquidity. The agent manages the position through the vault. | **P0** |
 | **SaucerSwap V3** (order book, Hedera) | ✅ Testnet API `testnet-orderbook-api.saucerswap.finance`; wallet-challenge login → JWT; EIP-712 signed orders (ED25519 or ECDSA); WebSocket feeds [S11] | Order-manager adapter: inventory-skewed Avellaneda–Stoikov quotes; place, replace and cancel post-only orders. The agent decides whether quoting beats the AMM position. | **P1** (timeboxed to 6h) |
-| **Uniswap v3 on Robinhood Chain** | ⚠️ Mainnet only (launched 2 July 2026 [S20]); **no official testnet deployment**. Robinhood Chain testnet (chain 46630) faucet gives **testnet stock tokens (TSLA, AMZN, PLTR, NFLX, AMD)** [S21] | Deploy Uniswap v3 core and periphery to Robinhood Chain testnet ourselves (about 2–3h with the standard v3 deploy scripts); create a TSLA/USDC-style pool with faucet stock tokens; agent manages the LP NFT; receipts logged to HCS. *Optional:* one tiny mainnet transaction if the team is eligible (Stock Tokens are not available to US, Canadian, UK or Swiss persons [S6]). | **P0-lite** |
+| **Uniswap v3 on Robinhood Chain** | ⚠️ Mainnet only (launched 2 July 2026 [S20]); **no official testnet deployment**. Robinhood Chain testnet (chain 46630) faucet gives **testnet stock tokens (TSLA, AMZN, PLTR, NFLX, AMD)** [S21] | Deploy Uniswap v3 core and periphery to Robinhood Chain testnet ourselves (about 2–3h with the standard v3 deploy scripts); create a TSLA/USDC-style pool with faucet stock tokens; agent manages the LP NFT; receipts logged to HCS. *Optional:* one tiny mainnet transaction if the team is eligible (Stock Tokens are not available to US, Canadian, UK or Swiss persons [S6]). | **P1** |
 | **1inch Aqua** | ⚠️ Mainnet only (launched 28 July 2026 on 13 chains including Robinhood Chain; Aqua `0x1111113ccf1426a8e30e2bff5e005d929bf6a90a`) [S22] | On an Anvil fork of Robinhood Chain mainnet, the agent `ship()`s an XYCSwap strategy from approved inventory and `dock()`s or re-ships it when its view changes. This shows one balance backing several strategies. | **P1** |
 | **Aqua0** | Design partner (named) | JIT policy API: returns a signed `{allocation_limit, price_bounds, expiry}` or a decline; mock consumer; also sold over x402 | P1 (interface only) |
 
@@ -177,7 +189,7 @@ MakerMind brings **capital, accounts and steady traffic** to Hedera. Each mechan
 | 2 | **LPs on other chains are onboarded to Hedera automatically.** A Robinhood Chain or Uniswap LP connects an EVM wallet; MakerMind funds its EVM address on Hedera, which creates a Hedera account automatically (HIP-583 auto account creation). Their control plane, approvals and audit trail then live on Hedera. | +1 Hedera account per user from another chain | Approvals, ScheduleSign, audit | **New to Hedera:** Uniswap and Robinhood Chain LPs |
 | 3 | **Free public shadow report.** Anyone enters a SaucerSwap position or EVM LP position and gets "MakerMind vs your strategy vs holding". Each report is published as a signed attestation on a public HCS topic, and a "claim your report" button creates a Hedera account. | Leads → accounts | 1–2 HCS messages per report | All LPs, as the top of the funnel |
 | 4 | **Intelligence sold over x402.** Other agents and protocols (Aqua0's JIT policy, CoW and 1inch solvers) pay per decision on Hedera, and each policy is logged on HCS. | 1+ account per integrating agent | Payment + HCS log per call | Agent builders, protocols on other chains |
-| 5 | **Open-source scaffold-hbar community template.** Anyone can run `npx scaffold-hbar@latest --template r0bops/MakerMind`; every fork launches its own agent team (accounts, HCS-10 topics, HIP-1215 schedules) [S28] | ~4 accounts per fork | Same per-mandate profile | Hedera and EVM developers |
+| 5 | **Open-source scaffold-hbar community template.** Once the `template.json` ships (P1), anyone can run `npx scaffold-hbar@latest --template r0bops/MakerMind`; every fork launches its own agent team (accounts, HCS-10 topics, HIP-1215 schedules) [S28] | ~4 accounts per fork | Same per-mandate profile | Hedera and EVM developers |
 | 6 | **Public market-making feed.** The mandates' HCS topics (actions, vetoes, regime calls) are public, so other agents and LPs can follow them, much as people follow traders. | — | Mirror Node reads, which bring people to Hedera | Traders, researchers, media |
 
 ### 4.2 TVL: the metric that matters most to Hedera DeFi
@@ -186,18 +198,20 @@ SaucerSwap's TVL is **about $17.0M** and Hedera's total DeFi TVL is **about $19.
 - Market makers also add **depth that produces fills**, which SaucerSwap's own RFC found missing [S3]. Better depth attracts more trading flow, which brings more fees and more LPs.
 
 ### 4.3 Measured during the hackathon (proof, not projection)
-For the last **36 hours** of the hackathon, 3 testnet mandates (SaucerSwap V2, the V3 order book, and Robinhood Chain via a Hedera control plane) run continuously. A **network-impact counter** on the dashboard reads live from the Mirror Node.
+A soak run starts as soon as the first SaucerSwap V2 desk passes its gate, and the V3 order-book and Robinhood Chain desks join only when their own gates pass. A **network-impact counter** on the dashboard reads live from the Mirror Node. The figures below assume three desks for 36 hours; one desk produces about a third.
+
+**This is team-operated test traffic.** It shows the workload one desk generates (about 0.05 TPS for three desks), not adoption. Accounts controlled by outside LPs, returning owners and external deposits are counted and reported separately.
 
 | Metric | Expected at submission | How measured |
 |---|---|---|
-| Hedera accounts created by MakerMind | ~20 (3 mandates × 5, plus pilot LPs' shadow-report accounts) | Mirror Node `/accounts` for accounts our operator created |
+| Hedera accounts created by MakerMind | ~15 team-operated (3 mandates × 5); pilot LPs' shadow-report accounts counted separately | Mirror Node `/accounts` for accounts our operator created |
 | HCS messages (audit + HCS-10) | ~5,000 | Mirror Node `/topics/{id}/messages` |
 | Total Hedera transactions | ~6,500+ | Mirror Node transactions by our accounts |
 | HIP-1215 scheduled executions | ~400 | Schedule records |
 | x402 payments settled | ~100 | Facilitator and Mirror Node |
 | Shadow reports published | 5–10 | Public HCS topic |
 
-**Pitch line:** "In 36 hours, three MakerMind desks created N accounts and N transactions on Hedera testnet. Here is the live counter."
+**Pitch line:** "Each MakerMind desk generates about 1,500 Hedera transactions a day. Here is the live counter from our own test desks, and here are the N outside LPs who ran a report."
 
 ### 4.4 Twelve-month projection (assumptions shown)
 
@@ -258,7 +272,7 @@ Hedera has venues (SaucerSwap V1, V2 and the V3 order book), wallets and agent t
 
 | Risk | Mitigation (from research) |
 |---|---|
-| SaucerSwap V2 mint fails inside the vault: mint fee (in tinycents → convert with the Mirror Node exchange rate and send as value, using a `refundETH` multicall), LP NFT and token association, HTS allowances | Pre-flight checks for each; 900k+ gas; associate first. Fallback: the Executor account holds the position directly while the vault enforces limits on withdrawals. [S10] |
+| SaucerSwap V2 mint fails inside the vault: mint fee (in tinycents → convert with the Mirror Node exchange rate and send as value, using a `refundETH` multicall), LP NFT and token association, HTS allowances | Pre-flight checks for each; 900k+ gas; associate first. A failed mint reverts and leaves the funds in the vault. **The executor never holds the position NFT**: an executor-owned position would survive revocation of its vault permission. If vault minting can't be made to work in time, demo a restricted action on vault-held inventory and narrow the custody claim. [S10] |
 | Testnet pools are thin | Create and seed our own `tSTOCK`/USDC pool in hour 0 |
 | HIP-1215 quirks: a scheduled second is full (`SCHEDULE_EXPIRY_IS_BUSY`), gas, and the precompile **doesn't run in local Hardhat** | Probe `hasScheduleCapacity`; fund the vault with HBAR; test on testnet only; fallback is a public `checkHeartbeat()` called by a keeper [S12] |
 | HashPack may not display the inner transaction of a ScheduleSign | Show the decoded transaction in our UI; fallback is the HIP-755 `signSchedule()` facade |
@@ -341,20 +355,22 @@ npx scaffold-hbar@latest makermind --template payments-scheduler \
 | 16 | ERC-8004 registration of each agent on Hedera testnet | P2 | 1h | Roberto | Contracts |
 | 17 | README, FEEDBACK.md, demo video, pitch | P0 | 6h | Both | — |
 | 18 | **Three-step onboarding:** connect wallet (HashPack, or an EVM wallet → Hedera account created automatically) → pick a mandate preset (Conservative / Balanced / Active, with editable limits) → deposit and activate. Under 2 minutes, no settings needed to start. | P0 | 4h | Roberto (+AI) | HTS, contracts, auto account creation |
-| 19 | **Network-impact counter** (accounts, HCS messages, transactions, schedules, x402 payments from the Mirror Node) and a **36h soak run** of 3 mandates | P0 | 2h | Roberto | Mirror Node |
+| 19 | **Network-impact counter** (accounts, HCS messages, transactions, schedules, x402 payments from the Mirror Node) and a **soak run** starting with one V2 desk (other venues join as their gates pass) | P0 | 2h | Roberto | Mirror Node |
 | 20 | **Hedera harness recipes + Playwright smoke tests** for the 6 P0 journeys; run before every demo recording | P0 | 4h | Adrija (specs) + Roberto (wiring) | — |
 | 21 | `template.json` manifest so MakerMind loads via `npx scaffold-hbar@latest --template r0bops/MakerMind` | P1 | 1h | Roberto | — |
 
-**P0 total ≈ 70h; P1 ≈ 23h; P2 ≈ 6h.** That is about 99h of about 144 available (scaffold-hbar saves about 8h, and the harness recipes add 4h). The remaining ~40h is buffer for debugging and integration, the usual cause of hackathon slippage. P1 items start only once every P0 meets the definition of done below.
+**P0 total = 70h; P1 = 18h; P2 = 6h.** That is 94 task-hours. The nominal ceiling is 144 person-hours (two people, 72 hours), which nobody actually works, so treat P0 as the plan and P1 as stretch. The remaining time is buffer for debugging and integration, the usual cause of hackathon slippage. P1 items start only once every P0 meets the definition of done below.
 
 ### 72-hour timeline and cut rules
+
+**Submission deadline: Sunday 6 December 2026, 17:00 UTC** (noon EST), through the ETHGlobal Hacker Dashboard. The delivery order and issue-level acceptance criteria are tracked in the [roadmap issue](https://github.com/r0bops/MakerMind/issues/1).
 
 | Hours | Milestone | Gate |
 |---|---|---|
 | 0–8 | #1 (scaffold + plugins), #2; quant ↔ agent JSON interface frozen; `MandateVault` extends `ScheduledVault`; harness recipes drafted for the 6 P0 journeys | Pool seeded, agents have UAIDs, `check-spec.sh` passes |
 | 8–24 | #3, #4, #5; first HCS-10 proposal and veto on-chain | — |
 | 24–36 | #6, #7: **first agent-selected SaucerSwap V2 transaction on HashScan** | **Hard gate.** If missed, drop all P1 except #10 and #11. |
-| 36 | **Start the 36h soak run** (#19) on 3 testnet mandates; the counter starts | Must start by hour 40 so the Success numbers are real |
+| 36 | **Start the soak run** (#19) with the SaucerSwap V2 desk; the counter starts. Add each further venue when its gate passes | Must start by hour 40 so the measured numbers are real |
 | 36–52 | #8, #18, #9, #10, #11, #12 | Demo runs end to end in replay mode; a new user completes onboarding in under 2 minutes |
 | 48–60 | #14 live; shadow reports sent to pilot LPs; #13 | — |
 | 60–66 | **Feature freeze.** Bug bash, usability test with 2 external people, README | Zero known P0 bugs |
@@ -368,7 +384,7 @@ Four screens. The user should never need to read docs.
 |---|---|---|
 | **1. Onboard** | Connect wallet → choose preset → see limits in plain English ("MakerMind can deploy at most $5k a day, never below a $2k reserve; moves over $10k need your signature") → deposit → Activate | Under 2 minutes; presets first, advanced limits collapsed; token association and approvals batched behind one button with a progress bar |
 | **2. Desk** | Current exposure by venue, PnL vs holding (one big number), agent status (Analyst / Risk Officer / Executor, each with a link to its HCS-14 profile), heartbeat timer, a large **Pause** button | Value vs holding is always the headline, never APY alone; every number links to HashScan |
-| **3. Decisions** | Timeline cards: headline evidence → proposal → **rejected alternatives with their scores** → Risk Officer verdict (veto reasons in red) → transaction | Each card reads as one sentence ("Reduced the range 60% because…"); details expand on click |
+| **3. Decisions** | Timeline cards: headline evidence → proposal → **rejected alternatives with their scores** → Risk Officer verdict (veto reasons in red) → transaction | Each card reads as one sentence ("Removed 60% of the position's liquidity because…"); details expand on click |
 | **4. Approvals** | Pending scheduled transactions with a decoded summary, time to expiry, Approve (HashPack) / Reject | Push or toast notification; approving takes one click plus one wallet signature |
 
 Plus: **dark/light mode**, keyboard-accessible controls, colour-blind-safe status colours, human-readable error messages ("Your account needs to associate USDC. Fix it with one click."), and an empty state that shows a sample decision.
@@ -428,6 +444,9 @@ Plus: **dark/light mode**, keyboard-accessible controls, colour-blind-safe statu
 ## 8. Validation Strategy
 
 ### Already done
+
+These are **customer discovery**. They show the problem is real; they are not yet product validation. Keep four counts separate and update them as they change: interviews **17**, shadow reports run with an outside LP **0**, pilots **0**, paying users **0**.
+
 - **17 interviews** with independent forex-stablecoin LPs ($100k to a few million dollars); findings in §1
 - **2 DeFi protocol partners:** **Aqua0** (named) and one confidential partner
 - **Venue conversations:** Uniswap, Robinhood Chain, 1inch Aqua, SaucerSwap
@@ -474,20 +493,23 @@ Plus: **dark/light mode**, keyboard-accessible controls, colour-blind-safe statu
 
 ---
 
-## 10. Pitch Outline (also the 5-minute demo script)
+## 10. Pitch Outline (also the demo script; 4 minutes)
 
-1. **Problem (30s):** "Uniswap v3 LPs were **$60.8M worse off than if they'd just held**. Fees don't cover what arbitrageurs take. On Hedera, SaucerSwap's market maker quoted for **25 days without one fill**. We interviewed 17 LPs managing $100k to millions: they run fixed rules and can't afford a quant desk."
-2. **Why now (15s):** "This Sunday, Nasdaq goes 23/5. Stock tokens trade 24/7 on Hedera and Robinhood Chain, but they can only be minted or redeemed on weekdays. Someone has to price the weekend."
-3. **Demo (2.5 min):**
+The uploaded video must be 2–4 minutes, and live finalist judging allows 4 minutes plus 3 for questions. Say on screen which parts are live on testnet and which are replayed.
+
+1. **Problem (25s):** "Uniswap v3 LPs were **$60.8M worse off than if they'd just held**. Fees don't cover what arbitrageurs take. On Hedera, SaucerSwap's market maker quoted for **25 days without one fill**. We interviewed 17 LPs managing $100k to millions: they run fixed rules and can't afford a quant desk."
+2. **Why now (10s):** "This Sunday, Nasdaq goes 23/5. Stock tokens trade 24/7 on Hedera and Robinhood Chain, but they can only be minted or redeemed on weekdays. Someone has to price the weekend."
+3. **Demo (2 min 15s):**
    - Owner sets a mandate in HashPack.
    - *Saturday, mint/burn closed:* an earnings headline arrives. The Analyst buys a volatility signal via x402 (receipt shown) and proposes "recentre and tighten".
    - The quant engine scores every option against holding. The Risk Officer **vetoes over HCS-10**: the hedge route is closed and depth is thin.
-   - The approved plan: **reduce the SaucerSwap V2 range by 60%** (HashScan link), **widen and skew the V3 order-book quotes**, **hold the Robinhood Chain Uniswap position**. All of it is in one HCS audit topic.
+   - The approved plan: **remove 60% of the SaucerSwap V2 position's liquidity** (HashScan link; show the liquidity before and after, the tokens collected and the vault balance), **widen and skew the V3 order-book quotes**, **hold the Robinhood Chain Uniswap position**. All of it is in one HCS audit topic. Show only the venues that actually run.
+   - Revoke the executor and withdraw as the owner.
    - A large reallocation becomes a scheduled transaction, and the owner signs it in HashPack.
    - Kill the agent process; the HIP-1215 heartbeat switches the vault to withdraw-only.
-4. **Hedera (30s):** "Hedera is the control plane: HCS-10 for the agents' debate, HCS for the audit, scheduled transactions for human approval and the kill switch, HCS-14 identities, x402 payments."
-5. **Traction and network impact (45s):** 17 interviews; Aqua0 and a second protocol partner; four venue conversations; N shadow-mode LPs this weekend, with quotes; backtest results vs holding. **Live counter:** "In 36 hours, three desks created N Hedera accounts and N transactions. At 200 mandates that's about 400k transactions a day and $50M of new Hedera DeFi TVL."
-6. **Opportunity and ask (30s):** "A $1M mandate adds about 6% to SaucerSwap's TVL. 200 LPs at $1M is $2M ARR before the API. We're looking for pilot LPs, SaucerSwap market-maker programme access, and introductions to protocols."
+4. **Hedera (20s):** "Hedera is the control plane: HCS-10 for the agents' debate, HCS for the audit, scheduled transactions for human approval and the kill switch, HCS-14 identities, x402 payments."
+5. **Traction and network impact (25s):** 17 discovery interviews; Aqua0 and a second protocol partner; N outside LPs who ran a shadow report this weekend, with quotes; replay results vs holding. **Live counter:** "Each desk generates about 1,500 Hedera transactions a day. In our 200-mandate scenario that's about 400k a day and $50M of Hedera DeFi TVL."
+6. **Opportunity and ask (25s):** "A $1M mandate adds about 6% to SaucerSwap's TVL. 200 LPs at $1M is $2M ARR before the API. We're looking for pilot LPs, SaucerSwap market-maker programme access, and introductions to protocols."
 
 ### Key metrics to present (all sourced)
 - $199.3M fees vs $260.1M impermanent loss → **−$60.8M vs holding** [S1]
@@ -501,7 +523,7 @@ Plus: **dark/light mode**, keyboard-accessible controls, colour-blind-safe statu
 
 ## Appendix A — Build cheat sheet (verified)
 
-- **SaucerSwap V2 testnet** [S10]: Factory `0.0.1197038` · NonfungiblePositionManager `0.0.1308184` · SwapRouter `0.0.1414040` · QuoterV2 `0.0.1390002` · WHBAR `0.0.15057`. Get EVM addresses from `GET https://testnet.mirrornode.hedera.com/api/v1/contracts/{id}`. Use the Uniswap V3 SDK for tick math; `factory.mintFee()` returns tinycents; recommended gas for mint is 900k. *(verify the testnet LP NFT token ID; the docs example is a mainnet ID)*
+- **SaucerSwap V2 testnet** [S10]: Factory `0.0.1197038` · NonfungiblePositionManager `0.0.1308184` · SwapRouter `0.0.1414040` · QuoterV2 `0.0.1390002` · WHBAR wrapper contract `0.0.15057` · WHBAR HTS token `0.0.15058` · V2 LP NFT collection `0.0.1310436` (token IDs confirmed on the testnet Mirror Node, 4 Dec 2026). Get EVM addresses from `GET https://testnet.mirrornode.hedera.com/api/v1/contracts/{id}`. Use the Uniswap V3 SDK for tick math; `factory.mintFee()` returns tinycents; recommended gas for mint is 900k.
 - **SaucerSwap V3 order book** [S11]: `https://testnet-orderbook-api.saucerswap.finance`. Flow: `/auth/challenge` → `/auth/verify` (JWT) → `GET /signature/domain` → `POST /orders/build` → sign EIP-712 → `POST /orders/save`; cancel with `/cancel` or `/cancel/all`.
 - **HIP-1215** [S12]: system contract `0x16b`. `scheduleCall(to, expirySecond, gasLimit, value, data)`, `hasScheduleCapacity`, `deleteSchedule`. Package `@hiero-ledger/hiero-contracts@0.2.0`; see the "AlarmClockSimple" tutorial. The vault must hold HBAR.
 - **x402** [S14]: `@x402/hedera`, network `hedera:testnet`. Facilitators: `https://x402.org/facilitator` (fee payer `0.0.9185802`), `https://api.testnet.blocky402.com`, `https://testnet.facilitator.launa.dev`. Testnet USDC is `0.0.429274` (Circle faucet).
