@@ -1,6 +1,8 @@
 # MakerMind independent review
 
-[Read the six-page evaluation of the team’s PRD and revised pitch](Judging-Review.pdf) · [Compare this branch with the team’s design](https://github.com/r0bops/MakerMind/compare/design...second-opinion)
+[Read the six-page evaluation of the team’s PRD and revised pitch](Judging-Review.pdf)
+
+To compare both local branches, run `git diff --stat design...second-opinion`.
 
 MakerMind’s strongest idea is to compare providing liquidity with holding the same assets under the same owner limits. A judge can test that idea by changing one input and watching the agent choose a different action. The team’s reviewed branch contains a PRD, a pitch and a README heading. A working demonstration and its transaction evidence are the biggest outstanding items.
 
