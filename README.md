@@ -6,7 +6,7 @@ This branch evaluates MakerMind as the finished product the team describes. An L
 
 | Framework | Finished-product assessment |
 |---|---|
-| Hedera hackathon rubric | **55 of 65 available weighted points** across Innovation, Feasibility, Execution, Integration and written Pitch. Validation and Success account for the remaining 35 points and depend on actual customer and network outcomes. |
+| Hedera hackathon rubric | **61 of 80 weighted points assessed.** Validation earns **2/5 (6/15)** from the team’s 17 LP interviews and feedback from Aqua0 and a second protocol. The remaining 20 points measure attributable Hedera network impact. |
 | Griffith ETHGlobal judging aid | **7.8/10** across Technicality, Originality, Practicality, UI/UX/DX and WOW. Demo and Presentation require observation. |
 
 The main technical exception is the PRD’s fallback that lets the executor own the LP position directly. That ownership prevents the vault from guaranteeing owner revocation over the position. The report also explains how to enforce a shared exposure cap, specify the unit behind a “60% reduction,” and require owner authorization for large moves.
