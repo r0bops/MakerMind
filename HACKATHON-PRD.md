@@ -3,7 +3,7 @@
 **Track:** ETHGlobal Agentic Markets — Hedera: *Smartest DeFi Agent* ($4k / $2k / $1k)
 **Tagline:** Plug-and-play agentic market making for independent LPs and bootstrapped DeFi protocols.
 **Team:** Adrija Chakravorty (product & quantitative risk) · Roberto (engineering lead)
-**Build window:** 72 focused hours, AI-assisted (Hedera Agent Kit JS v4, scaffold-hbar, AI coding agents)
+**Build window:** 72 focused hours, AI-assisted: scaffold-hbar (`payments-scheduler` base), Hedera harness spec recipes, Hedera Skills, Hedera Agent Kit JS v4, AI coding agents
 **Last updated:** 2026-12-04. Every external fact is footnoted in [Sources](#sources). Anything marked *(verify)* still needs checking on-chain before you rely on it.
 
 ---
@@ -177,7 +177,7 @@ MakerMind brings **capital, accounts and steady traffic** to Hedera. Each mechan
 | 2 | **LPs on other chains are onboarded to Hedera automatically.** A Robinhood Chain or Uniswap LP connects an EVM wallet; MakerMind funds its EVM address on Hedera, which creates a Hedera account automatically (HIP-583 auto account creation). Their control plane, approvals and audit trail then live on Hedera. | +1 Hedera account per user from another chain | Approvals, ScheduleSign, audit | **New to Hedera:** Uniswap and Robinhood Chain LPs |
 | 3 | **Free public shadow report.** Anyone enters a SaucerSwap position or EVM LP position and gets "MakerMind vs your strategy vs holding". Each report is published as a signed attestation on a public HCS topic, and a "claim your report" button creates a Hedera account. | Leads → accounts | 1–2 HCS messages per report | All LPs, as the top of the funnel |
 | 4 | **Intelligence sold over x402.** Other agents and protocols (Aqua0's JIT policy, CoW and 1inch solvers) pay per decision on Hedera, and each policy is logged on HCS. | 1+ account per integrating agent | Payment + HCS log per call | Agent builders, protocols on other chains |
-| 5 | **Open-source scaffold-hbar template.** Every fork launches its own agent team (accounts, HCS-10 topics, HIP-1215 schedules). | ~4 accounts per fork | Same per-mandate profile | Hedera and EVM developers |
+| 5 | **Open-source scaffold-hbar community template.** Anyone can run `npx scaffold-hbar@latest --template r0bops/MakerMind`; every fork launches its own agent team (accounts, HCS-10 topics, HIP-1215 schedules) [S28] | ~4 accounts per fork | Same per-mandate profile | Hedera and EVM developers |
 | 6 | **Public market-making feed.** The mandates' HCS topics (actions, vetoes, regime calls) are public, so other agents and LPs can follow them, much as people follow traders. | — | Mirror Node reads, which bring people to Hedera | Traders, researchers, media |
 
 ### 4.2 TVL: the metric that matters most to Hedera DeFi
@@ -288,21 +288,52 @@ Hedera has venues (SaucerSwap V1, V2 and the V3 order book), wallets and agent t
 
 ## 7. Execution Plan
 
+### Build foundation: scaffold-hbar and the Hedera harness
+
+We start from Hedera's own tooling rather than an empty repo. This saves about 8 hours of setup and puts the time into the quant engine and the agents.
+
+| Tool | How MakerMind uses it | Saves / adds |
+|---|---|---|
+| **scaffold-hbar, `payments-scheduler` template** [S28] | The base repo: Next.js (RainbowKit/wagmi/viem) + Foundry + an HSS-scheduled `ScheduledVault` with pluggable strategies (DCA by default). **`MandateVault` extends `ScheduledVault`**, the DCA strategy is replaced by a SaucerSwap V2 liquidity strategy, and the existing self-scheduling becomes the HIP-1215 heartbeat. | ~6h on vault, scheduling and frontend wiring |
+| **scaffold-hbar `x402-pay-per-use` template** | Pattern for the paid signal endpoint and the Analyst's x402 client | ~2h on x402 |
+| **scaffold-hbar `hedera-demo` template** | HTS, HCS and Mirror Node patterns for the audit topic and dashboard reads | ~1h |
+| **Hedera Skills** (installed by scaffold-hbar, plus `system-contracts`, `native-services-js`, `oracles`, `agent-kit-plugin`) [S29] | Gives the AI coding agents Hedera knowledge: HSS `0x16b` and HTS `0x167` system contracts, HCS and x402 with the JS SDK, Chainlink/Pyth feeds, and how to write Agent Kit plugins | Fewer wrong guesses by AI-written code |
+| **Hedera harness** (`hedera-harness` plugin) [S30] | One **spec recipe** (`.harness/spec.yaml`) per P0 user journey, written with `/create-harness-spec`, audited with `/review-harness-spec`, checked with `check-spec.sh`, and run with `hedera-harness run --max-attempts 3`, using **Playwright smoke tests** | Adds automatic proof of the definition of done; repeatable checks before the demo |
+| **Custom Agent Kit plugin** (built with the `agent-kit-plugin` skill) | `makermind-saucerswap-lp`: tools for minting, increasing, decreasing, collecting and burning V2 positions through the vault. The official SaucerSwap plugin only does swaps. | Another contribution to the ecosystem |
+
+**Hour-0 setup**
+```bash
+npx scaffold-hbar@latest makermind --template payments-scheduler \
+  --frontend nextjs-app --solidity-framework foundry --network testnet --package-manager yarn
+# inside Claude Code
+/plugin marketplace add hedera-dev/hedera-skills
+/plugin install hedera-harness
+/plugin install system-contracts
+/plugin install native-services-js
+/plugin install oracles
+/plugin install agent-kit-plugin
+```
+
+**Harness recipes (one per P0 journey):** `onboard-under-2-min`, `agent-decision-veto-path`, `v2-execution-on-hashscan`, `owner-scheduled-approval`, `heartbeat-kill-switch`, `shadow-report-claim`.
+**Timebox:** if the harness CLI (`run`/`doctor`) isn't working by hour 2, keep the recipes as specs and run the Playwright smoke tests directly.
+
+**Template release:** add a `template.json` manifest (capabilities, defaults) so MakerMind loads as a third-party scaffold-hbar template. Contribute it via the create-scaffold-hbar `THIRD-PARTY-TEMPLATES.md` process after the hackathon.
+
 ### MVP scope (72 hours, about 144 person-hours available)
 
 | # | Feature | Priority | Effort | Owner | Hedera service |
 |---|---|---|---|---|---|
-| 1 | Testnet setup: accounts, HTS `tSTOCK`, testnet USDC association, seeded SaucerSwap V2 pool, resolve contract EVM addresses via the Mirror Node, audit topic with submit key | P0 | 4h | Roberto | HTS, HCS |
+| 1 | Scaffold from `payments-scheduler` + install Hedera Skills and harness; testnet accounts, HTS `tSTOCK`, testnet USDC association, seeded SaucerSwap V2 pool, contract EVM addresses via the Mirror Node, audit topic with submit key | P0 | 3h | Roberto | HTS, HCS |
 | 2 | Agents created with HCS-10 `createAgent` → HCS-11 profile with HCS-14 UAID (×3) | P0 | 3h | Roberto | HCS-10/11/14 |
-| 3 | `MandateVault`: allow-lists, caps, slippage, pause, revoke, exit; wrappers for V2 mint (fee and `refundETH`), increase, decrease, collect, burn | P0 | 10h | Roberto | Contracts, HTS |
+| 3 | `MandateVault` **extending the template's `ScheduledVault`**: allow-lists, caps, slippage, pause, revoke, exit; SaucerSwap V2 strategy wrapping mint (fee and `refundETH`), increase, decrease, collect, burn | P0 | 6h | Roberto | Contracts, HTS, HSS |
 | 4 | Quant engine v0: hold benchmark, concentrated-liquidity fee model, LVR estimate (σ² × marginal liquidity / 2 [S2]), risk and uncertainty penalties, ranking of {add, recentre, reduce, withdraw, hold} | P0 | 10h | Adrija | — |
 | 5 | Analyst and Risk Officer (LLM, structured output) over an HCS-10 connection topic; hard-rule checks; escalation | P0 | 6h | Adrija + Roberto | HCS-10 |
-| 6 | Executor (Agent Kit AUTONOMOUS) plus reconciliation; compact signed audit records | P0 | 5h | Roberto | HCS, contracts |
+| 6 | Executor (Agent Kit AUTONOMOUS) using our custom `makermind-saucerswap-lp` Agent Kit plugin; reconciliation; compact signed audit records | P0 | 5h | Roberto | HCS, contracts |
 | 7 | Owner approval: ScheduleCreate(ContractExecute) → ScheduleSign in HashPack | P0 | 4h | Roberto | HIP-755 scheduling |
 | 8 | Dashboard: mandate, exposure, decision timeline with rejected alternatives, PnL vs hold, HashScan links, pause button | P0 | 8h | Roberto (+AI) | Mirror Node |
 | 9 | Demo scenario engine: live mode plus deterministic replay of the weekend shock | P0 | 3h | Adrija | — |
-| 10 | HIP-1215 self-scheduled `checkHeartbeat()` → withdraw-only | P1 | 4h | Roberto | HIP-1215 |
-| 11 | x402: tiny paid signal endpoint (`@x402/hedera`, x402.org facilitator) and Analyst client; receipt on HCS | P1 | 5h | Roberto | x402, HCS |
+| 10 | HIP-1215 self-scheduled `checkHeartbeat()` → withdraw-only (adapted from the template's existing HSS scheduling) | P1 | 2h | Roberto | HIP-1215 |
+| 11 | x402: paid signal endpoint (pattern from the `x402-pay-per-use` template; `@x402/hedera`, x402.org facilitator) and Analyst client; receipt on HCS | P1 | 3h | Roberto | x402, HCS |
 | 12 | Uniswap v3 self-deployed on Robinhood Chain testnet, faucet stock-token pool, LP adapter, `XCHAIN_RECEIPT` to HCS | P1 | 6h | Roberto | HCS |
 | 13 | SaucerSwap V3 order-manager adapter: auth, EIP-712 build/sign/save/cancel, Avellaneda–Stoikov quotes | P1 | 6h | Adrija + Roberto | — |
 | 14 | Backtest and **public shadow-report page**: MakerMind vs your strategy vs holding on historical pool data; signed attestation on a public HCS topic; "claim report" creates an account | **P0** | 6h | Adrija (+AI for UI) | HCS, Mirror Node |
@@ -311,14 +342,16 @@ Hedera has venues (SaucerSwap V1, V2 and the V3 order book), wallets and agent t
 | 17 | README, FEEDBACK.md, demo video, pitch | P0 | 6h | Both | — |
 | 18 | **Three-step onboarding:** connect wallet (HashPack, or an EVM wallet → Hedera account created automatically) → pick a mandate preset (Conservative / Balanced / Active, with editable limits) → deposit and activate. Under 2 minutes, no settings needed to start. | P0 | 4h | Roberto (+AI) | HTS, contracts, auto account creation |
 | 19 | **Network-impact counter** (accounts, HCS messages, transactions, schedules, x402 payments from the Mirror Node) and a **36h soak run** of 3 mandates | P0 | 2h | Roberto | Mirror Node |
+| 20 | **Hedera harness recipes + Playwright smoke tests** for the 6 P0 journeys; run before every demo recording | P0 | 4h | Adrija (specs) + Roberto (wiring) | — |
+| 21 | `template.json` manifest so MakerMind loads via `npx scaffold-hbar@latest --template r0bops/MakerMind` | P1 | 1h | Roberto | — |
 
-**P0 total ≈ 71h; P1 ≈ 26h; P2 ≈ 6h.** That is about 103h of about 144 available. The remaining ~40h is buffer for debugging and integration, the usual cause of hackathon slippage. P1 items start only once every P0 meets the definition of done below.
+**P0 total ≈ 70h; P1 ≈ 23h; P2 ≈ 6h.** That is about 99h of about 144 available (scaffold-hbar saves about 8h, and the harness recipes add 4h). The remaining ~40h is buffer for debugging and integration, the usual cause of hackathon slippage. P1 items start only once every P0 meets the definition of done below.
 
 ### 72-hour timeline and cut rules
 
 | Hours | Milestone | Gate |
 |---|---|---|
-| 0–8 | #1, #2; quant ↔ agent JSON interface frozen; vault skeleton | Pool seeded, agents have UAIDs |
+| 0–8 | #1 (scaffold + plugins), #2; quant ↔ agent JSON interface frozen; `MandateVault` extends `ScheduledVault`; harness recipes drafted for the 6 P0 journeys | Pool seeded, agents have UAIDs, `check-spec.sh` passes |
 | 8–24 | #3, #4, #5; first HCS-10 proposal and veto on-chain | — |
 | 24–36 | #6, #7: **first agent-selected SaucerSwap V2 transaction on HashScan** | **Hard gate.** If missed, drop all P1 except #10 and #11. |
 | 36 | **Start the 36h soak run** (#19) on 3 testnet mandates; the counter starts | Must start by hour 40 so the Success numbers are real |
@@ -348,7 +381,8 @@ Plus: **dark/light mode**, keyboard-accessible controls, colour-blind-safe statu
 5. Documented in the README in one paragraph
 
 ### Quality & demo reliability
-- **Tests:** Foundry/Hardhat unit tests for `MandateVault` limits (caps, slippage, pause, revoke, withdraw-only); golden-file tests for the quant engine (fixed inputs → expected ranking); one end-to-end test script per venue run in CI with GitHub Actions.
+- **Hedera harness:** each P0 journey has a spec recipe with assertions and a Playwright smoke test. All 6 must pass before feature freeze (hour 60) and before recording the demo.
+- **Tests:** Foundry unit tests for `MandateVault` limits (caps, slippage, pause, revoke, withdraw-only); golden-file tests for the quant engine (fixed inputs → expected ranking); one end-to-end test script per venue run in CI with GitHub Actions.
 - **Safety invariants checked on every execution:** exposure ≤ cap, daily spend ≤ limit, reserve kept. A violation halts the agent and posts an `INVARIANT_BREACH` message to HCS.
 - **Demo reliability:** **replay mode** (recorded market data plus a scripted news shock, deterministic) and **live mode**. Both are recorded. The pitch uses live mode, with replay mode as an instant fallback. Pre-funded backup accounts.
 - **Observability:** structured logs for each agent; the dashboard shows the latency of the last cycle and any errors.
@@ -379,6 +413,10 @@ Plus: **dark/light mode**, keyboard-accessible controls, colour-blind-safe statu
 | x402 asset | USDC / **HBAR** | HBAR for the demo (USDC optional) | No token association needed; fewer failure points |
 | Robinhood Chain venue | Mainnet / **self-deployed Uniswap v3 on testnet** | Testnet with real faucet stock tokens | No official testnet deployment [S20]; avoids eligibility restrictions [S6] |
 | Token standard on Hedera | ERC-20 / **HTS** | HTS | Matches SaucerSwap and SODAX assets |
+| Repo base | Empty repo / scaffold-hbar `blank` / **scaffold-hbar `payments-scheduler`** | `payments-scheduler` | Its HSS-scheduled `ScheduledVault` with pluggable strategies is already the shape of `MandateVault` and the heartbeat |
+| Solidity framework | Hardhat / **Foundry** | Foundry | Matches the template; fast fuzz tests for vault limits |
+| Acceptance testing | Manual QA / **Hedera harness recipes + Playwright** | Harness | Machine-checked definition of done; uses Hedera's own tooling |
+| SaucerSwap tooling for the agent | Official `saucer-swap-plugin` (swaps only) / **custom Agent Kit plugin** | Custom `makermind-saucerswap-lp` | Needs concentrated-liquidity position management; reusable by others |
 
 ### Post-hackathon roadmap
 - **Month 1–2:** shadow mode with 10 interviewed LPs; calibrate parameters on their real fills; Aqua0 JIT policy API on testnet; publish the scaffold-hbar template; apply to SaucerSwap's market-maker programme.
@@ -471,7 +509,9 @@ Plus: **dark/light mode**, keyboard-accessible controls, colour-blind-safe statu
 - **ERC-8004 on Hedera testnet** [S16]: IdentityRegistry `0x8004A818BFB912233c491871b3d84c89A494BD9e` *(verify on HashScan)*.
 - **Robinhood Chain testnet** [S21]: chain 46630 · RPC `https://rpc.testnet.chain.robinhood.com` · faucet `https://faucet.testnet.chain.robinhood.com` (stock tokens). Mainnet Uniswap v3 NonfungiblePositionManager `0x73991a25c818bf1f1128deaab1492d45638de0d3` [S20] *(verify; mismatched deployments have been reported)*.
 - **1inch Aqua** [S22]: `0x1111113ccf1426a8e30e2bff5e005d929bf6a90a` (same address on all chains, including Robinhood Chain mainnet); npm `@1inch/aqua`; `ship()` / `dock()`; example app XYCSwap.
-- **Hedera Agent Kit** [S19]: `@hashgraph/hedera-agent-kit@4.2.0`; modes AUTONOMOUS and RETURN_BYTES; `create-hedera-agent`; scaffold-hbar via `npm create scaffold-hbar@latest`.
+- **Hedera Agent Kit** [S19]: `@hashgraph/hedera-agent-kit@4.2.0`; modes AUTONOMOUS and RETURN_BYTES; `create-hedera-agent`.
+- **scaffold-hbar** [S28]: `npx scaffold-hbar@latest <name> --template payments-scheduler --frontend nextjs-app --solidity-framework foundry --network testnet --package-manager yarn`. Other templates: `blank`, `hedera-demo`, `cross-chain-dca`, `bridge`, `oracles`, `tokenize-subscriptions`, `x402-pay-per-use`. Third-party templates: `--template owner/repo[#branch]` plus an optional `template.json`. Hedera Skills are installed by default (`--skip-hedera-skills` to opt out).
+- **Hedera harness** [S30]: `/plugin marketplace add hedera-dev/hedera-skills` → `/plugin install hedera-harness`. Skills: `/create-harness-spec`, `/review-harness-spec`, `harness-spec-anatomy` (`scripts/check-spec.sh <project-root>`). Run: `hedera-harness run .harness/spec.yaml --max-attempts 3`; lint: `hedera-harness doctor .harness/spec.yaml --recipe-only`. Playwright: `yarn add -D playwright`.
 
 ---
 
@@ -514,6 +554,9 @@ Plus: **dark/light mode**, keyboard-accessible controls, colour-blind-safe statu
 - [S24] Yieldera, ICHI on SaucerSwap (ecosystem research; verify before citing)
 - [S25] CircuitAI (single source) — https://cryptobriefing.com/circuitai-ai-liquidity-agent-uniswap-robinhood-chain/
 - [S26] DeFiLlama liquidity-manager TVLs (Nov 2026)
+- [S28] scaffold-hbar docs — https://docs.hedera.com/solutions/tools/scaffold-hbar ; README — https://raw.githubusercontent.com/hedera-dev/create-scaffold-hbar/main/README.md
+- [S29] Hedera Skills marketplace — https://github.com/hedera-dev/hedera-skills
+- [S30] hedera-harness plugin — https://claudemarketplaces.com/plugins/hedera-dev-hedera-skills/hedera-harness
 - [S27] DeFiLlama DEX volume / DeFi TVL / Uniswap TVL (4 Dec 2026) — https://api.llama.fi/overview/dexs
 
 **Cite with care:** the "49.5% of v3 LPs had negative returns" figure (Bancor-commissioned) and the "85% of concentrated liquidity is underused" figure (1inch-commissioned) were left out on purpose. SODAX details and CircuitAI come from single or trade-press sources.
