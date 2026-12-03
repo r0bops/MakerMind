@@ -1,9 +1,15 @@
-# MakerMind independent product review
+# MakerMind judging reports
 
-- [Finished-product evaluation](Judging-Review.pdf) — the independent scorecards, design findings and conditions that would restore credit.
-- [Review differentiators](Review-Differentiators.pdf) — the criterion-by-criterion comparison with the supplied external assessment. Page 2 gives the projected score after either fix and after both.
+| Report | Hedera | Griffith ETHGlobal aid | What it evaluates |
+|---|---:|---:|---|
+| [1. Original evaluation](Judging-Review-Original.pdf) | 37/100 | 4/10 | The submission evidence available when the first four-page report was written (commit `b3cef09`). |
+| [2. Updated evaluation](Judging-Review.pdf) | 77/100 projected | 7.8/10 | The finished product as described, after technical review (commit `c0dc5c0`). The Griffith estimate covers five product dimensions. |
 
-The report follows the original pitch through the customer, product, market opportunity and architecture. Both columns apply the same rubric to the same finished multi-venue desk and protocol API. The team’s pitch contains no numerical ratings. The as-pitched column is the reviewer’s estimate with the product claims taken at face value. The reviewed column incorporates the technical findings.
+The two PDFs reproduce their respective Git versions byte for byte. The difference in scores reflects a change in what was assessed.
+
+## Updated evaluation
+
+The updated report follows the original pitch through the customer, product, market opportunity and architecture. Both columns apply the same rubric to the same finished multi-venue desk and protocol API. The team’s pitch contains no numerical ratings. The as-pitched column is the reviewer’s estimate with the product claims taken at face value. The reviewed column incorporates the technical findings.
 
 | Framework | As pitched | After technical review | Difference |
 |---|---:|---:|---:|
@@ -11,6 +17,8 @@ The report follows the original pitch through the customer, product, market oppo
 | Griffith ETHGlobal aid, five product dimensions | 8.2/10 | **7.8/10** | −0.4 on the mean |
 
 The executor-owned LP fallback costs four weighted Hedera Execution points and one raw Griffith Practicality point. The unspecified unit behind the 60% LP instruction costs one raw Griffith Technicality point. Page 4 traces both findings to the PRD and states the correction for each. Validation earns 2/5 from the team’s reported discovery. Network impact potential earns 4/5 in both columns. Live Demo and Presentation are open in both Griffith columns.
+
+The earlier [review differentiators companion](Review-Differentiators.pdf) compares the external assessment and the projected effect of each fix.
 
 ## The two branches
 
