@@ -1,15 +1,15 @@
 # MakerMind independent product review
 
-[Read the six-page evaluation of the team’s PRD and revised pitch](Judging-Review.pdf)
+[Read the four-page comparison of MakerMind as a finished product](Judging-Review.pdf)
 
-This branch evaluates MakerMind as the finished product the team describes. An LP delegates bounded market-making decisions across separately funded venues. A protocol can consume the same financial decision as a signed policy through an API. Both uses benefit from the ability to decline an opportunity when holding the inventory has better expected value.
+The report follows the original pitch through the customer, product, market opportunity and architecture. Both columns apply the same rubric to the same finished multi-venue desk and protocol API. The team’s pitch contains no numerical ratings. The as-pitched column is the reviewer’s estimate with the product claims taken at face value. The reviewed column incorporates the technical findings.
 
-| Framework | Finished-product assessment |
-|---|---|
-| Hedera hackathon rubric | **61 of 80 weighted points assessed.** Validation earns **2/5 (6/15)** from the team’s 17 LP interviews and feedback from Aqua0 and a second protocol. The remaining 20 points measure attributable Hedera network impact. |
-| Griffith ETHGlobal judging aid | **7.8/10** across Technicality, Originality, Practicality, UI/UX/DX and WOW. Demo and Presentation require observation. |
+| Framework | As pitched | After technical review | Difference |
+|---|---:|---:|---:|
+| Hedera, including projected network impact | 81/100 | **77/100** | −4 weighted points |
+| Griffith ETHGlobal aid, five product dimensions | 8.2/10 | **7.8/10** | −0.4 on the mean |
 
-The main technical exception is the PRD’s fallback that lets the executor own the LP position directly. That ownership prevents the vault from guaranteeing owner revocation over the position. The report also explains how to enforce a shared exposure cap, specify the unit behind a “60% reduction,” and require owner authorization for large moves.
+The executor-owned LP fallback costs four weighted Hedera Execution points and one raw Griffith Practicality point. The unspecified unit behind the 60% LP instruction costs one raw Griffith Technicality point. Page 4 traces both findings to the PRD and states the correction for each. Validation earns 2/5 from the team’s reported discovery. Network impact potential earns 4/5 in both columns. Live Demo and Presentation are open in both Griffith columns.
 
 ## The two branches
 
