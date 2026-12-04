@@ -1,6 +1,13 @@
 // Live facts the desk shows next to its simulation: the real pool the price comes from, the Hedera
 // topics the agents write to, and MakerMind's own position on Robinhood Chain testnet.
 const POOL = 'https://api.geckoterminal.com/api/v2/networks/robinhood/pools/0xd4eb21209c4d6093f80b5b84f5c45cc093ea14a3';
+// The same asset on each venue's mainnet. Prices are compared to show whether the venues agree.
+const GECKO = 'https://api.geckoterminal.com/api/v2/networks';
+const VENUE_POOLS = {
+  saucerswap: { network: 'hedera-hashgraph', address: '0x263ab64aaa9b7b8e942cd446f7abd6cae71b3442', label: 'NVDA / WHBAR on SaucerSwap, Hedera mainnet' },
+  robinhood: { network: 'robinhood', address: '0xd4eb21209c4d6093f80b5b84f5c45cc093ea14a3', label: 'NVDA / USDG on Uniswap v3, Robinhood Chain' },
+  uniswap: { network: 'eth', address: '0xa9a6651fba74df1aab94065ffaabe750d6ed835b94a9e28925ec79beec2d5f73', label: 'NVDAon / USDC on Uniswap v4, Ethereum mainnet' },
+};
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1/topics';
 const TOPICS = { messages: '0.0.11720942', decisions: '0.0.11720113' };
 const RHC_RPC = process.env.MAKERMIND_RHC_RPC_URL ?? 'https://rpc.testnet.chain.robinhood.com';
@@ -14,7 +21,15 @@ const json = async (url, init) => { const response = await fetch(url, { cache: '
 const settle = async (work) => { try { return await work(); } catch { return null; } };
 
 export async function GET() {
-  if (Date.now() - cached.at < 60_000 && cached.body) return Response.json(cached.body);
+  if (Date.now() - cached.at < 90_000 && cached.body) return Response.json(cached.body);
+  const quotes = await Promise.all(Object.entries(VENUE_POOLS).map(([id, pool]) => settle(async () => {
+    const { attributes: a } = (await json(`${GECKO}/${pool.network}/pools/${pool.address}`)).data;
+    return { id, label: pool.label, price: Number(a.base_token_price_usd), volume24h: Number(a.volume_usd.h24), liquidity: Number(a.reserve_in_usd) }; })));
+  const live = quotes.filter(Boolean);
+  // Agreement is judged against the most liquid venue.
+  const reference = live.length ? live.reduce((best, quote) => quote.liquidity > best.liquidity ? quote : best) : null;
+  const venues = Object.fromEntries(live.map((quote) => { const gap = quote.price / reference.price - 1; const stale = quote.volume24h <= 0;
+    return [quote.id, { ...quote, gap, stale, reference: quote.id === reference.id, inSync: Math.abs(gap) <= 0.01 && !stale }]; }));
   const [pool, messages, decisions, position] = await Promise.all([
     settle(async () => { const { attributes: a } = (await json(POOL)).data;
       return { name: a.name, volume1h: Number(a.volume_usd.h1), volume24h: Number(a.volume_usd.h24), liquidity: Number(a.reserve_in_usd), trades1h: a.transactions.h1.buys + a.transactions.h1.sells }; }),
@@ -25,6 +40,7 @@ export async function GET() {
       return { id: POSITION_ID.toString(), liquidity: BigInt(result).toString(), open: BigInt(result) > 0n }; }),
   ]);
   const last = cached.body ?? {};
-  cached.at = Date.now(); cached.body = { at: Date.now(), pool: pool ?? last.pool ?? null, messages: messages ?? last.messages ?? null, decisions: decisions ?? last.decisions ?? null, position: position ?? last.position ?? null };
+  cached.at = Date.now(); cached.body = { at: Date.now(), pool: pool ?? last.pool ?? null, messages: messages ?? last.messages ?? null, decisions: decisions ?? last.decisions ?? null, position: position ?? last.position ?? null,
+    venues: Object.keys(venues).length ? { ...(last.venues ?? {}), ...venues } : last.venues ?? null };
   return Response.json(cached.body);
 }

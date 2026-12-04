@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Info } from '../brand';
 
 // Two charts for the desk. Both say in words what they show.
-const W = 560, H = 168, LEFT = 8, RIGHT = 62, TOP = 10, BOTTOM = 22;
+const W = 560, H = 150, LEFT = 8, RIGHT = 62, TOP = 10, BOTTOM = 22;
 const UP = '#3ddc97', DOWN = '#f26d85';
 const plotRight = W - RIGHT;
 
@@ -58,14 +58,16 @@ export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain,
       <text x={LEFT} y={H - 6} className="axis">{timeLabel(domain[0])}</text>
       <text x={plotRight} y={H - 6} textAnchor="end" className="axis">{timeLabel(domain[1])}</text>
     </svg>
-    <ul className="ranges">{ranges.map((range) => { const inside = range.active && last >= range.lower && last <= range.upper;
+    <ul className={'ranges' + (ranges.some((range) => range.quote !== undefined) ? ' quoted' : '')}>{ranges.some((range) => range.quote !== undefined) && <li className="head"><span>Venue</span><span>Range</span><span>Mainnet price</span><span>Width</span><span>Status</span></li>}{ranges.map((range) => { const inside = range.active && last >= range.lower && last <= range.upper;
       const span = Math.max(...ranges.filter((item) => item.active).map((item) => Math.max(Math.abs(item.upper / last - 1), Math.abs(item.lower / last - 1))), 0.001) * 1.25;
       const place = (value) => Math.min(100, Math.max(0, ((value / last - 1) / span + 1) * 50));
       return <li key={range.id} className={range.active ? '' : 'off'} style={{ '--venue': range.color }}>
         <span className="who">{range.logo && <img src={range.logo} alt="" />}{range.name}</span>
         <span className="track">{range.active && <i style={{ left: `${place(range.lower)}%`, width: `${Math.max(2, place(range.upper) - place(range.lower))}%` }} />}<b /></span>
+        {range.quote !== undefined && <span className={'quote ' + (range.quote ? (range.quote.inSync ? 'in' : 'out') : '')} title={range.quote ? `${range.quote.label}. 24h volume $${Math.round(range.quote.volume24h).toLocaleString('en-US')}, liquidity $${Math.round(range.quote.liquidity).toLocaleString('en-US')}.` : 'No mainnet price'}>
+          {range.quote ? <><b>{range.quote.price.toFixed(2)}</b>{range.quote.reference ? ' reference' : ` ${range.quote.gap >= 0 ? '+' : ''}${(range.quote.gap * 100).toFixed(Math.abs(range.quote.gap) < 0.1 ? 2 : 0)}%`}{range.quote.stale ? ' · no trades' : ''}</> : '—'}</span>}
         <span className="width">{range.active ? range.note : '—'}</span>
-        <span className={'state ' + (range.active ? (inside ? 'in' : 'out') : '')}>{range.active ? (inside ? 'earning' : 'out of range') : 'no liquidity'}</span>
+        <span className={'state ' + (range.active ? (range.quote && !range.quote.inSync ? 'out' : inside ? 'in' : 'out') : '')}>{!range.active ? 'no liquidity' : range.quote && !range.quote.inSync ? 'out of sync' : inside ? 'earning' : 'out of range'}</span>
       </li>; })}</ul>
   </figure>;
 }

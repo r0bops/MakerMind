@@ -581,3 +581,12 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .chartcard figcaption b { white-space: nowrap; }
 .desk3 .chartcard figcaption em { white-space: nowrap; }
 .desk3 .flag.rec { background: #ffb454; }
+
+/* Mainnet price per venue, and whether the venues agree. */
+.desk3 .chartcard .ranges.quoted li { grid-template-columns: 104px minmax(40px, 1fr) 150px 50px 76px; }
+.desk3 .chartcard .ranges .head { color: #6f6f78; font-size: 10px; font-weight: 600; }
+.desk3 .chartcard .ranges .head span:nth-child(n+3) { text-align: right; }
+.desk3 .chartcard .ranges .quote { text-align: right; font-variant-numeric: tabular-nums; color: #9a9aa3; white-space: nowrap; }
+.desk3 .chartcard .ranges .quote b { color: #f5f5f5; font-weight: 600; }
+.desk3 .chartcard .ranges .quote.out, .desk3 .chartcard .ranges .quote.out b { color: #f26d85; }
+.desk3 .focus-chart .chartcard .ranges.quoted li { grid-template-columns: 160px minmax(60px, 1fr) 220px 70px 110px; }

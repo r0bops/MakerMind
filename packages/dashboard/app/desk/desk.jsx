@@ -104,7 +104,7 @@ function useLive(enabled) {
   const queue = useRef([]);
   const state = useRef({});
   const flowShares = useRef(VENUES.map(({ flowShare }) => flowShare));
-  state.current = { desk, market, guardrail, approval, dial };
+  state.current = { desk, market, guardrail, approval, dial, chain };
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -168,7 +168,8 @@ function useLive(enabled) {
       const sum = drift.reduce((total, share) => total + share, 0);
       flowShares.current = drift.map((share) => share / sum);
       const result = runPass(now.desk, { price: now.market.price, liveVol: now.market.hourlyVol, dialVol: now.dial, guardrail: now.guardrail, approval: now.approval,
-        flowShares: flowShares.current, elapsedHours: PASS_MS / 3_600_000, at: Date.now() });
+        flowShares: flowShares.current, elapsedHours: PASS_MS / 3_600_000, at: Date.now(),
+        outOfSync: Object.fromEntries(Object.values(now.chain?.venues ?? {}).filter((quote) => !quote.inSync).map((quote) => [quote.id, quote.stale ? 'no trades in 24 hours' : `${(quote.gap * 100).toFixed(1)}% away`])) });
       setDesk(result.desk); push(result.events, result.desk);
     };
     pass();
@@ -218,7 +219,7 @@ function useLive(enabled) {
     chart: { title: 'NVDA stock-token price, last two hours', subtitle: 'Each candle is three minutes. The coloured bands are where each venue’s liquidity is active: fees are earned only while the price is inside a band.',
       points: price, bucketMs: 3 * 60_000, domain: [Math.floor(now / 180_000) * 180_000 - 42 * 180_000, Math.floor(now / 180_000) * 180_000 + 2 * 180_000], last: market.price, digits: 2,
       ranges: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price); return { id: venue.id, name: venue.name, logo: venue.logo, short: venue.name.slice(0, 3).toUpperCase(), color: VENUE_COLOR[venue.id],
-        lower: venue.position.lower, upper: venue.position.upper, active: value > 1, weight: 1, note: `±${pct(halfWidthOf(venue.position), 2)}` }; }),
+        lower: venue.position.lower, upper: venue.position.upper, active: value > 1, weight: 1, note: `±${pct(halfWidthOf(venue.position), 2)}`, quote: chain?.venues?.[venue.id] ?? null }; }),
       markers: markers.filter(({ x }) => x >= from), timeLabel: (time) => new Date(time).toISOString().slice(11, 16) + ' UTC' },
     venues: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price);
       return { ...venue, value, range: `±${pct(halfWidthOf(venue.position), 2)} · flow ${pct(venue.flowShare, 0)}` }; }),

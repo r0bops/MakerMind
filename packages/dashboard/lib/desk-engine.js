@@ -263,6 +263,7 @@ function review(action, desk, guardrail) {
   }
   if (action.type === 'shift') {
     const to = desk.venues.find(({ id }) => id === action.to);
+    if (desk.outOfSync?.[to.id]) return { status: 'VETO', reason: `${to.name}'s price is out of line with the other venues (${desk.outOfSync[to.id]}). No new liquidity goes there.` };
     if (to.share + action.share > guardrail.maxVenueShare + 1e-9) {
       return { status: 'VETO', reason: `That would put more than ${Math.round(guardrail.maxVenueShare * 100)}% on one venue.` };
     }
@@ -284,8 +285,9 @@ export const needsOwner = (action, approval) => action.type !== 'keep'
  * One pass: Analyst reads and buys data, Quant scores, Risk Officer reviews, then either the
  * Executor acts or the action waits for the owner. Returns the next desk and the events to show.
  */
-export function runPass(desk, { price, liveVol, dialVol = null, guardrail, approval, flowShares, elapsedHours = 0, at }) {
+export function runPass(desk, { price, liveVol, dialVol = null, guardrail, approval, flowShares, elapsedHours = 0, at, outOfSync = {} }) {
   const next = structuredClone(desk);
+  next.outOfSync = outOfSync;   // venues whose own price disagrees with the others: no new liquidity goes there
   next.pass += 1; next.price = price;
   if (flowShares) next.venues.forEach((venue, index) => { venue.flowShare = flowShares[index]; venue.flow = next.totalFlow * flowShares[index]; });
   const id = `pass-${next.pass}`;
@@ -369,7 +371,9 @@ export function execute(desk, action, { id, at, events, injected = false }) {
   } else if (action.type === 'redeploy') {
     const value = next.idle.base * price + next.idle.quote;
     next.idle = { base: 0, quote: 0 };
-    for (const venue of next.venues) { rebuild(venue, positionValue(venue.position, price) + value * venue.flowShare, action.halfWidth); charge(NETWORK_COST); }
+    const open = next.venues.filter((venue) => !next.outOfSync?.[venue.id] && venue.flowShare > 0);
+    const weight = open.reduce((sum, venue) => sum + venue.flowShare, 0) || 1;
+    for (const venue of next.venues) { rebuild(venue, positionValue(venue.position, price) + (open.includes(venue) ? value * venue.flowShare / weight : 0), action.halfWidth); charge(NETWORK_COST); }
     reshare();
     emit('position.changed', { venue: 'All venues', venues: next.venues.map((venue) => venue.id), direction: 'fromVault', change: 'redeploy', from: 'vault' });
   } else if (action.type === 'shift') {
