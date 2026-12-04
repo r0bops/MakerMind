@@ -33,7 +33,6 @@ const poolAbi = new Interface([
 const positionAbi = new Interface([
   'function positions(uint256) view returns (address,address,uint24,int24,int24,uint128,uint256,uint256,uint128,uint128)',
 ]);
-const tokenAbi = new Interface(['function balanceOf(address) view returns (uint256)', 'function ownerOf(uint256) view returns (address)']);
 const HIGH = '2023-03-11T04:00:00Z';
 const LOW = '2023-03-10T17:00:00Z';
 const SCENARIOS = [
@@ -78,8 +77,60 @@ async function readPosition(serial, block) {
   return { lower: Number(lower), upper: Number(upper), liquidity: liquidity.toString() };
 }
 
-async function vaultBalances(vault, block) {
-  return Promise.all(TOKENS.map(async (token) => (await call(token, tokenAbi, 'balanceOf', [vault], {}, block))[0]));
+async function vaultBalances(vault) {
+  const { tokens } = await mirror(`accounts/${vault}/tokens?limit=100`);
+  return [FIXTURE.base, FIXTURE.quote].map((id) => {
+    const balance = tokens.find(({ token_id }) => token_id === id)?.balance;
+    assert(Number.isSafeInteger(balance) && balance >= 0, `Missing or invalid vault token balance for ${id}`);
+    return BigInt(balance);
+  });
+}
+
+async function settledHtsTransfers(txId, timestamp) {
+  const id = txId.replace('@', '-').replace(/\.(\d{9})$/, '-$1');
+  const { transactions } = await mirror(`transactions/${id}`);
+  const family = transactions.filter((record) => record.result === 'SUCCESS' &&
+    (record.nonce === 0 ? record.consensus_timestamp === timestamp : record.parent_consensus_timestamp === timestamp))
+    .sort((left, right) => left.nonce - right.nonce);
+  assert(family.some(({ nonce }) => nonce === 0) && new Set(family.map(({ nonce }) => nonce)).size === family.length,
+    'Missing or duplicate Hedera transfer records');
+  return { tokens: family.flatMap(({ token_transfers }) => token_transfers ?? []),
+    nfts: family.flatMap(({ nft_transfers }) => nft_transfers ?? []) };
+}
+
+function tokenMovement(transfers, account, token) {
+  let received = 0n;
+  let sent = 0n;
+  for (const { token_id, account: participant, amount } of transfers) {
+    if (token_id !== token || participant !== account) continue;
+    assert(Number.isSafeInteger(amount), 'Invalid Hedera token transfer amount');
+    if (amount > 0) received += BigInt(amount);
+    else sent -= BigInt(amount);
+  }
+  return { received, sent };
+}
+
+async function verifyRecovery(report, serial, ownerAddresses, vaultAddresses) {
+  const { revoke, inventory, position } = report.recovery;
+  const [revoked, withdrawn, returned] = await Promise.all([revoke, inventory, position].map(indexed));
+  assert([revoked, withdrawn, returned].every((receipt) => receipt.result === 'SUCCESS' &&
+    ownerAddresses.includes(receipt.from.toLowerCase()) && vaultAddresses.includes(receipt.to.toLowerCase())) &&
+    revoked.timestamp < withdrawn.timestamp && withdrawn.timestamp < returned.timestamp &&
+    revoked.function_parameters === vaultAbi.encodeFunctionData('setExecutor', [ZeroAddress]) &&
+    returned.function_parameters === vaultAbi.encodeFunctionData('withdrawPosition', [serial]),
+  'Owner recovery receipts do not match the sequence or position');
+  const expected = vaultAbi.decodeFunctionData('withdrawInventory', withdrawn.function_parameters);
+  const [idle, nft] = await Promise.all([settledHtsTransfers(inventory, withdrawn.timestamp), settledHtsTransfers(position, returned.timestamp)]);
+  const assets = [FIXTURE.base, FIXTURE.quote].map((id, i) => {
+    const owner = tokenMovement(idle.tokens, report.owner, id);
+    const vault = tokenMovement(idle.tokens, report.vault, id);
+    assert(owner.received === expected[i] && vault.sent === expected[i], 'Recovered token amount does not match owner receipt');
+    return owner.received.toString();
+  });
+  assert(nft.nfts.some(({ token_id, serial_number, sender_account_id, receiver_account_id }) => token_id === COLLECTION_ID &&
+    String(serial_number) === serial && sender_account_id === report.vault && receiver_account_id === report.owner),
+  'Final position was not returned to the owner');
+  return { owner: report.owner, assets, serial };
 }
 
 async function indexed(id) {
@@ -162,12 +213,23 @@ async function setup(prefix, owner, ownerInfo, wallet, executor, executorInfo) {
   return deployment;
 }
 
-async function armIfStale(prefix, owner, vault) {
+async function rangeCheckpoint(minimumBlock = 0) {
+  return until(async () => {
+    const block = await rpc('eth_getBlockByNumber', ['latest', false]);
+    return BigInt(block.number) >= BigInt(minimumBlock) ? block : null;
+  }, `range consensus block ${minimumBlock}`);
+}
+
+async function armIfStale(prefix, owner, vault, minimumBlock) {
   const address = hexAddress(vault);
+  const checkpoint = await rangeCheckpoint(minimumBlock);
   const [[withdrawOnly], [epoch]] = await Promise.all([
-    call(address, vaultAbi, 'withdrawOnly'), call(address, vaultAbi, 'heartbeatEpoch'),
+    call(address, vaultAbi, 'withdrawOnly', [], {}, checkpoint.number),
+    call(address, vaultAbi, 'heartbeatEpoch', [], {}, checkpoint.number),
   ]);
-  if (withdrawOnly) await action(prefix, `arm-epoch-${epoch}`, owner, vault, 'startHeartbeat', [600], 2_200_000);
+  if (!withdrawOnly) return checkpoint;
+  const armed = await action(prefix, `arm-epoch-${epoch}`, owner, vault, 'startHeartbeat', [600], 2_200_000);
+  return rangeCheckpoint((await indexed(armed.txId)).block_number);
 }
 
 async function seed(prefix, vault, owner, executor) {
@@ -201,7 +263,7 @@ export function rangePlanStillUsable(plan, { timestamp, nonce, approval, approva
   return BigInt(plan.nonce) === nonce + 1n;
 }
 
-async function completeRangeStep(prefix, scenario, market, serial, spacing, vault, owner, executor) {
+async function completeRangeStep(prefix, scenario, market, serial, spacing, vault, owner, executor, minimumBlock) {
   const address = hexAddress(vault);
   for (let attempt = 0; ; attempt++) {
     const label = attempt === 0 ? scenario.name : `${scenario.name}-retry-${attempt}`;
@@ -215,16 +277,24 @@ async function completeRangeStep(prefix, scenario, market, serial, spacing, vaul
       // A submitted execution must be reconciled before another plan is considered.
       const receipt = await indexed(savedExecution.txId);
       const changed = vaultEvent(receipt, 'RangeChanged');
-      return { ...plan, approval: savedApproval.txId, execution: savedExecution.txId, newSerial: changed.newSerial.toString() };
+      return { ...plan, approval: savedApproval.txId, execution: savedExecution.txId, executionBlock: receipt.block_number,
+        newSerial: changed.newSerial.toString() };
     }
     if (plan?.decision.action === 'HOLD') return plan;
 
-    if (savedApproval && (await indexed(savedApproval.txId)).result !== 'SUCCESS') continue;
-    if (scenario.expected === 'WIDEN' || scenario.expected === 'NARROW' || scenario.expected === 'RECENTER') {
-      await assertFundedExecutor(executor);
-      await armIfStale(prefix, owner, vault);
+    let earliest = minimumBlock;
+    if (savedApproval) {
+      const receipt = await indexed(savedApproval.txId);
+      if (receipt.result !== 'SUCCESS') continue;
+      earliest = Math.max(earliest, receipt.block_number);
     }
-    const start = await rpc('eth_getBlockByNumber', ['latest', false]);
+    let start;
+    if (['WIDEN', 'NARROW', 'RECENTER'].includes(scenario.expected)) {
+      await assertFundedExecutor(executor);
+      start = await armIfStale(prefix, owner, vault, earliest);
+    } else {
+      start = await rangeCheckpoint(earliest);
+    }
     const startBlock = start.number;
     const timestamp = BigInt(start.timestamp);
     if (plan) {
@@ -255,8 +325,10 @@ async function completeRangeStep(prefix, scenario, market, serial, spacing, vaul
     const approved = await action(prefix, `${label}-approval`, owner, vault, 'approveRangeChange', args);
     const executed = await action(prefix, `${label}-execute`, executor, vault, 'executeRangeChange', args, 5_000_000,
       await protocolValue('mintFee', FEE_CAP));
-    const changed = vaultEvent(await indexed(executed.txId), 'RangeChanged');
-    return { ...plan, approval: approved.txId, execution: executed.txId, newSerial: changed.newSerial.toString() };
+    const receipt = await indexed(executed.txId);
+    const changed = vaultEvent(receipt, 'RangeChanged');
+    return { ...plan, approval: approved.txId, execution: executed.txId, executionBlock: receipt.block_number,
+      newSerial: changed.newSerial.toString() };
   }
 }
 
@@ -275,20 +347,21 @@ async function rehearsal(prefix, marketFolder, ownerFile) {
   try {
     const deployment = await setup(prefix, owner, ownerInfo, wallet, executor, executorInfo);
     const { vault } = deployment;
-    const vaultAddress = hexAddress(vault);
     const opening = await seed(prefix, vault, owner, executor);
     const [spacing] = await call(FIXTURE.pool, poolAbi, 'tickSpacing');
     let serial = opening.serial;
+    let minimumBlock = opening.block;
     const steps = [];
     for (const scenario of SCENARIOS) {
-      const step = await completeRangeStep(prefix, scenario, market, serial, spacing, vault, owner, executor);
+      const step = await completeRangeStep(prefix, scenario, market, serial, spacing, vault, owner, executor, minimumBlock);
       steps.push(step);
       serial = step.newSerial ?? serial;
+      minimumBlock = step.executionBlock ?? minimumBlock;
     }
     const result = { network: 'hedera:testnet', owner: ownerInfo.account, executor: executorInfo.account, ...deployment, opening, steps };
     await verify(result, marketFolder);
     const revoke = await action(prefix, 'revoke', owner, vault, 'setExecutor', [ZeroAddress]);
-    const [balance0, balance1] = await vaultBalances(vaultAddress, 'latest');
+    const [balance0, balance1] = await vaultBalances(vault);
     const inventory = await action(prefix, 'recover-idle', owner, vault, 'withdrawInventory', [balance0, balance1], 600_000);
     const exit = await action(prefix, 'recover-nft', owner, vault, 'withdrawPosition', [serial], 600_000);
     const proof = { ...result, recovery: { revoke: revoke.txId, inventory: inventory.txId, position: exit.txId } };
@@ -335,18 +408,23 @@ async function verify(report, marketFolder) {
     'Approval or execution differs from exact terms');
     const changed = vaultEvent(execution, 'RangeChanged');
     const at = toQuantity(execution.block_number);
-    const [oldRange, newRange, balances, before, [nftOwner]] = await Promise.all([
-      readPosition(serial, at), readPosition(step.newSerial, at), vaultBalances(vault, at), vaultBalances(vault, step.startBlock),
-      call(NFT, tokenAbi, 'ownerOf', [step.newSerial], {}, at),
+    const [oldRange, newRange, transfers] = await Promise.all([
+      readPosition(serial, at), readPosition(step.newSerial, at), settledHtsTransfers(step.execution, execution.timestamp),
     ]);
+    const [base, quote] = [FIXTURE.base, FIXTURE.quote].map((id) => tokenMovement(transfers.tokens, report.vault, id));
+    const custody = transfers.nfts.filter(({ token_id, serial_number }) =>
+      token_id === COLLECTION_ID && String(serial_number) === step.newSerial).at(-1);
     assert(changed.oldSerial.toString() === serial && changed.newSerial.toString() === step.newSerial &&
       oldRange.liquidity === '0' && changed.newLiquidity.toString() === newRange.liquidity &&
-      newRange.lower === step.decision.target.lower && newRange.upper === step.decision.target.upper && vaultAddresses.includes(nftOwner.toLowerCase()) &&
-      balances[0] === before[0] + changed.collected0 - changed.deposited0 && balances[1] === before[1] + changed.collected1 - changed.deposited1,
+      newRange.lower === step.decision.target.lower && newRange.upper === step.decision.target.upper && custody?.receiver_account_id === report.vault &&
+      base.received === changed.collected0 && quote.received === changed.collected1 &&
+      base.sent === changed.deposited0 && quote.sent === changed.deposited1,
     'Range liquidity, custody or balances differ from settlement');
     serial = step.newSerial;
   }
-  return { vault: report.vault, actions: report.steps.map((step) => [step.decision.action, step.decision.reason ?? step.execution]), finalSerial: serial };
+  const recovery = report.recovery ? await verifyRecovery(report, serial, actors[0], vaultAddresses) : undefined;
+  return { vault: report.vault, actions: report.steps.map((step) => [step.decision.action, step.decision.reason ?? step.execution]),
+    finalSerial: serial, recovery };
 }
 
 async function preview(seedTx, marketFolder) {
