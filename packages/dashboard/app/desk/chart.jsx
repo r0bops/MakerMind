@@ -2,7 +2,7 @@
 
 // Two charts for the desk. Both say in words what they show.
 const W = 560, H = 205, LEFT = 8, RIGHT = 150, TOP = 10, BOTTOM = 22;
-const UP = '#8fd6c4', DOWN = '#d98f9c';
+const UP = '#3ddc97', DOWN = '#f26d85';
 const plotRight = W - RIGHT;
 
 /** Candles from price points. A candle is drawn only once its time slot has closed, so they arrive one at a time. */
@@ -91,7 +91,7 @@ export function PayoffChart({ curve, price, lower, upper, breakEven, hourlyVol }
       <g className="now"><line x1={x(price)} x2={x(price)} y1={TOP} y2={H - BOTTOM} /><circle cx={x(price)} cy={y(here.desk)} r="4" /><text x={x(price) + 6} y={H - BOTTOM - 6}>price now</text></g>
       {[xs[0], price, xs[1]].map((value, index) => <text key={index} x={x(value)} y={H - 6} textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'} className="axis">{value.toFixed(2)}</text>)}
     </svg>
-    <p className="key"><span><i style={{ background: '#e8e4da' }} />the desk (liquidity plus vault)</span><span><i className="dashed" />just holding the tokens</span><span><i style={{ background: '#d98f9c', opacity: 0.5 }} />cost of a move</span>
+    <p className="key"><span><i style={{ background: '#3ddc97' }} />the desk (liquidity plus vault)</span><span><i className="dashed" />just holding the tokens</span><span><i style={{ background: '#f26d85', opacity: 0.5 }} />cost of a move</span>
       <span className={paying ? 'good' : 'bad'}>Volatility {(hourlyVol * 100).toFixed(2)}% an hour is {paying ? 'below' : 'above'} break-even {(breakEven * 100).toFixed(2)}%: fees {paying ? 'cover' : 'do not cover'} the expected cost.</span></p>
   </figure>;
 }

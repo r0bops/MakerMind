@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Scene, { STEEL } from './scene';
+import Scene, { VENUE_COLOR } from './scene';
 import { PayoffChart, PriceChart } from './chart';
 import { Logo, PoweredByHedera, fonts } from '../brand';
 import {
@@ -206,12 +206,11 @@ function useLive(enabled) {
     spent: desk.spent, budget: guardrail.dataBudget,
     chart: { title: 'NVDA stock-token price, last two hours', subtitle: 'Each candle is three minutes. The coloured bands are where each venue’s liquidity is active: fees are earned only while the price is inside a band.',
       points: price, bucketMs: 3 * 60_000, domain: [Math.floor(now / 180_000) * 180_000 - 42 * 180_000, Math.floor(now / 180_000) * 180_000 + 2 * 180_000], last: market.price, digits: 2,
-      ranges: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price); return { id: venue.id, name: venue.name, short: venue.name.slice(0, 3).toUpperCase(), color: STEEL,
+      ranges: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price); return { id: venue.id, name: venue.name, short: venue.name.slice(0, 3).toUpperCase(), color: VENUE_COLOR[venue.id],
         lower: venue.position.lower, upper: venue.position.upper, active: value > 1, weight: 1, note: `±${pct(halfWidthOf(venue.position), 2)}` }; }),
       markers: markers.filter(({ x }) => x >= from), timeLabel: (time) => new Date(time).toISOString().slice(11, 16) + ' UTC' },
     venues: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price);
-      return { ...venue, value, lower: venue.position.lower, upper: venue.position.upper, range: `±${pct(halfWidthOf(venue.position), 2)} · flow ${pct(venue.flowShare, 0)}` }; }),
-    price: shown.price, span: 0.09,
+      return { ...venue, value, range: `±${pct(halfWidthOf(venue.position), 2)} · flow ${pct(venue.flowShare, 0)}` }; }),
     vault: totals.idle, total: totals.value, baseShare: totals.baseShare, band: guardrail.baseBand,
     note: `${guardrail.label} guardrail · ${approval.mode === 'auto' ? 'auto-approve' : approval.mode === 'manual' ? 'asks every time' : `asks before ${approval.ask.map((id) => ACTION_LABELS[id].toLowerCase()).join(', ')}`} · data ${desk.spent.toFixed(3)} / ${guardrail.dataBudget} ℏ · ${totals.value - totals.hold >= 0 ? '+' : ''}${money(totals.value - totals.hold, 2)} against holding`,
     chips: pending ? [{ label: 'Approve', tone: 'go' }, { label: 'Reject', tone: 'stop' }]
@@ -289,12 +288,11 @@ function useBacktest(mode) {
     chart: { title: `${mode === 'depeg' ? 'USDC price in US dollars' : 'HIMS stock-token price'}, ${config.sub.split(' · ')[0]}`,
       subtitle: `Recorded pool prices. The band is the desk’s range on ${VENUES.find(({ id }) => id === config.venue).name}; it disappears when the desk has withdrawn to the vault.`,
       points: seen.map((row) => [row[0], row[2]]), bucketMs: (end - start) / 46, domain: [start, end], yDomain: [Math.min(...all), Math.max(...all)], last: point[2], digits: config.digits === 4 ? 3 : 1,
-      ranges: [{ id: config.venue, name: VENUES.find(({ id }) => id === config.venue).name, short: 'RANGE', color: STEEL, lower: step.range.lower, upper: step.range.upper,
+      ranges: [{ id: config.venue, name: VENUES.find(({ id }) => id === config.venue).name, short: 'RANGE', color: VENUE_COLOR[config.venue], lower: step.range.lower, upper: step.range.upper,
         active: step.deployed > 0.001, weight: step.deployed, note: `${pct(step.deployed, 0)} deployed` }],
       markers: derived.rows.filter((row) => row.label && row.at <= now).map((row) => ({ x: row.at, label: row.label })), timeLabel: (time) => new Date(time).toISOString().slice(5, 16).replace('T', ' ') },
-    venues: VENUES.map((venue) => venue.id === config.venue ? { ...venue, chain: config.chain, lower: step.range.lower, upper: step.range.upper, value: value * step.deployed, range: `${step.range.lower.toFixed(config.digits)} – ${step.range.upper.toFixed(config.digits)}` }
-      : { ...venue, value: 0, lower: 0, upper: 0, idleNote: 'not in this event' }),
-    price: point[2], span: mode === 'depeg' ? 0.03 : 0.3,
+    venues: VENUES.map((venue) => venue.id === config.venue ? { ...venue, chain: config.chain, value: value * step.deployed, range: `${step.range.lower.toFixed(config.digits)} – ${step.range.upper.toFixed(config.digits)}` }
+      : { ...venue, value: 0, idleNote: 'not in this event' }),
     headLabel: `${mode === 'depeg' ? 'USDC' : 'HIMS'} ${point[2].toFixed(config.digits)}`,
     vault: value * (1 - step.deployed), total: value, baseShare: 0.5, band: [0.2, 0.8], hideMix: true,
     note: `${run.market} · price ${point[1].toFixed(config.digits)} · hold ${money(point[3])} · static LP ${money(point[4])} · rule-based LP ${money(point[5])}`,
@@ -328,9 +326,9 @@ export default function Desk() {
         <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>{recorded} messages recorded</small></div>
         <div data-anchor="agent:Data" className={'tag3 agent data' + (paying ? ' on' : '')}><b>Data service</b>
           <small>{paying ? (view.flow.kind === 'pay' ? `x402 · paying ${view.flow.amount} ℏ` : 'x402 · paid, reading delivered') : mode === 'live' ? `x402 · ${live.spent.toFixed(3)} of ${live.budget} ℏ spent` : 'x402 · paid per reading'}</small></div>
-        {view.venues.map((venue) => <div key={venue.id} data-anchor={`venue:${venue.id}`} className={`tag3 venue${venue.value < 1 ? ' empty' : ''}${view.capital?.venues?.includes(venue.id) ? ' on' : ''}`}>
+        {view.venues.map((venue) => <div key={venue.id} data-anchor={`venue:${venue.id}`} data-align="above" className={`tag3 venue${venue.value < 1 ? ' empty' : ''}${view.capital?.venues?.includes(venue.id) ? ' on' : ''}`} style={{ '--venue': VENUE_COLOR[venue.id] }}>
           <span><img src={venue.logo} alt="" /><b>{venue.name}</b></span><strong>{money(venue.value)}</strong><small>{venue.value < 1 ? (venue.idleNote ?? 'nothing deployed') : venue.range}</small></div>)}
-        <div data-anchor="venue:vault" className={'tag3 venue vault' + (view.capital && (view.capital.venues.includes('vault') || ['toVault', 'fromVault'].includes(view.capital.direction)) ? ' on' : '')}>
+        <div data-anchor="venue:vault" data-align="above" className={'tag3 venue vault' + (view.capital && (view.capital.venues.includes('vault') || ['toVault', 'fromVault'].includes(view.capital.direction)) ? ' on' : '')}>
           <span><b>Vault</b></span><strong>{money(view.vault)}</strong><small>idle · total {money(view.total)}</small></div>
       </Scene> : <p className="wait">{mode === 'live' ? 'Reading the live price…' : 'Loading the recorded run…'}</p>}
 
