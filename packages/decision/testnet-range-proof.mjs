@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { AbiCoder, Interface, Wallet, ZeroAddress, keccak256, toQuantity } from 'ethers';
 import { AccountAllowanceApproveTransaction, Hbar, PrivateKey, TransferTransaction } from '@hiero-ledger/sdk';
 import { estimateVolatility } from './market-signals.mjs';
 import { positionAmounts } from './pool-price.mjs';
 import { planRangeChange } from './range-policy.mjs';
+import { MINT_TERMS as ENTRY, RANGE_ABI } from './range-receipt.mjs';
 import { loadRecordedMarkets } from './recorded-market.mjs';
 import { call, clientFor, execute, hexAddress, mirror, payerClient, protocolValue, read, rpc, send, txRecord, until,
   write } from './testnet-market-replay.mjs';
@@ -16,17 +18,14 @@ const FEE_CAP = 150_000_000n;
 const SEED_CAP = 5_000_000n;
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/hedera-depeg-market-run.json', import.meta.url), 'utf8'));
 const TOKENS = [FIXTURE.base, FIXTURE.quote].map(hexAddress);
-const EXIT = '(uint256 serial,uint128 liquidity,uint256 amount0Min,uint256 amount1Min,uint256 deadline)';
-const ENTRY = '(int24 tickLower,int24 tickUpper,uint256 amount0Desired,uint256 amount1Desired,uint256 amount0Min,uint256 amount1Min,uint256 maxHbarFee,uint256 deadline)';
-const TERMS = `(${EXIT} exit,${ENTRY} entry)`;
 const vaultAbi = new Interface([
+  ...RANGE_ABI,
   'function associateAssets()', 'function setExecutor(address)', 'function startHeartbeat(uint256)',
   'function withdrawInventory(uint256,uint256)', 'function withdrawPosition(uint256)', 'function mintNonce() view returns (uint256)',
   'function rangeChangeNonce() view returns (uint256)', 'function withdrawOnly() view returns (bool)',
+  'function heartbeatEpoch() view returns (uint256)', 'function approvedRangeChange() view returns (bytes32)',
   `function approveMint(uint256 nonce,${ENTRY} terms)`, `function executeMint(uint256 nonce,${ENTRY} terms) payable`,
-  `function approveRangeChange(uint256 nonce,${TERMS} terms)`, `function executeRangeChange(uint256 nonce,${TERMS} terms) payable`,
   'event PositionMinted(uint256 indexed serial,uint256 indexed nonce,uint128 liquidity,uint256 amount0,uint256 amount1)',
-  'event RangeChanged(uint256 indexed oldSerial,uint256 indexed newSerial,uint256 indexed nonce,uint128 newLiquidity,uint256 collected0,uint256 collected1,uint256 deposited0,uint256 deposited1)',
 ]);
 const poolAbi = new Interface([
   'function slot0() view returns (uint160,int24,uint16,uint16,uint16,uint8,bool)', 'function tickSpacing() view returns (int24)',
@@ -46,6 +45,7 @@ const SCENARIOS = [
 ];
 const assert = (ok, message) => { if (!ok) throw new Error(message); };
 const permit = (value) => value * 98n / 100n;
+const EMPTY_APPROVAL = '0x' + '0'.repeat(64);
 const sqrtPriceAtTick = (tick) => BigInt(Math.floor(Math.exp(Math.log1p(0.0001) * tick / 2) * 2 ** 96));
 
 function entryTerms(target, available, sqrtPrice, deadline) {
@@ -84,6 +84,11 @@ async function vaultBalances(vault, block) {
 
 async function indexed(id) {
   return until(() => txRecord(id), id);
+}
+
+async function assertFundedExecutor(client) {
+  const { balance } = await mirror(`accounts/${client.operatorAccountId}`);
+  assert(balance.balance >= 700_000_000, 'A funded testnet executor is required for a new range transaction');
 }
 
 function vaultEvent(receipt, event) {
@@ -141,14 +146,12 @@ async function setup(prefix, owner, ownerInfo, wallet, executor, executorInfo) {
   }
   const { vault } = deployment;
   if (!read(`${prefix}.fund.json`)) {
+    await assertFundedExecutor(executor);
     await send(prefix, 'fund', executor, () => new TransferTransaction()
       .addHbarTransfer(executorInfo.account, new Hbar(-2)).addHbarTransfer(vault, new Hbar(2)).setMaxTransactionFee(new Hbar(2)));
   }
   await action(prefix, 'associate-assets', owner, vault, 'associateAssets', [], 3_200_000);
   await action(prefix, 'executor', owner, vault, 'setExecutor', [executorInfo.evm_address]);
-  const address = hexAddress(vault);
-  const [[withdrawOnly], [mintNonce]] = await Promise.all([call(address, vaultAbi, 'withdrawOnly'), call(address, vaultAbi, 'mintNonce')]);
-  if (withdrawOnly) await action(prefix, `arm-watchdog-${mintNonce}`, owner, vault, 'startHeartbeat', [600], 2_200_000);
   if (!read(`${prefix}.allowance.json`)) {
     await send(prefix, 'allowance', owner, () => {
       const tx = new AccountAllowanceApproveTransaction().setMaxTransactionFee(new Hbar(2));
@@ -159,7 +162,19 @@ async function setup(prefix, owner, ownerInfo, wallet, executor, executorInfo) {
   return deployment;
 }
 
+async function armIfStale(prefix, owner, vault) {
+  const address = hexAddress(vault);
+  const [[withdrawOnly], [epoch]] = await Promise.all([
+    call(address, vaultAbi, 'withdrawOnly'), call(address, vaultAbi, 'heartbeatEpoch'),
+  ]);
+  if (withdrawOnly) await action(prefix, `arm-epoch-${epoch}`, owner, vault, 'startHeartbeat', [600], 2_200_000);
+}
+
 async function seed(prefix, vault, owner, executor) {
+  const previous = read(`${prefix}.seed-mint.json`);
+  if (previous) return openingFromReceipt(previous.txId);
+  await assertFundedExecutor(executor);
+  await armIfStale(prefix, owner, vault);
   let entry = read(`${prefix}.seed-terms.json`);
   if (!entry) {
     const [[price, spot], [nonce]] = await Promise.all([call(FIXTURE.pool, poolAbi, 'slot0'), call(hexAddress(vault), vaultAbi, 'mintNonce')]);
@@ -171,9 +186,78 @@ async function seed(prefix, vault, owner, executor) {
   await action(prefix, 'seed-approval', owner, vault, 'approveMint', [entry.nonce, entry.terms]);
   const opened = await action(prefix, 'seed-mint', executor, vault, 'executeMint', [entry.nonce, entry.terms], 4_000_000,
     await protocolValue('mintFee', FEE_CAP));
-  const receipt = await indexed(opened.txId);
+  return openingFromReceipt(opened.txId);
+}
+
+async function openingFromReceipt(transaction) {
+  const receipt = await indexed(transaction);
   const event = vaultEvent(receipt, 'PositionMinted');
-  return { serial: event.serial.toString(), transaction: opened.txId, block: receipt.block_number };
+  return { serial: event.serial.toString(), transaction, block: receipt.block_number };
+}
+
+export function rangePlanStillUsable(plan, { timestamp, nonce, approval, approvalSubmitted }) {
+  if (plan.terms.some((terms) => BigInt(terms.at(-1)) <= timestamp)) return false;
+  if (approvalSubmitted) return BigInt(plan.nonce) === nonce && approval !== EMPTY_APPROVAL;
+  return BigInt(plan.nonce) === nonce + 1n;
+}
+
+async function completeRangeStep(prefix, scenario, market, serial, spacing, vault, owner, executor) {
+  const address = hexAddress(vault);
+  for (let attempt = 0; ; attempt++) {
+    const label = attempt === 0 ? scenario.name : `${scenario.name}-retry-${attempt}`;
+    const planPath = `${prefix}.${label}-plan.json`;
+    let plan = read(planPath);
+    const savedExecution = read(`${prefix}.${label}-execute.json`);
+    const savedApproval = read(`${prefix}.${label}-approval.json`);
+
+    if (savedExecution) {
+      assert(plan?.serial === serial && savedApproval?.txId, 'Journaled range execution is missing its plan or approval');
+      // A submitted execution must be reconciled before another plan is considered.
+      const receipt = await indexed(savedExecution.txId);
+      const changed = vaultEvent(receipt, 'RangeChanged');
+      return { ...plan, approval: savedApproval.txId, execution: savedExecution.txId, newSerial: changed.newSerial.toString() };
+    }
+    if (plan?.decision.action === 'HOLD') return plan;
+
+    if (savedApproval && (await indexed(savedApproval.txId)).result !== 'SUCCESS') continue;
+    if (scenario.expected === 'WIDEN' || scenario.expected === 'NARROW' || scenario.expected === 'RECENTER') {
+      await assertFundedExecutor(executor);
+      await armIfStale(prefix, owner, vault);
+    }
+    const start = await rpc('eth_getBlockByNumber', ['latest', false]);
+    const startBlock = start.number;
+    const timestamp = BigInt(start.timestamp);
+    if (plan) {
+      assert(plan.serial === serial, 'Range plan does not match the previous settled position');
+      const [[nonce], [approval]] = await Promise.all([
+        call(address, vaultAbi, 'rangeChangeNonce', [], {}, startBlock),
+        call(address, vaultAbi, 'approvedRangeChange', [], {}, startBlock),
+      ]);
+      if (!rangePlanStillUsable(plan, { timestamp, nonce, approval, approvalSubmitted: Boolean(savedApproval) })) continue;
+    } else {
+      const [[price, tick], position] = await Promise.all([call(FIXTURE.pool, poolAbi, 'slot0', [], {}, startBlock),
+        readPosition(serial, startBlock)]);
+      const { input, decision } = evaluateScenario(scenario, market, position, tick, spacing);
+      plan = { ...scenario, startBlock, serial, input, decision };
+      if (decision.action !== 'HOLD') {
+        const [nonce] = await call(address, vaultAbi, 'rangeChangeNonce', [], {}, startBlock);
+        const deadline = timestamp + 150n;
+        const amounts = positionAmounts(BigInt(position.liquidity), price, sqrtPriceAtTick(position.lower),
+          sqrtPriceAtTick(position.upper)).map(permit);
+        plan.nonce = nonce + 1n;
+        plan.terms = [[serial, position.liquidity, ...amounts, deadline], entryTerms(decision.target, amounts, price, deadline)];
+      }
+      write(planPath, plan);
+    }
+    if (plan.decision.action === 'HOLD') return plan;
+
+    const args = [plan.nonce, plan.terms];
+    const approved = await action(prefix, `${label}-approval`, owner, vault, 'approveRangeChange', args);
+    const executed = await action(prefix, `${label}-execute`, executor, vault, 'executeRangeChange', args, 5_000_000,
+      await protocolValue('mintFee', FEE_CAP));
+    const changed = vaultEvent(await indexed(executed.txId), 'RangeChanged');
+    return { ...plan, approval: approved.txId, execution: executed.txId, newSerial: changed.newSerial.toString() };
+  }
 }
 
 async function rehearsal(prefix, marketFolder, ownerFile) {
@@ -186,7 +270,7 @@ async function rehearsal(prefix, marketFolder, ownerFile) {
   assert(ownerInfo.key.key === key.publicKey.toStringRaw() && ownerInfo.evm_address.toLowerCase() === wallet.address.toLowerCase(),
     'Replay owner key does not match the test account');
   const { client: executor, info: executorInfo } = await payerClient();
-  assert(executorInfo.account !== ownerInfo.account && executorInfo.balance.balance >= 700_000_000, 'A separate funded test executor is required');
+  assert(executorInfo.account !== ownerInfo.account, 'A separate testnet executor is required');
   const owner = clientFor(FIXTURE.operator, key);
   try {
     const deployment = await setup(prefix, owner, ownerInfo, wallet, executor, executorInfo);
@@ -197,33 +281,9 @@ async function rehearsal(prefix, marketFolder, ownerFile) {
     let serial = opening.serial;
     const steps = [];
     for (const scenario of SCENARIOS) {
-      let step = read(`${prefix}.${scenario.name}-plan.json`);
-      if (!step) {
-        const startBlock = await rpc('eth_blockNumber', []);
-        const [[price, tick], position] = await Promise.all([call(FIXTURE.pool, poolAbi, 'slot0', [], {}, startBlock),
-          readPosition(serial, startBlock)]);
-        const { input, decision } = evaluateScenario(scenario, market, position, tick, spacing);
-        step = { ...scenario, startBlock, serial, input, decision };
-        if (decision.action !== 'HOLD') {
-          const deadline = Math.floor(Date.now() / 1000) + 150;
-          const amounts = positionAmounts(BigInt(position.liquidity), price, sqrtPriceAtTick(position.lower),
-            sqrtPriceAtTick(position.upper)).map(permit);
-          const [nonce] = await call(vaultAddress, vaultAbi, 'rangeChangeNonce');
-          step.nonce = nonce + 1n;
-          step.terms = [[serial, position.liquidity, ...amounts, deadline], entryTerms(decision.target, amounts, price, deadline)];
-        }
-        write(`${prefix}.${scenario.name}-plan.json`, step);
-      }
-      if (step.decision.action !== 'HOLD') {
-        const args = [step.nonce, step.terms];
-        const approval = await action(prefix, `${scenario.name}-approval`, owner, vault, 'approveRangeChange', args);
-        const execution = await action(prefix, `${scenario.name}-execute`, executor, vault, 'executeRangeChange', args, 5_000_000,
-          await protocolValue('mintFee', FEE_CAP));
-        const receipt = await indexed(execution.txId);
-        serial = vaultEvent(receipt, 'RangeChanged').newSerial.toString();
-        step = { ...step, approval: approval.txId, execution: execution.txId, newSerial: serial };
-      }
+      const step = await completeRangeStep(prefix, scenario, market, serial, spacing, vault, owner, executor);
       steps.push(step);
+      serial = step.newSerial ?? serial;
     }
     const result = { network: 'hedera:testnet', owner: ownerInfo.account, executor: executorInfo.account, ...deployment, opening, steps };
     await verify(result, marketFolder);
@@ -308,10 +368,12 @@ async function preview(seedTx, marketFolder) {
   return { mode: 'range-plan-preview', vault: seedReceipt.contract_id, seed: seedReceipt.hash, serial: seed.serial.toString(), opening, decisions };
 }
 
-const [, , mode, path, data, ownerFile] = process.argv;
-if (!path || !data || !['run', 'verify', 'preview'].includes(mode) || (mode === 'run' && !ownerFile)) {
-  throw new Error('Usage: testnet-range-proof.mjs run <journal prefix> <data folder> <local owner key file> | verify <proof> <data folder> | preview <seed transaction ID> <data folder>');
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [, , mode, path, data, ownerFile] = process.argv;
+  if (!path || !data || !['run', 'verify', 'preview'].includes(mode) || (mode === 'run' && !ownerFile)) {
+    throw new Error('Usage: testnet-range-proof.mjs run <journal prefix> <data folder> <local owner key file> | verify <proof> <data folder> | preview <seed transaction ID> <data folder>');
+  }
+  const result = mode === 'preview' ? await preview(path, data) :
+    await verify(mode === 'run' ? await rehearsal(path, data, ownerFile) : read(path), data);
+  console.log(JSON.stringify(result, null, 2));
 }
-const result = mode === 'preview' ? await preview(path, data) :
-  await verify(mode === 'run' ? await rehearsal(path, data, ownerFile) : read(path), data);
-console.log(JSON.stringify(result, null, 2));
