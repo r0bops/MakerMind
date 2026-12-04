@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "overrides": {
+    "ethers": {
+      "ws": "8.23.1"
+    }
+  },
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",

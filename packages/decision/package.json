@@ -2,6 +2,11 @@
   "name": "@makermind/decision",
   "private": true,
   "type": "module",
+  "overrides": {
+    "ethers": {
+      "ws": "8.23.1"
+    }
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "test:budget": "node --test test/exposure-budget.integration.mjs test/signal-budget.integration.mjs test/bridge-exposure.integration.mjs test/saucerswap-post-only.integration.mjs",
