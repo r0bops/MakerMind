@@ -14,7 +14,7 @@ export function Logo({ size = 22, href = '/' }) {
       <path d="M17 21V5l7 10 7-10v16" stroke="#8fdcb0" />
       <path d="M3 21V5l7 10 7-10v16" stroke="#f5f5f5" />
     </svg>
-    <span><b>MAKER</b><i>mind</i></span>
+    <span><i>MAKER</i><b>MIND</b></span>
   </a>;
 }
 
