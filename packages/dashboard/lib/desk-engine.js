@@ -112,11 +112,11 @@ export function routeCosts(size, hourlyVol, { urgent = false, book = BOOK } = {}
 // --- Desk state ---------------------------------------------------------------
 
 export const VENUES = [
-  { id: 'saucerswap', name: 'SaucerSwap', chain: 'Hedera testnet', share: 0.45, flowShare: 0.45,
-    evidence: { label: 'Testnet vault and position 497', url: 'https://hashscan.io/testnet/contract/0.0.11722277' } },
-  { id: 'uniswap-rh', name: 'Uniswap', chain: 'Robinhood Chain testnet', share: 0.35, flowShare: 0.35,
+  { id: 'saucerswap', name: 'SaucerSwap', chain: 'Hedera', logo: '/logos/saucerswap.png', share: 0.45, flowShare: 0.45,
+    evidence: { label: 'Testnet vault', url: 'https://hashscan.io/testnet/contract/0.0.11722277' } },
+  { id: 'robinhood', name: 'Robinhood', chain: 'Robinhood Chain', logo: '/logos/robinhood.svg', share: 0.35, flowShare: 0.35,
     evidence: { label: 'Testnet position 1102981', url: 'https://explorer.testnet.chain.robinhood.com/tx/0x82c8d884124b60eefb403c007e4ec85b84afffec3c1dac1cd60366af1b099bf6' } },
-  { id: 'uniswap-sep', name: 'Uniswap', chain: 'Sepolia', share: 0.20, flowShare: 0.20 },
+  { id: 'uniswap', name: 'Uniswap', chain: 'Sepolia', logo: '/logos/uniswap.svg', share: 0.20, flowShare: 0.20 },
 ];
 
 export function createDesk({ price, capital = 10_000, halfWidth = 0.03, totalFlow = 150_000 }) {
@@ -190,11 +190,11 @@ function candidates(desk, hourlyVol, guardrail) {
     const offCentre = Math.abs(price - centre) / (centre * width);
     if (Math.abs(target - width) / width > 0.25) {
       list.push({ type: 'resize', venue: venue.id, halfWidth: target, from: width,
-        label: `${target > width ? 'Widen' : 'Narrow'} ${venue.name} (${venue.chain}) from ±${pct(width)} to ±${pct(target)}`,
+        label: `${target > width ? 'Widen' : 'Narrow'} ${venue.name} from ±${pct(width)} to ±${pct(target)}`,
         score: expectedNet(value, target, venue, price, hourlyVol) - now - NETWORK_COST });
     } else if (offCentre > 0.5) {
       list.push({ type: 'recentre', venue: venue.id, halfWidth: width,
-        label: `Recentre ${venue.name} (${venue.chain}) on ${price.toFixed(2)}`,
+        label: `Recentre ${venue.name} on ${price.toFixed(2)}`,
         score: expectedNet(value, width, venue, price, hourlyVol) * offCentre - NETWORK_COST - value * 0.25 * FEE_TIER });
     }
   }
@@ -222,7 +222,7 @@ function candidates(desk, hourlyVol, guardrail) {
       const value = totals.deployed * move;
       const gain = expectedNet(value, halfWidthOf(to.position), to, price, hourlyVol) - expectedNet(value, halfWidthOf(from.position), from, price, hourlyVol);
       list.push({ type: 'shift', from: from.id, to: to.id, share: move,
-        label: `Move ${Math.round(move * 100)}% of liquidity from ${from.name} (${from.chain}) to ${to.name} (${to.chain})`,
+        label: `Move ${Math.round(move * 100)}% of liquidity from ${from.name} to ${to.name}`,
         score: gain * 6 - BRIDGE_COST - 2 * NETWORK_COST }); // judged over a six-hour horizon
     }
   }
@@ -355,36 +355,36 @@ export function execute(desk, action, { id, at, events, injected = false }) {
     const venue = next.venues.find(({ id: venueId }) => venueId === action.venue);
     const value = positionValue(venue.position, price);
     rebuild(venue, value, action.halfWidth); charge(NETWORK_COST);
-    emit('position.changed', { venue: `${venue.name} · ${venue.chain}`, change: action.type, range: [venue.position.lower, venue.position.upper] });
+    emit('position.changed', { venue: venue.name, venues: [venue.id], change: action.type, range: [venue.position.lower, venue.position.upper] });
   } else if (action.type === 'reduce') {
     for (const venue of next.venues) {
       const held = amounts(venue.position.liquidity * action.share, venue.position.lower, venue.position.upper, price);
       next.idle.base += held.base; next.idle.quote += held.quote;
       venue.position.liquidity *= 1 - action.share; charge(NETWORK_COST);
     }
-    emit('position.changed', { venue: 'All venues', change: 'reduce', removed: `${Math.round(action.share * 100)}%`, to: 'vault' });
+    emit('position.changed', { venue: 'All venues', venues: next.venues.map((venue) => venue.id), direction: 'toVault', change: 'reduce', removed: `${Math.round(action.share * 100)}%`, to: 'vault' });
   } else if (action.type === 'redeploy') {
     const value = next.idle.base * price + next.idle.quote;
     next.idle = { base: 0, quote: 0 };
     for (const venue of next.venues) { rebuild(venue, positionValue(venue.position, price) + value * venue.flowShare, action.halfWidth); charge(NETWORK_COST); }
     reshare();
-    emit('position.changed', { venue: 'All venues', change: 'redeploy', from: 'vault' });
+    emit('position.changed', { venue: 'All venues', venues: next.venues.map((venue) => venue.id), direction: 'fromVault', change: 'redeploy', from: 'vault' });
   } else if (action.type === 'shift') {
     const from = next.venues.find(({ id: v }) => v === action.from), to = next.venues.find(({ id: v }) => v === action.to);
     const total = next.venues.reduce((sum, venue) => sum + positionValue(venue.position, price), 0);
     const value = total * action.share;
-    emit('venue.transfer', { amount: value.toFixed(0), asset: 'mUSD value', venue: `${from.chain} → ${to.chain}`, status: 'IN_TRANSIT', via: 'LayerZero' });
+    emit('venue.transfer', { amount: value.toFixed(0), asset: 'mUSD value', venue: `${from.name} → ${to.name}`, venues: [from.id, to.id], status: 'IN_TRANSIT', via: 'LayerZero' });
     rebuild(from, positionValue(from.position, price) - value, halfWidthOf(from.position));
     rebuild(to, positionValue(to.position, price) + value, halfWidthOf(to.position));
     charge(BRIDGE_COST + 2 * NETWORK_COST); reshare();
-    emit('venue.transfer', { amount: value.toFixed(0), asset: 'mUSD value', venue: `${from.chain} → ${to.chain}`, status: 'DELIVERED', via: 'LayerZero' });
+    emit('venue.transfer', { amount: value.toFixed(0), asset: 'mUSD value', venue: `${from.name} → ${to.name}`, venues: [from.id, to.id], status: 'DELIVERED', via: 'LayerZero' });
   } else if (action.type === 'hedge') {
     const before = summary(next).baseShare;
     const route = action.route.routes.find(({ id: r }) => r === action.route.chosen);
     if (action.sell) { next.idle.base -= action.size / price; next.idle.quote += action.size; }
     else { next.idle.base += action.size / price; next.idle.quote -= action.size; }
     charge(Math.max(route.cost, 0) + NETWORK_COST);
-    emit('hedge.updated', { beforePct: (before * 100).toFixed(1), afterPct: (summary(next).baseShare * 100).toFixed(1), unit: 'percent', route: route.label });
+    emit('hedge.updated', { beforePct: (before * 100).toFixed(1), afterPct: (summary(next).baseShare * 100).toFixed(1), unit: 'percent', route: route.label, venues: ['vault'] });
   }
   emit('execution.receipt', { status: 'SETTLED', action: action.label });
   emit('agent.completed', { task: 'Settled' });

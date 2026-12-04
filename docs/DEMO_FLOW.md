@@ -14,32 +14,18 @@ The whole demo is one page. A dropdown in the header picks the mode:
 | **Backtest: USDC depeg, March 2023** | Recorded | Simulated | `RECORDED DATA · SIMULATED FILLS` |
 | **Backtest: HIMS squeeze, August 2026** | Recorded | Simulated | `RECORDED DATA · SIMULATED FILLS` |
 
-The layout is the same in all three modes, so the viewer learns it once. Only the data source changes. The mode is also kept in the address (`/desk?mode=depeg`, `/desk?mode=hims`), so a recording can open straight into a backtest.
+The layout is identical in all three modes. Only the data source changes, and the header names the event when a backtest is playing. The mode is also kept in the address (`/desk?mode=depeg`, `/desk?mode=hims`).
 
-```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ MakerMind    Mode [ Live desk ▾ ]                   LIVE · TESTNET    Wallet │
-├──────────────────────────────────────────────────────────────────────────────┤
-│ Position [ mNVDA / mUSD · 10,000 ▾ ]   Guardrail [ Balanced ▾ ]   [ Start ]  │
-├───────────────────────────────────────┬──────────────────────────────────────┤
-│ VENUES                                │ AGENTS                               │
-│ SaucerSwap     Uniswap        Uniswap │ Analyst → Quant → Risk → Executor    │
-│ Hedera         Robinhood      Sepolia │ (the one working is lit, with its    │
-│ 45%  ▁▃█▃▁     35%  ▁▃█▃▁     20%     │  current task written under it)      │
-│ range bar and price marker per venue  │                                      │
-├───────────────────────────────────────┼──────────────────────────────────────┤
-│ WHY                                   │ DATA BOUGHT            0.05 / 0.25 ℏ │
-│ payoff curve · fees against expected  │ volatility forecast   0.025 ℏ  link  │
-│ loss · volatility dial (live only)    ├──────────────────────────────────────┤
-│                                       │ DECISION LOG                         │
-│ RESULT against holding, static LP     │ 14:02:11 Analyst  proposes widen …   │
-│ and a rule-based LP                   │ 14:02:12 Quant    +0.42 against hold │
-│                                       │ 14:02:14 Risk     APPROVE            │
-│                                       │ 14:02:19 Executor settled  link      │
-└───────────────────────────────────────┴──────────────────────────────────────┘
-```
+One black screen, no scrolling, four parts:
 
-In backtest modes the top strip becomes a timeline with play, pause and speed, and the dial is hidden.
+| Part | Where | What it shows |
+|---|---|---|
+| **Chart** | Left | Price, with each venue's range drawn in that venue's colour and a marker for every action. Live mode has a second tab for the payoff curve, and the volatility slider sits in the chart header. |
+| **Agents** | Top right | Analyst, Quant, Risk Officer, You, Executor, each in its own colour with its current reasoning. A dot travels down the line when one hands to the next, back up in red on a veto, and sideways to the Data node for a payment (gold) or a reading (blue). |
+| **Capital** | Bottom right | SaucerSwap, Robinhood and Uniswap with their logos, how much is on each, and the vault. The venue where an action is happening glows, and a dot shows capital moving to or from the vault. |
+| **Chat** | Bottom | Every step in the agents' own colours. The owner types guardrails and approval rules here ("conservative", "ask me before hedges", "max 30% per action", "inject 3% volatility") and approves or rejects when asked. |
+
+The chat understands a fixed set of phrases; it is not a language model.
 
 ## 2. The walkthrough
 
