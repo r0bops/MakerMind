@@ -18,7 +18,7 @@ const AGENTS = [
   { id: 'Analyst', label: 'Analyst', role: 'market and data', tone: 'analyst' },
   { id: 'Quant', label: 'Quant', role: 'scores actions', tone: 'quant' },
   { id: 'Risk Officer', label: 'Risk Officer', role: 'guardrail, veto', tone: 'risk' },
-  { id: 'Owner', label: 'You', role: 'owner', tone: 'owner' },
+  { id: 'Owner', label: 'You', role: 'owner chat', tone: 'owner' },
   { id: 'Executor', label: 'Executor', role: 'moves capital', tone: 'executor' },
 ];
 const TONE = Object.fromEntries(AGENTS.map(({ id, tone }) => [id, tone]));
@@ -347,7 +347,7 @@ export default function Desk() {
       <header className="hud top">
         <Logo size={24} />
         <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
-        <div className="event"><span className={'flag ' + (mode === 'live' ? 'live' : 'back')}>{config.tag}</span><b>{config.title}</b><small>{config.sub}</small></div>
+        <div className="event"><span className={'flag ' + (mode === 'live' ? 'live' : 'rec')}>{config.tag}</span><b>{config.title}</b><small>{config.sub}</small></div>
         <a className="setup" href="/onboard">Setup</a>
         <PoweredByHedera />
       </header>

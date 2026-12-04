@@ -580,3 +580,4 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .chartcard .ranges { gap: 5px; margin-top: 8px; padding-top: 8px; }
 .desk3 .chartcard figcaption b { white-space: nowrap; }
 .desk3 .chartcard figcaption em { white-space: nowrap; }
+.desk3 .flag.rec { background: #ffb454; }
