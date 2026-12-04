@@ -22,8 +22,15 @@ SaucerSwap V2's pool constructor associates both assets through HTS and requires
 
 The configured default relayer is the first route to exercise. The scaffold also provides a team-operated relay for an isolated test setup, and Axelar lists a separate Robinhood testnet configuration. MakerMind's three OFT deployments, vault peer setup, live Hedera → Robinhood → Hedera transfer, and measured delivery times are pending funded testnet wallets. [Scaffold relay](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/nextjs/app/api/bridge/layerzero/relay/route.ts) · [Axelar deployment reference](https://docs.axelar.dev/infrastructure/network/chains-and-contracts)
 
+## Settlement RPC preflight
+
+Run `node packages/decision/check-layerzero-testnets.mjs --settlement` before funding a round trip. It checks the chain ID and finalized header, then reads the endpoint EID at a numbered block ten blocks before the finalized head. The output includes that block's hash and timestamp for each chain. The probe exits nonzero if any RPC cannot serve the historical state. A passing result covers the sampled blocks.
+
+The public Robinhood testnet endpoint returned a finalized header in the 4 December 2026 check but answered one historical `eth_call` with `historical state ... is not available`. Other samples passed, including block `0x995cc9f` at `03:27:40 UTC`. If historical state is unavailable, use a Robinhood testnet archive RPC. Set `MAKERMIND_RHC_RPC_URL` for the preflight and supply the same RPC to the settlement verifier. Keep the bridge reservation until the verifier can check the actual receipt blocks. [Robinhood archive endpoint guidance](https://docs.robinhood.com/chain/connecting/)
+
 ```sh
 node packages/decision/check-layerzero-testnets.mjs
+node packages/decision/check-layerzero-testnets.mjs --settlement
 forge test --root packages/foundry --match-contract BridgeTransferVaultTest
 MAKERMIND_TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres npm run test:budget --prefix packages/decision
 ```

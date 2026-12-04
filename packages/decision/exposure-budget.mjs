@@ -154,20 +154,37 @@ export function reconcileExposure(pool, request) {
 export async function reconcileBridgeExposure(pool, { owner, id, ...evidence }) {
   const verified = await verifyBridgeTransfer(evidence);
   const termsHash = bridgePlanHash(evidence.plan);
+  const bridge = { termsHash, plan: evidence.plan, verified };
   if (verified.state === 'in-transit') {
     await locked(pool, owner, async (client) => {
       const entry = await findEntry(client, owner, id);
       assert(entry?.kind === 'bridge' && entry.state === 'submitted' && entry.transaction_id === verified.sourceHash &&
         entry.terms_hash === termsHash, 'Bridge evidence does not match a submitted reservation');
+      await journalBridgeActivity(client, owner, id, bridge);
     });
   } else {
     await reconcileConfirmed(pool, { owner, id, transactionId: verified.sourceHash, finalAmount: '0', sequence: verified.sequence,
-      evidence: `layerzero:${verified.destinationHash ?? verified.sourceHash}:${verified.guid ?? 'reverted'}` }, termsHash);
+      evidence: `layerzero:${verified.destinationHash ?? verified.sourceHash}:${verified.guid ?? 'reverted'}` }, bridge);
   }
   return verified;
 }
 
-async function reconcileConfirmed(pool, { owner, id, transactionId, finalAmount, evidence, sequence, expectedTermsHash }, bridgeHash) {
+async function journalBridgeActivity(client, owner, id, { plan, verified }) {
+  const { state, sourceHash, destinationHash, sourceTimestamp, destinationTimestamp, guid } = verified;
+  const payload = { sourceEid: plan.sourceEid, destinationEid: plan.terms.destination, sourceHash, guid };
+  const pending = [state === 'reverted' ? 'REVERTED' : 'IN_TRANSIT', sourceTimestamp, { ...payload,
+    amount: plan.terms.amount, amountEid: plan.sourceEid }];
+  const rows = [pending];
+  if (state === 'delivered') rows.push(['DELIVERED', destinationTimestamp, { ...payload,
+    destinationHash, amount: verified.amount, amountEid: plan.terms.destination }]);
+  for (const [status, timestamp, data] of rows) {
+    await client.query(`INSERT INTO bridge_activity(owner_id, action_id, status, observed_at, payload)
+      VALUES ($1, $2, $3, to_timestamp($4), $5) ON CONFLICT(owner_id, action_id, status) DO NOTHING`,
+    [owner, id, status, timestamp, data]);
+  }
+}
+
+async function reconcileConfirmed(pool, { owner, id, transactionId, finalAmount, evidence, sequence, expectedTermsHash }, bridge) {
   const amount = tokenUnits(finalAmount, 'reconciled amount');
   const checkpoint = tokenUnits(sequence, 'venue evidence sequence');
   assert(typeof evidence === 'string' && evidence.length && evidence !== 'unsigned' && checkpoint > 0n,
@@ -179,13 +196,14 @@ async function reconcileConfirmed(pool, { owner, id, transactionId, finalAmount,
       assert(hashFormat.test(expectedTermsHash) && entry.terms_hash === expectedTermsHash, 'Venue evidence does not match the reserved terms');
     }
     if (entry.kind === 'bridge') {
-      assert(bridgeHash && bridgeHash === entry.terms_hash, 'Bridge exposure requires verified destination settlement or source revert');
+      assert(bridge?.termsHash === entry.terms_hash, 'Bridge exposure requires verified destination settlement or source revert');
     } else {
-      assert(!bridgeHash, 'Bridge evidence cannot reconcile another exposure kind');
+      assert(!bridge, 'Bridge evidence cannot reconcile another exposure kind');
     }
     if (entry.terminal_ref === evidence) {
       assert(BigInt(entry.amount) === amount && BigInt(entry.terminal_sequence) === checkpoint,
         'Same evidence cannot settle to two amounts or sequences');
+      if (bridge) await journalBridgeActivity(client, owner, id, bridge);
       return;
     }
     assert(entry.state === 'submitted' || entry.state === 'live', 'Execution is still unconfirmed');
@@ -195,6 +213,7 @@ async function reconcileConfirmed(pool, { owner, id, transactionId, finalAmount,
       'UPDATE exposure_entry SET state = $3, amount = $4, terminal_ref = $5, terminal_sequence = $6 WHERE owner_id = $1 AND action_id = $2',
       [owner, id, amount === 0n ? 'closed' : 'live', finalAmount, evidence, sequence],
     );
+    if (bridge) await journalBridgeActivity(client, owner, id, bridge);
   });
 }
 

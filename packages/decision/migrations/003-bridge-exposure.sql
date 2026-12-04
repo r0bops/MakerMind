@@ -12,3 +12,16 @@ BEGIN
     END IF;
 END
 $$;
+
+CREATE TABLE IF NOT EXISTS bridge_activity (
+    sequence bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    owner_id text NOT NULL,
+    action_id text NOT NULL,
+    status text NOT NULL CHECK (status IN ('IN_TRANSIT', 'DELIVERED', 'REVERTED')),
+    observed_at timestamptz NOT NULL,
+    payload jsonb NOT NULL,
+    FOREIGN KEY (owner_id, action_id) REFERENCES exposure_entry(owner_id, action_id),
+    UNIQUE (owner_id, action_id, status)
+);
+
+CREATE INDEX IF NOT EXISTS bridge_activity_owner_sequence ON bridge_activity(owner_id, sequence);
