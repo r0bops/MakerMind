@@ -22,7 +22,11 @@ const safeKey = (value) => typeof value === 'string' && /^[a-z0-9:_./-]{1,100}$/
 const hold = (reason) => ({ decision: 'DECLINE', reason });
 const ceil = (a, b) => (a + b - 1n) / b;
 
-export async function issueLiquidityPolicy(request, { market, price, mandate, signer, now }) {
+function signingDomain(chainId, verifyingContract) {
+  return verifyingContract ? { ...DOMAIN, chainId, verifyingContract: getAddress(verifyingContract) } : { ...DOMAIN, chainId };
+}
+
+export async function issueLiquidityPolicy(request, { market, price, mandate, signer, now, chainId = DOMAIN.chainId, verifyingContract }) {
   if (!request || !safeKey(request.requestId) || !safeKey(request.consumer) || request.market !== market) return hold('UNKNOWN_REQUEST_SCOPE');
   const mark = validatePriceMark(price);
   if (!mark.valid) return hold(mark.reason);
@@ -52,18 +56,18 @@ export async function issueLiquidityPolicy(request, { market, price, mandate, si
   const policy = { requestId: request.requestId, consumer: request.consumer, market, valuation: sha256(price),
     minAllocation: allocation.toString(), allocationLimit: allocation.toString(), minPrice: minPrice.toString(),
     maxPrice: maxPrice.toString(), expiresAt: now + mandate.ttlSeconds };
-  const signature = await signer.signTypedData(DOMAIN, TYPES, policy);
+  const signature = await signer.signTypedData(signingDomain(chainId, verifyingContract), TYPES, policy);
   return { decision: 'ALLOW', policy, signature, mode: 'advisory', estimatedVersusHold: result.versusHold.toString() };
 }
 
-export function mockPolicyConsumer({ issuer, consumer, market }) {
+export function mockPolicyConsumer({ issuer, consumer, market, chainId = DOMAIN.chainId, verifyingContract }) {
   const used = new Set();
   return ({ policy, signature }, { now, requestId, amount, price }) => {
     if (!policy || !Number.isSafeInteger(now) || !Number.isSafeInteger(policy.expiresAt) || now >= policy.expiresAt) {
       throw new Error('Policy expired or invalid');
     }
     if (policy.consumer !== consumer || policy.market !== market || policy.requestId !== requestId) throw new Error('Policy scope mismatch');
-    const recovered = verifyTypedData(DOMAIN, TYPES, policy, signature);
+    const recovered = verifyTypedData(signingDomain(chainId, verifyingContract), TYPES, policy, signature);
     if (getAddress(recovered) !== getAddress(issuer)) throw new Error('Untrusted policy signer');
     const input = tokenUnits(amount, 'requested fill amount');
     const fillPrice = tokenUnits(price, 'requested fill price');
