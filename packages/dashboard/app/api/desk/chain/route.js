@@ -9,6 +9,7 @@ const VENUE_POOLS = {
   uniswap: { network: 'eth', address: '0xa9a6651fba74df1aab94065ffaabe750d6ed835b94a9e28925ec79beec2d5f73', label: 'NVDAon / USDC on Uniswap v4, Ethereum mainnet' },
 };
 const SAUCER = 'https://api.saucerswap.finance';
+const SAUCER_SITE = 'https://www.saucerswap.finance';
 const SAUCER_NVDA = { token: '0.0.10839711', pool: 2795 };
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1/topics';
 const TOPICS = { messages: '0.0.11720942', decisions: '0.0.11720113' };
@@ -26,19 +27,23 @@ export async function GET() {
   if (Date.now() - cached.at < 90_000 && cached.body) return Response.json(cached.body);
   const quotes = await Promise.all(Object.entries(VENUE_POOLS).map(([id, pool]) => settle(async () => {
     if (id === 'saucerswap') {
-      // SaucerSwap's own API is the authority for its pools: token price in dollars, and the pool's reserves.
-      const [token, pair] = await Promise.all([json(`${SAUCER}/tokens/${SAUCER_NVDA.token}`), json(`${SAUCER}/pools/${SAUCER_NVDA.pool}`)]);
-      const liquidity = Number(pair.lpToken.priceUsd) * Number(pair.lpTokenReserve) / 10 ** pair.lpToken.decimals;
-      return { id, label: `NVDA / HBAR on SaucerSwap, Hedera mainnet (pool ${pair.contractId})`, price: Number(token.priceUsd), volume24h: null, liquidity };
+      // SaucerSwap lists stock tokens through its Stocks registry (routed by SODAX), with a live reference
+      // price and a flat fee. That is the price a trader gets there. The token also has a small AMM pool.
+      const [registry, pair] = await Promise.all([json(`${SAUCER_SITE}/api/stocks/registry`, { headers: { 'user-agent': 'Mozilla/5.0 MakerMind' } }), settle(() => json(`${SAUCER}/pools/${SAUCER_NVDA.pool}`))]);
+      const asset = registry.assets.find((item) => item.tokenId === SAUCER_NVDA.token);
+      if (!asset || !registry.tradingEnabled) throw new Error('NVDA is not tradable on SaucerSwap Stocks');
+      const poolLiquidity = pair ? Number(pair.lpToken.priceUsd) * Number(pair.lpTokenReserve) / 10 ** pair.lpToken.decimals : null;
+      return { id, label: `NVDA on SaucerSwap Stocks, Hedera mainnet. Quoted price, ${registry.fee.bps / 100}% fee${poolLiquidity == null ? '' : `. Its own AMM pool holds $${Math.round(poolLiquidity)}`}`,
+        price: Number(asset.referencePriceUsd), volume24h: null, liquidity: null, quoted: true, poolLiquidity, updatedAt: asset.referenceUpdatedAt };
     }
     const { attributes: a } = (await json(`${GECKO}/${pool.network}/pools/${pool.address}`)).data;
     return { id, label: pool.label, price: Number(a.base_token_price_usd), volume24h: Number(a.volume_usd.h24), liquidity: Number(a.reserve_in_usd) }; })));
   const live = quotes.filter(Boolean);
   // Agreement is judged against the most liquid venue.
-  const reference = live.length ? live.reduce((best, quote) => quote.liquidity > best.liquidity ? quote : best) : null;
+  const reference = live.length ? live.reduce((best, quote) => (quote.liquidity ?? 0) > (best.liquidity ?? 0) ? quote : best) : null;
   const venues = Object.fromEntries(live.map((quote) => { const gap = quote.price / reference.price - 1;
     // A pool is treated as stale when it has not traded in a day, or holds too little to trade against.
-    const stale = quote.volume24h === 0 || quote.liquidity < 1000;
+    const stale = !quote.quoted && (quote.volume24h === 0 || quote.liquidity < 1000);
     return [quote.id, { ...quote, gap, stale, reference: quote.id === reference.id, inSync: Math.abs(gap) <= 0.01 && !stale }]; }));
   const [pool, messages, decisions, position] = await Promise.all([
     settle(async () => { const { attributes: a } = (await json(POOL)).data;
