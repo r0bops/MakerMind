@@ -3,7 +3,7 @@
 import { ACTION_LABELS, GUARDRAILS } from './desk-engine.js';
 
 export const EXAMPLE_RULES = [
-  'Keep the stock token between 40% and 60%',
+  'Keep the asset between 40% and 60%',
   'Max 30% per action',
   'At most 50% on one venue',
   'Ask me before hedges',
@@ -23,7 +23,7 @@ export function applyRule(raw, guardrail, approval) {
 
   const preset = Object.keys(GUARDRAILS).find((id) => text.includes(id));
   if (preset) { const next = GUARDRAILS[preset];
-    return done(`Guardrail set to ${next.label}: stock share ${pct(next.baseBand[0])}–${pct(next.baseBand[1])}, at most ${pct(next.maxVenueShare)} on one venue, at most ${pct(next.maxActionShare)} in one action.`, { guardrail: { ...next } }); }
+    return done(`Guardrail set to ${next.label}: asset share ${pct(next.baseBand[0])}–${pct(next.baseBand[1])}, at most ${pct(next.maxVenueShare)} on one venue, at most ${pct(next.maxActionShare)} in one action.`, { guardrail: { ...next } }); }
   const asking = /\bask|confirm|approval for/.test(text);
   if (/every|always ask|manual|each/.test(text) && asking) return done('I will ask you before every action.', { approval: { mode: 'manual', ask: [] } });
   if (asking) {
@@ -34,7 +34,7 @@ export function applyRule(raw, guardrail, approval) {
   if (/per action|one action|single action/.test(text) && number(/(\d+)\s*%/) != null) { const value = number(/(\d+)\s*%/) / 100;
     return done(`At most ${pct(value)} of the position in one action.`, custom({ maxActionShare: value })); }
   const band = text.match(/(\d+)\s*%?\s*(?:-|–|to|and)\s*(\d+)\s*%/);
-  if (band && Number(band[1]) < Number(band[2])) return done(`Stock-token share kept between ${band[1]}% and ${band[2]}%.`, custom({ baseBand: [Number(band[1]) / 100, Number(band[2]) / 100] }));
+  if (band && Number(band[1]) < Number(band[2])) return done(`Asset share kept between ${band[1]}% and ${band[2]}%.`, custom({ baseBand: [Number(band[1]) / 100, Number(band[2]) / 100] }));
   if (/venue/.test(text) && number(/(\d+)\s*%/) != null) { const value = number(/(\d+)\s*%/) / 100;
     return done(`At most ${pct(value)} on any one venue.`, custom({ maxVenueShare: value })); }
   if (/budget|hbar/.test(text) && number(/(\d+(?:\.\d+)?)/) != null) { const value = number(/(\d+(?:\.\d+)?)/);
@@ -46,7 +46,7 @@ export function applyRule(raw, guardrail, approval) {
 /** What the desk will enforce, as short lines for display. */
 export function describeRules(guardrail, approval) {
   return [
-    `Stock-token share ${pct(guardrail.baseBand[0])}–${pct(guardrail.baseBand[1])}`,
+    `Asset share ${pct(guardrail.baseBand[0])}–${pct(guardrail.baseBand[1])}`,
     `At most ${pct(guardrail.maxVenueShare)} on one venue`,
     `At most ${pct(guardrail.maxActionShare)} in one action`,
     `Data budget ${guardrail.dataBudget} HBAR`,

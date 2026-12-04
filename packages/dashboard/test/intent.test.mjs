@@ -11,7 +11,7 @@ test('every example rule is understood', () => {
 
 test('rules in plain words change the right limit', () => {
   assert.equal(applyRule('never more than 25% in one action', ...start()).guardrail.maxActionShare, 0.25);
-  assert.deepEqual(applyRule('Keep the stock token between 40% and 60%', ...start()).guardrail.baseBand, [0.4, 0.6]);
+  assert.deepEqual(applyRule('Keep the asset between 40% and 60%', ...start()).guardrail.baseBand, [0.4, 0.6]);
   assert.equal(applyRule('At most 50% on one venue', ...start()).guardrail.maxVenueShare, 0.5);
   assert.deepEqual(applyRule('ask me before hedges', ...start()).approval, { mode: 'selected', ask: ['hedge'] });
   assert.equal(applyRule('ask me every time', ...start()).approval.mode, 'manual');

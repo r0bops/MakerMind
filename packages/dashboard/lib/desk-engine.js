@@ -247,7 +247,7 @@ function candidates(desk, hourlyVol, guardrail) {
       const route = routeCosts(trade, hourlyVol, { urgent });
       const cost = route.routes.find(({ id }) => id === route.chosen).cost;
       list.push({ type: 'hedge', sell, size: trade, targetShare: wanted, route, urgent,
-        label: `${sell ? 'Sell' : 'Buy'} ${trade.toFixed(0)} of the stock token to hold ${Math.round(wanted * 100)}%`,
+        label: `${sell ? 'Sell' : 'Buy'} ${trade.toFixed(0)} of the asset to hold ${Math.round(wanted * 100)}%`,
         score: (unwind ? Math.max(bestNet, 1) : trade * hourlyVol * (urgent ? 1 : 0.5)) - cost - NETWORK_COST });
     }
   }

@@ -8,8 +8,8 @@ import { Info, Logo, PoweredByHedera, fonts } from '../brand';
 const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3' };
 const ASSETS = [
   { id: 'nvda', pair: 'mNVDA / mUSD', name: 'NVDA stock token', note: 'Live price from Robinhood Chain', ready: true },
+  { id: 'eth', pair: 'WETH / USDC', name: 'Ether', note: 'Deep pools on all three venues', ready: true },
   { id: 'tsla', pair: 'TSLA / USDG', name: 'TSLA stock token', note: 'Coming soon' },
-  { id: 'hbar', pair: 'HBAR / USDC', name: 'HBAR', note: 'Coming soon' },
   { id: 'usdc', pair: 'USDC / USDT', name: 'Stablecoin pair', note: 'Coming soon' },
 ];
 const GOALS = [
@@ -29,8 +29,8 @@ const AGENTS = [
 ];
 // Each limit, why it exists, and what moving it does.
 const LIMITS = [
-  { key: 'band', label: 'Share held in the stock token', unit: '%',
-    why: 'How much of your money may sit in the stock token rather than in dollars. When the mix drifts outside this band the desk hedges it back. A narrower band means less exposure to the stock price, but more hedging trades and their cost.' },
+  { key: 'band', label: 'Share held in the asset', unit: '%',
+    why: 'How much of your money may sit in the asset rather than in dollars. When the mix drifts outside this band the desk hedges it back. A narrower band means less exposure to its price, but more hedging trades and their cost.' },
   { key: 'maxVenueShare', label: 'Most on one venue', unit: '%', min: 20, max: 100, step: 5,
     why: 'Caps how much of your liquidity can sit on a single venue, so one venue failing or one chain stalling cannot affect everything. Lower is safer; higher lets the desk follow trading volume more freely.' },
   { key: 'maxActionShare', label: 'Most moved in one action', unit: '%', min: 10, max: 100, step: 5,
@@ -77,7 +77,7 @@ export default function Onboard({ quantHash = null }) {
   };
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
-  const launch = () => { saveSetup({ capital, asset, shares, goal, guardrail, approval, rules }); window.location.href = '/desk'; };
+  const launch = () => { saveSetup({ capital, asset, shares, goal, guardrail, approval, rules }); window.location.href = `/desk?asset=${asset}`; };
   const last = step === STEPS.length - 1;
 
   return <main className={`onboard ${fonts}`}>
@@ -159,7 +159,7 @@ export default function Onboard({ quantHash = null }) {
 
       <aside className="summary" aria-label="Your desk so far">
         <h2>Your desk</h2>
-        <p className="total">{money(capital)} <small>mUSD · {ASSETS.find(({ id }) => id === asset).pair}</small></p>
+        <p className="total">{money(capital)} <small>{asset === 'eth' ? 'USDC' : 'mUSD'} · {ASSETS.find(({ id }) => id === asset).pair}</small></p>
         <div className="split">{VENUES.map((venue) => { const share = shares[venue.id] ?? 0;
           return <div key={venue.id} className={share ? '' : 'off'} style={{ '--venue': VENUE_COLOR[venue.id] }}>
             <span><img src={venue.logo} alt="" />{venue.name}</span><div className="bar"><i style={{ width: `${share * 100}%` }} /></div><b>{share ? money(capital * share) : '—'}</b></div>; })}</div>

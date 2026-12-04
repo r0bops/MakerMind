@@ -590,3 +590,4 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .chartcard .ranges .quote b { color: #f5f5f5; font-weight: 600; }
 .desk3 .chartcard .ranges .quote.out, .desk3 .chartcard .ranges .quote.out b { color: #f26d85; }
 .desk3 .focus-chart .chartcard .ranges.quoted li { grid-template-columns: 160px minmax(60px, 1fr) 220px 70px 110px; }
+.desk3 .asset { padding: 5px 10px; border: 1px solid #2c2c33; border-radius: 8px; background: #0c0c0f; color: #f5f5f5; font-family: var(--font-display), sans-serif; font-size: 15px; font-weight: 500; cursor: pointer; }

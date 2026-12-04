@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Scene, { VENUE_COLOR } from './scene';
 import { PayoffChart, PriceChart } from './chart';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
-import { applyRule, loadSetup } from '../../lib/intent';
+import { applyRule, loadSetup, saveSetup } from '../../lib/intent';
+import { ASSETS, assetOf } from '../../lib/assets';
 import {
   ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, payoffCurve, positionValue, runPass, summary,
 } from '../../lib/desk-engine';
@@ -54,7 +55,7 @@ function read(event) {
   if (type === 'position.changed') return say(payload.change === 'reduce' ? `Withdrew ${payload.removed} from every venue to the vault` : payload.change === 'redeploy' ? 'Redeployed idle funds from the vault'
     : `${payload.venue}: range now ${payload.range[0].toFixed(2)} – ${payload.range[1].toFixed(2)}`, REPORT, { capital: { venues: payload.venues, direction: payload.direction ?? 'range' } });
   if (type === 'venue.transfer') return say(`Bridge ${payload.status === 'IN_TRANSIT' ? 'sent' : 'delivered'}: ${payload.amount} mUSD, ${payload.venue}, via ${payload.via}`, payload.status === 'DELIVERED' ? REPORT : null, { capital: { venues: payload.venues, direction: 'bridge' } });
-  if (type === 'hedge.updated') return say(`Hedge settled. Stock share ${payload.beforePct}% → ${payload.afterPct}%. ${payload.route}.`, REPORT, { capital: { venues: ['vault'], direction: 'hedge' } });
+  if (type === 'hedge.updated') return say(`Hedge settled. Asset share ${payload.beforePct}% → ${payload.afterPct}%. ${payload.route}.`, REPORT, { capital: { venues: ['vault'], direction: 'hedge' } });
   return actor === 'Executor' || type.startsWith('agent.') ? null : say(payload.text ?? type, null);
 }
 
@@ -82,7 +83,8 @@ const DIAL_MIN = 0.0005, DIAL_MAX = 0.05;
 const toDial = (vol) => Math.log(vol / DIAL_MIN) / Math.log(DIAL_MAX / DIAL_MIN) * 100;
 const fromDial = (position) => DIAL_MIN * (DIAL_MAX / DIAL_MIN) ** (position / 100);
 
-function useLive(enabled) {
+function useLive(enabled, assetId) {
+  const asset = assetOf(assetId);
   const [market, setMarket] = useState(null);
   const [desk, setDesk] = useState(null);
   const [shown, setShown] = useState(null);
@@ -106,18 +108,20 @@ function useLive(enabled) {
   const flowShares = useRef(VENUES.map(({ flowShare }) => flowShare));
   state.current = { desk, market, guardrail, approval, dial, chain };
 
+  // A different asset is a different desk: drop everything read for the previous one.
+  useEffect(() => { setMarket(null); setDesk(null); setShown(null); setTicks([]); setChain(null); setHistory([]); setMarkers([]); queue.current = []; }, [asset.id]);
   useEffect(() => {
     if (!enabled) return undefined;
     let stop = false;
     // Start from the last reading this browser saw, so a slow or rate-limited source never blocks the desk.
-    try { const saved = JSON.parse(window.localStorage.getItem('makermind.market') ?? 'null'); if (saved?.price && Date.now() - saved.at < 6 * 3_600_000) setMarket((current) => current ?? { ...saved, stale: true }); } catch { /* nothing saved */ }
-    const load = async () => { try { const body = await (await fetch('/api/desk/market')).json();
+    try { const saved = JSON.parse(window.localStorage.getItem(`makermind.market.${asset.id}`) ?? 'null'); if (saved?.price && Date.now() - saved.at < 6 * 3_600_000) setMarket((current) => current ?? { ...saved, stale: true }); } catch { /* nothing saved */ }
+    const load = async () => { try { const body = await (await fetch(`/api/desk/market?asset=${asset.id}`)).json();
       if (!stop && body.price) { setMarket(body); setTicks((current) => [...current, [Date.now(), body.price]].slice(-400));
-        try { window.localStorage.setItem('makermind.market', JSON.stringify(body)); } catch { /* private mode */ } } } catch { /* keep the last reading */ } };
+        try { window.localStorage.setItem(`makermind.market.${asset.id}`, JSON.stringify(body)); } catch { /* private mode */ } } } catch { /* keep the last reading */ } };
     load();
     const timer = setInterval(load, 30_000);
     return () => { stop = true; clearInterval(timer); };
-  }, [enabled]);
+  }, [enabled, asset.id]);
   const setup = useRef(null);
   useEffect(() => { const saved = loadSetup(); if (!saved) return; setup.current = saved;
     if (saved.guardrail) setGuardrail(saved.guardrail); if (saved.approval) setApproval(saved.approval);
@@ -126,12 +130,13 @@ function useLive(enabled) {
   useEffect(() => {
     if (!enabled) return undefined;
     let stop = false;
-    const load = async () => { try { const body = await (await fetch('/api/desk/chain')).json(); if (!stop) setChain(body); } catch { /* keep the last reading */ } };
+    const load = async () => { try { const body = await (await fetch(`/api/desk/chain?asset=${asset.id}`)).json(); if (!stop) setChain(body); } catch { /* keep the last reading */ } };
     load();
     const timer = setInterval(load, 30_000), tick = setInterval(() => setClockNow(Date.now()), 5000);
     return () => { stop = true; clearInterval(timer); clearInterval(tick); };
-  }, [enabled]);
-  useEffect(() => { if (market && !desk) { const fresh = createDesk({ price: market.price, capital: setup.current?.capital ?? 10_000, shares: setup.current?.shares ?? null }); setDesk(fresh); setShown(fresh); setHistory([{ at: 0, desk: fresh }]); } }, [market, desk]);
+  }, [enabled, asset.id]);
+  // Only build the desk from a price that belongs to the chosen asset.
+  useEffect(() => { if (market && (market.asset ?? 'nvda') === asset.id && !desk) { const fresh = createDesk({ price: market.price, capital: setup.current?.capital ?? 10_000, shares: setup.current?.shares ?? null }); setDesk(fresh); setShown(fresh); setHistory([{ at: 0, desk: fresh }]); } }, [market, desk, asset.id]);
 
   const say = useCallback((actor, text, extra = {}) => setMessages((current) => [...current, { id: `${Date.now()}-${current.length}`, actor, time: clock(Date.now()), text, ...extra }].slice(-120)), []);
   const push = useCallback((events, after) => { setIdle(false); queue.current.push(...events.map((event) => ({ event })), ...(after ? [{ after }] : [])); }, []);
@@ -204,7 +209,7 @@ function useLive(enabled) {
     return reply('I did not catch that. Try "conservative", "auto-approve", "ask me before hedges", "max 30% per action", "inject 3% volatility" or "pause".');
   };
 
-  if (!enabled || !market || !desk || !shown) return { ready: false, send, messages };
+  if (!enabled || !market || (market.asset ?? 'nvda') !== asset.id || !desk || !shown) return { ready: false, send, messages };
   const hourlyVol = dial ?? market.hourlyVol;
   const totals = summary(shown);
   const econ = economics(shown, hourlyVol);
@@ -216,7 +221,7 @@ function useLive(enabled) {
     ready: true, send, messages, active, latest, flow, capital, pending, running, dial, hourlyVol, econ, market, shown, chain, priceAge: Math.max(0, Math.round((clockNow - market.at) / 60_000)),
     setDial, setRunning, decide,
     spent: desk.spent, budget: guardrail.dataBudget,
-    chart: { title: 'NVDA stock-token price, last two hours', subtitle: 'Each candle is three minutes. The coloured bands are where each venue’s liquidity is active: fees are earned only while the price is inside a band.',
+    chart: { title: asset.chart, subtitle: 'Each candle is three minutes. The coloured bands are where each venue’s liquidity is active: fees are earned only while the price is inside a band.',
       points: price, bucketMs: 3 * 60_000, domain: [Math.floor(now / 180_000) * 180_000 - 42 * 180_000, Math.floor(now / 180_000) * 180_000 + 2 * 180_000], last: market.price, digits: 2,
       ranges: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price); return { id: venue.id, name: venue.name, logo: venue.logo, short: venue.name.slice(0, 3).toUpperCase(), color: VENUE_COLOR[venue.id],
         lower: venue.position.lower, upper: venue.position.upper, active: value > 1, weight: 1, note: `±${pct(halfWidthOf(venue.position), 2)}`, quote: chain?.venues?.[venue.id] ?? null }; }),
@@ -321,7 +326,11 @@ export default function Desk() {
   useEffect(() => { const onKey = (event) => { if (event.key === 'Escape') setFocus(null); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
   useEffect(() => { const wanted = new URLSearchParams(window.location.search).get('mode'); if (MODES[wanted]) setModeState(wanted); }, []);
   const setMode = (next) => { setModeState(next); window.history.replaceState(null, '', next === 'live' ? '/desk' : `/desk?mode=${next}`); };
-  const live = useLive(mode === 'live');
+  const [assetId, setAssetId] = useState('nvda');
+  useEffect(() => { const wanted = new URLSearchParams(window.location.search).get('asset') ?? loadSetup()?.asset; if (ASSETS[wanted]) setAssetId(wanted); }, []);
+  // Changing asset restarts the desk on that asset's own price.
+  const chooseAsset = (next) => { saveSetup({ ...(loadSetup() ?? {}), asset: next }); window.location.href = `/desk?asset=${next}`; };
+  const live = useLive(mode === 'live', assetId);
   const back = useBacktest(mode);
   const view = mode === 'live' ? live : back;
   const config = MODES[mode];
@@ -348,7 +357,7 @@ export default function Desk() {
       <header className="hud top">
         <Logo size={24} />
         <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
-        <div className="event"><span className={'flag ' + (mode === 'live' ? 'live' : 'rec')}>{config.tag}</span><b>{config.title}</b><small>{config.sub}</small></div>
+        <div className="event"><span className={'flag ' + (mode === 'live' ? 'live' : 'rec')}>{config.tag}</span>{mode === 'live' ? <select className="asset" value={assetId} onChange={(event) => chooseAsset(event.target.value)} aria-label="Asset">{Object.values(ASSETS).map((item) => <option key={item.id} value={item.id}>{item.pair}</option>)}</select> : <b>{config.title}</b>}<small>{config.sub}</small></div>
         <a className="setup" href="/onboard">Setup</a>
         <PoweredByHedera />
       </header>
@@ -372,7 +381,7 @@ export default function Desk() {
             <span className="slider"><input type="range" min="0" max="100" step="0.5" value={toDial(live.hourlyVol)} onChange={(event) => live.setDial(fromDial(Number(event.target.value)))} aria-label="Inject hourly volatility" />
               <i style={{ left: `${Math.min(100, Math.max(0, toDial(Math.max(live.econ.breakEven, DIAL_MIN))))}%` }} title={`Break-even ${pct(live.econ.breakEven, 2)}`} /></span>
             {live.dial != null && <button type="button" onClick={() => live.setDial(null)}>live</button>}</label>
-          {live.chain?.pool && <span className="stat live"><i className="livedot" aria-hidden="true" />NVDA <b>{live.market.price.toFixed(2)}</b> · last trade {live.priceAge < 1 ? 'under a minute' : `${live.priceAge} min`} ago · pool volume 1h <b>${money(live.chain.pool.volume1h)}</b></span>}
+          {live.chain?.pool && <span className="stat live"><i className="livedot" aria-hidden="true" />{assetOf(assetId).symbol} <b>{live.market.price.toFixed(2)}</b> · last trade {live.priceAge < 1 ? 'under a minute' : `${live.priceAge} min`} ago · pool volume 1h <b>${money(live.chain.pool.volume1h)}</b></span>}
           <span className="stat">Fees <b>{money(live.econ.fees, 1)}</b>/h · expected loss <b className="loss">{money(live.econ.lvr, 1)}</b>/h · break-even {pct(live.econ.breakEven, 2)}</span>
         </> : <>
           <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>
