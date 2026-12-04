@@ -341,7 +341,7 @@ export default function Desk() {
 
       <header className="hud top">
         <Logo size={24} />
-        <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{item.short}</button>)}</nav>
+        <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
         <div className="event"><span className={'flag ' + (mode === 'live' ? 'live' : 'back')}>{config.tag}</span><b>{config.title}</b><small>{config.sub}</small></div>
         <PoweredByHedera />
       </header>

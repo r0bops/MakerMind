@@ -440,3 +440,21 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .tag3.agent p { animation: bubble-in .5s ease-out both; }
 @keyframes bubble-in { from { opacity: 0; } }
 .landing .line { line-height: 1.5; }
+
+/* More air between lines everywhere. */
+.desk3 { line-height: 1.6; }
+.desk3 .talk ol { gap: 16px; }
+.desk3 .talk li p { line-height: 1.65; margin-top: 4px; }
+.desk3 .tag3.agent p { line-height: 1.55; padding: 9px 12px; }
+.desk3 .tag3.agent p i { margin-bottom: 4px; }
+.desk3 .tag3.agent small, .desk3 .tag3.venue small { margin-top: 3px; line-height: 1.5; }
+.desk3 .tag3.venue { gap: 3px; }
+.desk3 .chartcard .key { gap: 8px 16px; line-height: 1.6; }
+.desk3 .chips { gap: 9px; padding: 12px 14px; }
+.desk3 .hud.bottom { row-gap: 12px; }
+.mm-info > span { line-height: 1.65; padding: 12px 14px; }
+.landing .line { line-height: 1.6; }
+.landing section { gap: 34px; }
+/* The live dot, on the toggle too. */
+.desk3 .livedot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 3px rgb(61 220 132 / 22%); vertical-align: 1px; animation: livedot 1.8s ease-in-out infinite; }
+@keyframes livedot { 50% { box-shadow: 0 0 0 5px rgb(61 220 132 / 6%); } }
