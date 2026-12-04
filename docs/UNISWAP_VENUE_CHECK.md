@@ -1,0 +1,46 @@
+# Uniswap venue check: Robinhood Chain
+
+**Checked:** December 3, 2026
+**Decision:** Robinhood Chain testnet has a live Uniswap V4 TSLA/USDG pool and a third-party position we can inspect. A MakerMind-owned funded position is still needed for issue #14.
+
+## What the published deployments establish
+
+Robinhood Chain documentation lists mainnet chain ID `4663` and testnet chain ID `46630`. It provides separate RPC and explorer endpoints for the testnet. [Robinhood Chain network configuration](https://docs.robinhood.com/chain/connecting/)
+
+Uniswap's deployment registry lists Robinhood Chain mainnet entries, including a V3 `NonfungiblePositionManager` at `0x73991a25C818Bf1f1128dEAaB1492D45638DE0D3`, plus V4-related deployments. Its V3 manager list also names other testnets, but does not list Robinhood Chain Testnet. The Uniswap Trading API's supported-chain list likewise includes Robinhood Chain mainnet (`4663`) but not testnet (`46630`). [Uniswap deployment registry](https://developers.uniswap.org/deployments) · [Supported chains](https://developers.uniswap.org/docs/trading/swapping-api/supported-chains)
+
+The planned V3 route still needs a testnet deployment. The separate V4 route below was checked on chain `46630` against its own contracts and receipts.
+
+## Readiness for MakerMind
+
+At block `160764791`, both V4 contracts returned bytecode. The PositionManager reported the same PoolManager, and a successful historical transaction minted NFT `19877`. That NFT still reported `3161961432401` liquidity units. The pool reported `5161961432401` active units. This is Signet's third-party position. [Deployment source](https://github.com/aarav1656/signet/blob/main/contracts/script/rhc/RHCVenue.sol) · [Mint receipt](https://explorer.testnet.chain.robinhood.com/tx/0x81e7fc856b46cb01ff433a85dfd5694990404e2ca7eacba7bc9b400aa5b23cf9) · [Snapshot block](https://explorer.testnet.chain.robinhood.com/block/160764791)
+
+| Testnet item | Verified value |
+| --- | --- |
+| EVM chain | Robinhood Chain testnet `46630` |
+| V4 PoolManager | `0x8366a39CC670B4001A1121B8F6A443A643e40951` |
+| V4 PositionManager | `0x58daec3116aae6D93017bAAea7749052E8a04fA7` |
+| TSLA token | `0xC9f9c86933092BbbfFF3CCb4b105A4A94bf3Bd4E` · 18 decimals |
+| USDG token | `0x7E955252E15c84f5768B83c41a71F9eba181802F` · 6 decimals |
+| Pool ID | `0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b` |
+
+Robinhood documents a faucet for test assets. The endpoint returned HTTP `429` from this environment, so this check could verify the venue and existing position but did not obtain gas and pair assets for a MakerMind wallet. Issue #14 still needs a team-funded position and a signed V4 liquidity operation. [Robinhood Chain testnet details](https://robinhood.com/us/en/support/articles/robinhood-chain-testnet/) · [Official faucet](https://faucet.testnet.chain.robinhood.com/)
+
+## MakerMind adapter rehearsal
+
+The adapter builds a fixed-liquidity `MINT_POSITION` plus `SETTLE_PAIR` for the checked V4 pool. It sets exact per-token Permit2 allowances, a deadline and the expected owner. The verifier checks the sender and calldata, the pool and NFT events, and the wallet's before and after balances. On the public path it requires a finalized destination block and generates an HCS payload with the transaction hash, block hash, NFT ID and reconciliation hash. [Adapter](../packages/decision/uniswap-v4-position.mjs) · [Uniswap PositionManager](https://github.com/Uniswap/v4-periphery/blob/main/src/PositionManager.sol)
+
+On an isolated Robinhood Chain testnet fork, a fresh wallet minted a position of `6550625171` liquidity units between ticks `226740` and `227940`. Reconciliation showed that wallet's test USDG balance going from `10000` to `7661` base units and test TSLA from `32000000000000` to `16000000001869`. A replay with altered liquidity was rejected. The fork used seeded balances. Public settlement and posting the verified record to HCS are pending a funded MakerMind wallet on chain `46630`. Alchemy offers a separate test-ETH faucet for eligible wallets and requires a CAPTCHA. [Alchemy faucet](https://www.alchemy.com/faucets/robinhood-testnet) · [Eligibility](https://www.alchemy.com/docs/faucets#eligibility-requirements)
+
+Start the fork in one terminal and run the integration test in another.
+
+```sh
+anvil --fork-url https://rpc.testnet.chain.robinhood.com --chain-id 46630 --host 127.0.0.1 --port 8556
+node --test packages/decision/test/uniswap-v4-fork.integration.mjs
+```
+
+Once a public mint has finalized, pass its exact prepared terms and receipt hash to the verifier. A provider with historical state is required when the public endpoint can no longer answer balance reads for the surrounding blocks. Set `MAKERMIND_RHC_RPC_URL` to use another Robinhood testnet provider.
+
+```sh
+node packages/decision/verify-uniswap-v4.mjs /path/to/public-mint-plan.json 0xYOUR_TRANSACTION_HASH
+```

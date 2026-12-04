@@ -1,9 +1,57 @@
 # MakerMind
 
-MakerMind is a market-making desk for independent liquidity providers and small DeFi protocols. It compares liquidity actions with holding the same assets, applies the owner's risk limits, and records the decision and execution for review.
+MakerMind compares active liquidity decisions with holding the same inventory. A restricted executor can act on Hedera testnet after the Risk Officer reviews the proposal and the vault owner approves the exact terms.
 
-The primary hackathon target is **Hedera’s Smartest DeFi Agent** at ETHGlobal Agentic Markets. The intended demo follows one liquidity decision through the risk check to a verifiable SaucerSwap V2 transaction.
+The primary demo replays the March 2023 USDC depeg. It shows two owner-approved exits inside a SaucerSwap V2 range, a separate spot hedge, and an x402 data purchase. The prices are historical, the pool uses team-seeded mock tokens, and the settlement receipts are live testnet evidence. [Demo script and receipts](docs/DEMO_SCRIPT.md)
 
-- [Tracks and submission rules](docs/TRACKS.md)
-- [Technical design and local stack](docs/TECH_STACK.md)
-- [Original product requirements](https://github.com/r0bops/MakerMind/blob/design/HACKATHON-PRD.md) and [pitch](https://github.com/r0bops/MakerMind/blob/design/MakerMind_Pitch.pdf)
+## Run the replay
+
+Use Node.js 24 and npm. The local replays use checked-in inputs and need no wallet, database, API key or gas.
+
+```sh
+npm ci --prefix packages/decision
+npm run replay --prefix packages/decision
+node packages/decision/depeg-replay.mjs
+node packages/decision/risk-officer-replay.mjs
+npm test --prefix packages/decision
+```
+
+The first command after installation compares the USDC/tSTOCK position with holding, retaining liquidity and withdrawing different amounts of liquidity. The depeg replay compares staged exits, a static position and holding. The Risk Officer comparison records when a smaller downside estimate changes the decision. [Decision walkthrough](docs/DECISION_REPLAY.md) · [Risk Officer methodology](docs/RISK_OFFICER_REPLAY.md)
+
+## View the dashboard
+
+```sh
+npm ci --prefix packages/dashboard
+npm run dev --prefix packages/dashboard
+```
+
+Open the local address printed by Next.js. The dashboard reads Hedera testnet balances and decision records. HashPack pairing uses `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`. The browser wallet option uses an injected Hedera testnet EVM provider. Owner actions require the wallet that controls the displayed vault. [Dashboard setup and test receipts](docs/OWNER_DASHBOARD.md)
+
+## Verify the testnet demo
+
+These read-only checks fetch public Hedera data and use no private keys.
+
+```sh
+node packages/decision/testnet-depeg-proof.mjs \
+  packages/decision/fixtures/hedera-depeg-desk-run.json \
+  packages/decision/fixtures/hedera-depeg-market-run.json
+node packages/decision/testnet-hedge.mjs verify packages/decision/fixtures/hedera-spot-hedge-run.json
+node packages/decision/testnet-signal-purchase.mjs verify packages/decision/fixtures/hedera-x402-signal-run.json
+```
+
+The first check verifies 20 published price checkpoints, both owner approvals, the HCS-10 verdicts, and both settled exits. The second checks the exact spot swap and vault inventory. The third checks the native HBAR payment and reproduces the hedge decision with the purchased reference. [x402 evidence](docs/X402_SIGNAL.md)
+
+## How a decision gets to the vault
+
+1. The decision worker validates a reference mark, evaluates feasible actions and costs, and compares each outcome with holding.
+2. The Analyst publishes the proposed terms. The Risk Officer publishes a separately signed HCS-10 approval or veto. The executor checks the matching record and transaction terms.
+3. The owner approves one exact action in `MandateVault`. The executor submits it once, then reconciles the recorded transaction against the position and token balances.
+4. The owner can revoke the executor and recover assets. A Hedera HIP-1215 callback puts the vault in withdraw-only mode when the heartbeat goes stale.
+
+The Foundry package contains the Solidity vault and its tests. The decision package contains the scoring, audit and replay tools. PostgreSQL supports concurrent exposure reservations and the paid-signal budget. The Next.js dashboard reads live vault state and HCS records. [Vault architecture](docs/TESTNET_FIXTURE.md) · [Shared budget](docs/EXPOSURE_BUDGET.md)
+
+The demo's main venue is SaucerSwap V2 on Hedera testnet. The V3 study uses public market observations, and the Uniswap check uses a third-party Robinhood Chain testnet position. The Aqua0 policy is a local mock. [V3 market study](docs/ORDERBOOK_ECONOMICS.md) · [Uniswap venue evidence](docs/UNISWAP_VENUE_CHECK.md) · [Aqua0 mock](docs/JIT_POLICY.md)
+
+## Dependencies
+
+The planned Scaffold HBAR template release is pending. This branch uses Foundry and the SaucerSwap contracts, the Hiero SDK, ethers, the x402 Hedera packages, PostgreSQL and node-postgres, plus Next.js, React, and WalletConnect for the owner dashboard. The price fixture cites recorded Kraken trades. [Technical stack](docs/TECH_STACK.md) · [Trade fixture](packages/decision/fixtures/usdc-depeg-kraken-2023-03.json)
