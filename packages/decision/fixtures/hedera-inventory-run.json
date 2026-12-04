@@ -1,0 +1,30 @@
+{
+  "network": "hedera:testnet",
+  "scenario": "weekend-shock",
+  "snapshotBlock": 43899168,
+  "fixtureName": "saucerswap-inventory-replay.json",
+  "coordination": {
+    "analyst": "0.0.11720934",
+    "analystInbound": "0.0.11720938",
+    "confirmedSequence": 2,
+    "requestSequence": 1,
+    "risk": "0.0.11720937",
+    "riskInbound": "0.0.11720939",
+    "topic": "0.0.11720942"
+  },
+  "vault": "0.0.11721019",
+  "topic": "0.0.11720113",
+  "owner": "0.0.11720073",
+  "executor": "0.0.11719995",
+  "manager": "0.0.1308184",
+  "nft": "0.0.1310436",
+  "nonce": "4",
+  "terms": {
+    "serial": "493",
+    "liquidity": "101512499",
+    "amount0Min": "2984999",
+    "amount1Min": "2984999",
+    "deadline": 1796344865
+  },
+  "approvalTx": "0.0.11720073@1796344581.008033303"
+}

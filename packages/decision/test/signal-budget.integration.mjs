@@ -1,0 +1,36 @@
+import { randomUUID } from 'node:crypto';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Pool } from 'pg';
+import { abandonUnpreparedSignalPayment, confirmSignalSpend, initializeSignalBudget, journalSignedSignalPayment,
+  readSignalBudget, reserveSignalSpend } from '../signal-budget.mjs';
+
+const connectionString = process.env.MAKERMIND_TEST_DATABASE_URL;
+assert.ok(connectionString, 'Set MAKERMIND_TEST_DATABASE_URL to a disposable PostgreSQL database');
+
+test('two purchases cannot claim the same signing allowance and an unresolved signed payment stays allocated', async () => {
+  const pool = new Pool({ connectionString, max: 3 });
+  const buyer = randomUUID();
+  const inputs = (resource) => ({ buyer, resource, amount: '2500000', merchant: 'merchant-fixture' });
+  try {
+    await initializeSignalBudget(pool, buyer, '2500000');
+    const proposals = ['reference-a', 'reference-b'];
+    const results = await Promise.all(proposals.map((resource) => reserveSignalSpend(pool, inputs(resource))));
+    assert.equal(results.filter((result) => result.signNow).length, 1);
+    assert.equal(results.find((result) => !result.accepted).reason, 'SIGNAL_BUDGET_EXHAUSTED');
+    const resource = proposals[results.findIndex(({ signNow }) => signNow)];
+    const transactionId = 'payment-fixture:' + buyer;
+    await journalSignedSignalPayment(pool, { buyer, resource, payload: { signed: 'fixture' }, transactionId });
+    await abandonUnpreparedSignalPayment(pool, { buyer, resource });
+    assert.equal((await reserveSignalSpend(pool, inputs(resource))).signNow, false);
+    assert.equal((await readSignalBudget(pool, buyer)).available, '0');
+    await assert.rejects(confirmSignalSpend(pool, { buyer, resource, settlement: { success: true }, transactionId: 'wrong' }), /does not match/);
+    const receipt = { buyer, resource, settlement: { success: true }, transactionId };
+    await confirmSignalSpend(pool, receipt);
+    await confirmSignalSpend(pool, receipt);
+    assert.equal((await readSignalBudget(pool, buyer)).settled, '2500000');
+    assert.equal((await reserveSignalSpend(pool, inputs('next'))).reason, 'SIGNAL_BUDGET_EXHAUSTED');
+  } finally {
+    await pool.end();
+  }
+});

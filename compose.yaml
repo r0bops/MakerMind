@@ -1,0 +1,76 @@
+x-local-database: &local-database postgresql://makermind:makermind-local@postgres:5432/makermind
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: makermind
+      POSTGRES_USER: makermind
+      POSTGRES_PASSWORD: makermind-local
+    ports:
+      - "127.0.0.1:${MAKERMIND_LOCAL_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - ledger:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "makermind", "-d", "makermind"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  ledger:
+    build:
+      context: .
+      target: decision
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MAKERMIND_LOCAL_DATABASE_URL: *local-database
+    command: ["node", "packages/decision/prepare-local-ledger.mjs"]
+
+  dashboard:
+    build:
+      context: .
+      target: dashboard
+      args:
+        NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: ${NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID:-}
+    depends_on:
+      ledger:
+        condition: service_completed_successfully
+    environment:
+      MAKERMIND_DASHBOARD_VAULT_ID: ${MAKERMIND_DASHBOARD_VAULT_ID:-}
+      MAKERMIND_RANGE_VAULT_ID: ${MAKERMIND_RANGE_VAULT_ID:-}
+      MAKERMIND_WORKER_ACTIVITY_DATABASE_URL: *local-database
+      MAKERMIND_X402_DATABASE_URL: *local-database
+      MAKERMIND_BRIDGE_ACTIVITY_DATABASE_URL: *local-database
+      MAKERMIND_VENUE_SHIFT_DATABASE_URL: *local-database
+      MAKERMIND_BRIDGE_ACTIVITY_OWNER: ${MAKERMIND_BRIDGE_ACTIVITY_OWNER:-}
+      MAKERMIND_VENUE_SHIFT_ACTIVITY_OWNER: ${MAKERMIND_VENUE_SHIFT_ACTIVITY_OWNER:-}
+    ports:
+      - "127.0.0.1:${MAKERMIND_LOCAL_DASHBOARD_PORT:-3107}:3107"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3107/').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  signals:
+    profiles: [signals]
+    build:
+      context: .
+      target: decision
+    command: ["node", "packages/decision/signal-service.mjs", "/markets", "4028"]
+    environment:
+      MAKERMIND_SIGNAL_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:${MAKERMIND_LOCAL_SIGNALS_PORT:-4028}:4028"
+    volumes:
+      - type: bind
+        source: ${MAKERMIND_MARKET_DATA_DIR:-./data}
+        target: /markets
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  ledger:

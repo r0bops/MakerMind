@@ -1,0 +1,138 @@
+{
+  "before": {
+    "live": true,
+    "network": "hedera:testnet",
+    "vault": "0.0.11721194",
+    "address": "0x0000000000000000000000000000000000b2d9ea",
+    "block": "43901078",
+    "assets": [
+      {
+        "id": "0.0.11721057",
+        "symbol": "mmrUSDC",
+        "decimals": 6,
+        "address": "0x0000000000000000000000000000000000b2d961",
+        "balance": "36421964"
+      },
+      {
+        "id": "0.0.11721058",
+        "symbol": "mmrUSD",
+        "decimals": 6,
+        "address": "0x0000000000000000000000000000000000b2d962",
+        "balance": "19445353"
+      }
+    ],
+    "owner": "0.0.11720073",
+    "ownerAddress": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+    "liquidity": "0",
+    "executor": "0x101fD4C684BC79cD8D132643Db00CCB9Aadd1ef2",
+    "withdrawOnly": true,
+    "fetchedAt": 1796348356007
+  },
+  "deposit": {
+    "transactionId": "0.0.11720073@1796348353.537343378",
+    "hashscan": "https://hashscan.io/testnet/transaction/0.0.11720073-1796348353-537343378",
+    "status": "SUCCESS"
+  },
+  "afterDeposit": {
+    "live": true,
+    "network": "hedera:testnet",
+    "vault": "0.0.11721194",
+    "address": "0x0000000000000000000000000000000000b2d9ea",
+    "block": "43901083",
+    "assets": [
+      {
+        "id": "0.0.11721057",
+        "symbol": "mmrUSDC",
+        "decimals": 6,
+        "address": "0x0000000000000000000000000000000000b2d961",
+        "balance": "36421964"
+      },
+      {
+        "id": "0.0.11721058",
+        "symbol": "mmrUSD",
+        "decimals": 6,
+        "address": "0x0000000000000000000000000000000000b2d962",
+        "balance": "19570353"
+      }
+    ],
+    "owner": "0.0.11720073",
+    "ownerAddress": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+    "liquidity": "0",
+    "executor": "0x101fD4C684BC79cD8D132643Db00CCB9Aadd1ef2",
+    "withdrawOnly": true,
+    "fetchedAt": 1796348365090
+  },
+  "pause": {
+    "transactionId": "0.0.11720073@1796348360.185449089",
+    "hashscan": "https://hashscan.io/testnet/transaction/0.0.11720073-1796348360-185449089",
+    "status": "SUCCESS"
+  },
+  "afterPause": {
+    "live": true,
+    "network": "hedera:testnet",
+    "vault": "0.0.11721194",
+    "address": "0x0000000000000000000000000000000000b2d9ea",
+    "block": "43901086",
+    "assets": [
+      {
+        "id": "0.0.11721057",
+        "symbol": "mmrUSDC",
+        "decimals": 6,
+        "address": "0x0000000000000000000000000000000000b2d961",
+        "balance": "36421964"
+      },
+      {
+        "id": "0.0.11721058",
+        "symbol": "mmrUSD",
+        "decimals": 6,
+        "address": "0x0000000000000000000000000000000000b2d962",
+        "balance": "19570353"
+      }
+    ],
+    "owner": "0.0.11720073",
+    "ownerAddress": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+    "liquidity": "0",
+    "executor": null,
+    "withdrawOnly": true,
+    "fetchedAt": 1796348372769
+  },
+  "restoreBalance": {
+    "transactionId": "0.0.11720073@1796348368.504888230",
+    "hashscan": "https://hashscan.io/testnet/transaction/0.0.11720073-1796348368-504888230",
+    "status": "SUCCESS"
+  },
+  "restoreExecutor": {
+    "transactionId": "0.0.11720073@1796348368.051983284",
+    "hashscan": "https://hashscan.io/testnet/transaction/0.0.11720073-1796348368-051983284",
+    "status": "SUCCESS"
+  },
+  "restored": {
+    "live": true,
+    "network": "hedera:testnet",
+    "vault": "0.0.11721194",
+    "address": "0x0000000000000000000000000000000000b2d9ea",
+    "block": "43901089",
+    "assets": [
+      {
+        "id": "0.0.11721057",
+        "symbol": "mmrUSDC",
+        "decimals": 6,
+        "address": "0x0000000000000000000000000000000000b2d961",
+        "balance": "36421964"
+      },
+      {
+        "id": "0.0.11721058",
+        "symbol": "mmrUSD",
+        "decimals": 6,
+        "address": "0x0000000000000000000000000000000000b2d962",
+        "balance": "19445353"
+      }
+    ],
+    "owner": "0.0.11720073",
+    "ownerAddress": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+    "liquidity": "0",
+    "executor": "0x101fD4C684BC79cD8D132643Db00CCB9Aadd1ef2",
+    "withdrawOnly": true,
+    "fetchedAt": 1796348378669
+  }
+}

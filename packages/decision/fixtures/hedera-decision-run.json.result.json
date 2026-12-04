@@ -1,0 +1,41 @@
+{
+  "after": {
+    "balances": [
+      "17699999",
+      "997699999"
+    ],
+    "liquidity": "67675000"
+  },
+  "before": {
+    "balances": [
+      "14700000",
+      "994700000"
+    ],
+    "liquidity": "169187499"
+  },
+  "collected": [
+    "2999999",
+    "2999999"
+  ],
+  "context": {
+    "evidenceHash": "c3f5d3657a329613f2a7596486c70d2c807c085bc466bacabde8c7640f5a55d0",
+    "expiry": 1796343257,
+    "mandateVersion": "saucerswap-v2-usdc-tstock-v1",
+    "mode": "replay-to-testnet",
+    "network": "hedera:testnet",
+    "nonce": "4",
+    "signer": "0.0.11719995",
+    "v": 1,
+    "vault": "0.0.11720797"
+  },
+  "hashscan": "https://hashscan.io/testnet/transaction/0x601512a70e4387b30477b08dc265d359f949ac2acb77d105d35848c6a8d6b713",
+  "sequences": [
+    "3",
+    "4",
+    "5",
+    "6"
+  ],
+  "topic": "0.0.11720113",
+  "txHash": "0x601512a70e4387b30477b08dc265d359f949ac2acb77d105d35848c6a8d6b713",
+  "txId": "0.0.11719995@1796343004.615912962"
+}

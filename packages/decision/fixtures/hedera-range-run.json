@@ -1,0 +1,244 @@
+{
+  "network": "hedera:testnet",
+  "owner": "0.0.11721056",
+  "executor": "0.0.10434865",
+  "vault": "0.0.11722277",
+  "deployment": "0xa4195980cf26bf2c73ac4268ba3ed96cf18d583170956c59d375d659914a8cf5",
+  "opening": {
+    "serial": "497",
+    "transaction": "0.0.10434865@1796352288.666411712",
+    "block": 43903011
+  },
+  "steps": [
+    {
+      "name": "widen",
+      "forecastAt": "2023-03-11T04:00:00Z",
+      "mintOpen": true,
+      "additionalFees": 0.1,
+      "expected": "WIDEN",
+      "startBlock": "0x29df7bd",
+      "serial": "497",
+      "input": {
+        "position": {
+          "lower": -420,
+          "upper": 420
+        },
+        "spotTick": -209,
+        "spacing": 60,
+        "hourlySigma": 0.04955007291044441,
+        "mintOpen": true,
+        "anchorTick": -300,
+        "additionalFees": 0.1,
+        "totalCost": 0.6
+      },
+      "decision": {
+        "action": "WIDEN",
+        "target": {
+          "lower": -1020,
+          "upper": 1020
+        },
+        "forecastWidth": 1020,
+        "expectedNetBenefit": -0.5
+      },
+      "nonce": "4",
+      "terms": [
+        [
+          "497",
+          "160015310",
+          "4899999",
+          "1634236",
+          "1796360591"
+        ],
+        [
+          -1020,
+          1020,
+          "4899999",
+          "1634236",
+          "2448932",
+          "1601550",
+          "1500000000000000000",
+          "1796360591"
+        ]
+      ],
+      "approval": "0.0.11721056@1796360441.436890191",
+      "execution": "0.0.10434865@1796360445.563062911",
+      "executionBlock": 43907008,
+      "newSerial": "498"
+    },
+    {
+      "name": "narrow",
+      "forecastAt": "2023-03-10T17:00:00Z",
+      "mintOpen": true,
+      "additionalFees": 0.1,
+      "expected": "NARROW",
+      "startBlock": "0x29df7c0",
+      "serial": "498",
+      "input": {
+        "position": {
+          "lower": -1020,
+          "upper": 1020
+        },
+        "spotTick": -209,
+        "spacing": 60,
+        "hourlySigma": 0.0004567134930444867,
+        "mintOpen": true,
+        "anchorTick": -300,
+        "additionalFees": 0.1,
+        "totalCost": 0.6
+      },
+      "decision": {
+        "action": "NARROW",
+        "target": {
+          "lower": -300,
+          "upper": 300
+        },
+        "forecastWidth": 120,
+        "expectedNetBenefit": -0.5
+      },
+      "nonce": "5",
+      "terms": [
+        [
+          "498",
+          "41519878",
+          "2448932",
+          "1601550",
+          "1796360597"
+        ],
+        [
+          -300,
+          300,
+          "2448932",
+          "1601550",
+          "2399952",
+          "428674",
+          "1500000000000000000",
+          "1796360597"
+        ]
+      ],
+      "approval": "0.0.11721056@1796360448.987882183",
+      "execution": "0.0.10434865@1796360450.702669251",
+      "executionBlock": 43907011,
+      "newSerial": "499"
+    },
+    {
+      "name": "expensive",
+      "forecastAt": "2023-03-10T17:00:00Z",
+      "mintOpen": true,
+      "additionalFees": 0.05,
+      "expected": "COST_EXCEEDS_ADDITIONAL_FEES",
+      "startBlock": "0x29df7c3",
+      "serial": "499",
+      "input": {
+        "position": {
+          "lower": -300,
+          "upper": 300
+        },
+        "spotTick": -209,
+        "spacing": 60,
+        "hourlySigma": 0.0004567134930444867,
+        "mintOpen": true,
+        "anchorTick": -300,
+        "additionalFees": 0.05,
+        "totalCost": 0.6
+      },
+      "decision": {
+        "action": "HOLD",
+        "reason": "COST_EXCEEDS_ADDITIONAL_FEES",
+        "target": {
+          "lower": -480,
+          "upper": 120
+        }
+      }
+    },
+    {
+      "name": "closed",
+      "forecastAt": "2023-03-10T17:00:00Z",
+      "mintOpen": false,
+      "additionalFees": 0.75,
+      "expected": "BUY_LIQUIDITY_ABOVE_CLOSED_ANCHOR",
+      "startBlock": "0x29df7c3",
+      "serial": "499",
+      "input": {
+        "position": {
+          "lower": -300,
+          "upper": 300
+        },
+        "spotTick": -209,
+        "spacing": 60,
+        "hourlySigma": 0.0004567134930444867,
+        "mintOpen": false,
+        "anchorTick": -300,
+        "additionalFees": 0.75,
+        "totalCost": 0.6
+      },
+      "decision": {
+        "action": "HOLD",
+        "reason": "BUY_LIQUIDITY_ABOVE_CLOSED_ANCHOR",
+        "target": {
+          "lower": -480,
+          "upper": 120
+        }
+      }
+    },
+    {
+      "name": "recenter",
+      "forecastAt": "2023-03-10T17:00:00Z",
+      "mintOpen": true,
+      "additionalFees": 0.75,
+      "expected": "RECENTER",
+      "startBlock": "0x29df7c3",
+      "serial": "499",
+      "input": {
+        "position": {
+          "lower": -300,
+          "upper": 300
+        },
+        "spotTick": -209,
+        "spacing": 60,
+        "hourlySigma": 0.0004567134930444867,
+        "mintOpen": true,
+        "anchorTick": -300,
+        "additionalFees": 0.75,
+        "totalCost": 0.6
+      },
+      "decision": {
+        "action": "RECENTER",
+        "target": {
+          "lower": -480,
+          "upper": 120
+        },
+        "forecastWidth": 120,
+        "expectedNetBenefit": 0.15000000000000002
+      },
+      "nonce": "6",
+      "terms": [
+        [
+          "499",
+          "96588336",
+          "2399952",
+          "428674",
+          "1796360603"
+        ],
+        [
+          -480,
+          120,
+          "2399952",
+          "428674",
+          "517436",
+          "420099",
+          "1500000000000000000",
+          "1796360603"
+        ]
+      ],
+      "approval": "0.0.11721056@1796360453.131136767",
+      "execution": "0.0.10434865@1796360454.768518281",
+      "executionBlock": 43907014,
+      "newSerial": "500"
+    }
+  ],
+  "recovery": {
+    "revoke": "0.0.11721056@1796360562.619455535",
+    "inventory": "0.0.11721056@1796360560.965131146",
+    "position": "0.0.11721056@1796360565.759981849"
+  }
+}

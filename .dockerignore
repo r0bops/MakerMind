@@ -1,0 +1,15 @@
+**
+!Dockerfile
+!packages/
+!packages/decision/
+!packages/decision/**
+!packages/dashboard/
+!packages/dashboard/**
+**/node_modules
+**/.next
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+**/.agent
+**/*.secret.json

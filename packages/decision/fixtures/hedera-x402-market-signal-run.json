@@ -1,0 +1,106 @@
+{
+  "asset": "0.0.0",
+  "budget": {
+    "final": {
+      "allocated": "2500000",
+      "available": "0",
+      "limit": "2500000",
+      "settled": "2500000"
+    },
+    "initial": {
+      "allocated": "0",
+      "available": "2500000",
+      "limit": "2500000",
+      "settled": "0"
+    }
+  },
+  "buyer": "0.0.11720934",
+  "facilitator": "https://x402.org/facilitator",
+  "first": {
+    "challengeStatus": 402,
+    "payment": {
+      "amount": "2500000",
+      "feePayer": "0.0.9185802",
+      "networkFeeTinybars": "396350",
+      "timestamp": "1796354914.326898537",
+      "transaction": "0.0.9185802-1796354905-361806509"
+    },
+    "responseStatus": 200,
+    "signal": {
+      "event": "usdc-depeg-2023-03",
+      "marketSignal": {
+        "asOf": "2023-03-10T04:37:00.000Z",
+        "economics": {
+          "active": true,
+          "assumedPosition": {
+            "capital": 10000,
+            "feeShare": 0.005,
+            "lower": 0.995,
+            "upper": 1.005
+          },
+          "feePool": "Uniswap v3 USDC/USDT 0.05%",
+          "feesPerHour": 0.070404135932295,
+          "feesToLvr": 0.972008729354261,
+          "lvrPerHour": 0.0724315881186241
+        },
+        "imbalance": {
+          "changePercentagePoints": -0.03999999999999915,
+          "observedAt": 1678421087000,
+          "source": "Curve 3pool",
+          "usdtSharePct": 39.25,
+          "warning": false
+        },
+        "mode": "historical-signal-replay",
+        "mood": {
+          "deploymentCapBps": 6500,
+          "state": "nervous",
+          "status": "recorded",
+          "usableAt": 1678406400000,
+          "value": 44
+        },
+        "recommendation": {
+          "moodCapBps": 6500,
+          "proposedDeploymentCapBps": 0,
+          "proposedRangeHalfWidthBps": 10,
+          "pullBack": true
+        },
+        "reference": "Kraken USDC/USD",
+        "volatility": {
+          "carriedMinutes": 29,
+          "decay": 0.94,
+          "hourlySigma": 0.00038037270794013216,
+          "hourlyVariance": 1.4468339694570906E-7,
+          "lookbackMinutes": 60,
+          "observedAt": 1678423020000,
+          "price": 0.9999
+        }
+      },
+      "sourceMode": "replay"
+    },
+    "status": "paid"
+  },
+  "merchant": "0.0.11720073",
+  "network": "hedera:testnet",
+  "product": "usdc-depeg-fee-lvr-v1",
+  "replay": {
+    "comparison": "same-position-prior-policy-vs-updated-signal",
+    "paidDecision": {
+      "action": "PULL_BACK",
+      "asOf": "2023-03-10T04:37:00.000Z",
+      "deploymentCapBps": 0,
+      "feesToLvr": 0.972008729354261
+    },
+    "priorDecision": {
+      "action": "MAINTAIN_DEPLOYMENT",
+      "asOf": "2023-03-10T04:36:00.000Z",
+      "deploymentCapBps": 6500,
+      "feesToLvr": 1.0540072798260476
+    }
+  },
+  "second": {
+    "challengeStatus": 402,
+    "reason": "SIGNAL_BUDGET_EXHAUSTED",
+    "signatures": 0,
+    "status": "declined"
+  }
+}

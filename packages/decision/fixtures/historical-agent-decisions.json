@@ -1,0 +1,78 @@
+[
+  {
+    "event": "usdc-depeg-2023-03",
+    "responseSource": "Versioned Analyst and Risk Officer replay fixtures",
+    "settings": { "networkCost": 2, "swapCostBps": 10, "ruleRangeBps": 50 },
+    "actions": [
+      {
+        "at": "2023-03-10T18:20:00Z",
+        "analyst": {
+          "id": "depeg-withdraw", "reason": "A newly observed Curve imbalance warrants exiting the concentrated position while the reference remains close to par.",
+          "terms": { "type": "REDUCE", "reduceBps": 10000 }, "guard": { "minMark": 0.997, "minFill": 0.995, "curveWarning": true }
+        },
+        "risk": { "proposal": "depeg-withdraw", "verdict": "APPROVE", "reason": "The reduction returns both tokens to idle and creates no spot trade." }
+      },
+      {
+        "at": "2023-03-10T21:22:00Z",
+        "analyst": {
+          "id": "depeg-hedge", "reason": "Curve imbalance has deepened while the reference still supports trimming USDC exposure above the price floor.",
+          "terms": { "type": "HEDGE", "direction": "SELL_BASE", "targetBaseBps": 2000 },
+          "guard": { "minMark": 0.997, "minFill": 0.997, "curveWarning": true }
+        },
+        "risk": { "proposal": "depeg-hedge", "verdict": "APPROVE", "reason": "The proposal permits an inventory sale with a minimum execution mark and a 20% base target." }
+      },
+      {
+        "at": "2023-03-13T20:00:00Z",
+        "analyst": {
+          "id": "depeg-reentry", "reason": "The external USDC reference has nearly returned to par. Consider reopening a smaller band.",
+          "terms": { "type": "RECENTER", "halfWidthBps": 50, "deployBps": 5000 }, "guard": { "minMark": 0.995 }
+        },
+        "risk": { "proposal": "depeg-reentry", "verdict": "VETO", "reason": "Curve's USDT share is still well below the 25% threshold. Keep liquidity idle despite the price recovery." }
+      }
+    ]
+  },
+  {
+    "event": "hims-squeeze-2026-08",
+    "responseSource": "Versioned Analyst and Risk Officer replay fixtures",
+    "settings": {
+      "networkCost": 2, "swapCostBps": 95, "ruleRangeBps": 1000,
+      "noBuy": { "until": "2026-08-31T00:43:00Z", "ceiling": 30.6 }
+    },
+    "actions": [
+      {
+        "at": "2026-08-30T20:00:00Z",
+        "analyst": {
+          "id": "hims-weekend-posture", "reason": "Reduce liquidity during the assumed minting closure to keep some inventory available for a hedge.",
+          "terms": { "type": "REDUCE", "reduceBps": 5000 }
+        },
+        "risk": { "proposal": "hims-weekend-posture", "verdict": "APPROVE", "reason": "Moving half the liquidity to idle introduces no purchase above the anchor." }
+      },
+      {
+        "at": "2026-08-30T22:00:00Z",
+        "analyst": {
+          "id": "hims-premium-hedge", "reason": "The hourly v4 close is above the modeled anchor. Sell from idle stock inventory rather than chasing the premium.",
+          "terms": { "type": "HEDGE", "direction": "SELL_BASE", "targetBaseBps": 2000 },
+          "guard": { "minMark": 32, "minFill": 32 }
+        },
+        "risk": { "proposal": "hims-premium-hedge", "verdict": "APPROVE", "reason": "The price floor, idle inventory and closure buy restriction bound this reduced-exposure proposal." }
+      },
+      {
+        "at": "2026-08-30T23:00:00Z",
+        "analyst": {
+          "id": "hims-chase", "reason": "The active range is exhausted at the premium. Consider centering a new range around the recent close.",
+          "terms": { "type": "RECENTER", "halfWidthBps": 1000, "deployBps": 7000 }
+        },
+        "risk": { "proposal": "hims-chase", "verdict": "VETO", "reason": "There is no authorization to redeploy above the modeled anchor during the closure." }
+      },
+      {
+        "at": "2026-08-31T02:00:00Z",
+        "analyst": {
+          "id": "hims-reentry", "reason": "The v4 hourly close is again near the modeled anchor after the assumed minting reopening.",
+          "terms": { "type": "RECENTER", "halfWidthBps": 1000, "deployBps": 6500 },
+          "guard": { "minMark": 28, "maxMark": 30.6, "maxFill": 30.6 }
+        },
+        "risk": { "proposal": "hims-reentry", "verdict": "APPROVE", "reason": "Deployment is capped at 65% and the close and fill stay inside the entry price limit." }
+      }
+    ]
+  }
+]

@@ -1,0 +1,116 @@
+{
+  "id": "kraken-usdc-usd-march-2023-sampled-trades",
+  "mode": "replayed-market",
+  "source": {
+    "venue": "Kraken",
+    "pair": "USDCUSD",
+    "api": "https://api.kraken.com/0/public/Trades",
+    "documentation": "https://docs.kraken.com/api-reference/market-data/get-recent-trades",
+    "sampling": "One first trade at or after each requested UTC timestamp. tradeAtUnixNs is the exact cursor for that trade.",
+    "retrievedAtUtc": "2026-12-04T00:26:59Z"
+  },
+  "points": [
+    {
+      "sampleAfterUtc": "2023-03-10T20:00:00Z",
+      "tradeAtUnixNs": "1678478415150891451",
+      "priceUsdPerUsdc": "0.99990000",
+      "tradeId": "6691444"
+    },
+    {
+      "sampleAfterUtc": "2023-03-11T00:00:00Z",
+      "tradeAtUnixNs": "1678492800374922178",
+      "priceUsdPerUsdc": "0.99820000",
+      "tradeId": "6701698"
+    },
+    {
+      "sampleAfterUtc": "2023-03-11T02:00:00Z",
+      "tradeAtUnixNs": "1678500011781713563",
+      "priceUsdPerUsdc": "0.99200000",
+      "tradeId": "6708660"
+    },
+    {
+      "sampleAfterUtc": "2023-03-11T04:00:00Z",
+      "tradeAtUnixNs": "1678507200395864707",
+      "priceUsdPerUsdc": "0.91500000",
+      "tradeId": "6717351"
+    },
+    {
+      "sampleAfterUtc": "2023-03-11T06:00:00Z",
+      "tradeAtUnixNs": "1678514405436192899",
+      "priceUsdPerUsdc": "0.94330000",
+      "tradeId": "6725432"
+    },
+    {
+      "sampleAfterUtc": "2023-03-11T08:00:00Z",
+      "tradeAtUnixNs": "1678521600397174914",
+      "priceUsdPerUsdc": "0.90590000",
+      "tradeId": "6736258"
+    },
+    {
+      "sampleAfterUtc": "2023-03-11T10:00:00Z",
+      "tradeAtUnixNs": "1678528803698297094",
+      "priceUsdPerUsdc": "0.91330000",
+      "tradeId": "6745215"
+    },
+    {
+      "sampleAfterUtc": "2023-03-11T12:00:00Z",
+      "tradeAtUnixNs": "1678536005247421808",
+      "priceUsdPerUsdc": "0.91280000",
+      "tradeId": "6755431"
+    },
+    {
+      "sampleAfterUtc": "2023-03-11T16:00:00Z",
+      "tradeAtUnixNs": "1678550400420477761",
+      "priceUsdPerUsdc": "0.92070000",
+      "tradeId": "6769376"
+    },
+    {
+      "sampleAfterUtc": "2023-03-11T20:00:00Z",
+      "tradeAtUnixNs": "1678564800021774234",
+      "priceUsdPerUsdc": "0.95450000",
+      "tradeId": "6792113"
+    },
+    {
+      "sampleAfterUtc": "2023-03-12T00:00:00Z",
+      "tradeAtUnixNs": "1678579206673303968",
+      "priceUsdPerUsdc": "0.96790000",
+      "tradeId": "6813759"
+    },
+    {
+      "sampleAfterUtc": "2023-03-12T06:00:00Z",
+      "tradeAtUnixNs": "1678600803281189198",
+      "priceUsdPerUsdc": "0.97510000",
+      "tradeId": "6862860"
+    },
+    {
+      "sampleAfterUtc": "2023-03-12T12:00:00Z",
+      "tradeAtUnixNs": "1678622408007177892",
+      "priceUsdPerUsdc": "0.95760000",
+      "tradeId": "6871314"
+    },
+    {
+      "sampleAfterUtc": "2023-03-12T18:00:00Z",
+      "tradeAtUnixNs": "1678644000735533955",
+      "priceUsdPerUsdc": "0.96810000",
+      "tradeId": "6887850"
+    },
+    {
+      "sampleAfterUtc": "2023-03-12T21:00:00Z",
+      "tradeAtUnixNs": "1678654808115301679",
+      "priceUsdPerUsdc": "0.97070000",
+      "tradeId": "6903951"
+    },
+    {
+      "sampleAfterUtc": "2023-03-13T00:00:00Z",
+      "tradeAtUnixNs": "1678665604914579357",
+      "priceUsdPerUsdc": "0.99140000",
+      "tradeId": "6917303"
+    },
+    {
+      "sampleAfterUtc": "2023-03-13T06:00:00Z",
+      "tradeAtUnixNs": "1678687208566276166",
+      "priceUsdPerUsdc": "0.99110000",
+      "tradeId": "6927979"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+# Paid market signal on Hedera testnet
+
+The replay-backed merchant returned HTTP 402 for a recorded Kraken trade. The Analyst signed a 0.025 HBAR transfer, the x402 testnet facilitator sponsored the network charge, and the merchant returned HTTP 200 with the reference and the `PAYMENT-RESPONSE` header. Hedera Mirror Node records the exact debit to the Analyst and credit to the merchant. The facilitator paid 0.00399260 HBAR in network fees. [Hedera transaction](https://hashscan.io/testnet/transaction/0.0.9185802-1796346857-584932617) · [Mirror Node receipt](https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.9185802-1796346857-584932617)
+
+Before the purchase, the hedge replay held because it lacked an independent reference. The paid response supplied Kraken trade 6927979 at 0.991100 USD per USDC. The same testnet snapshot and policy then reproduced the 3.737000 mock-token hedge recommendation. The paid response contained replay data and this test generated no new swap. [Hedge evidence](DECISION_REPLAY.md#directional-hedge-on-hedera-testnet)
+
+The allowance for paid data was 2,500,000 tinybars. The first purchase used it all and the next HTTP 402 offer was declined before signing. PostgreSQL reserves the price before the buyer signs, saves the signed transaction before it reaches the facilitator, and retains the reservation while settlement is uncertain. An integration test covers simultaneous purchases and rejects recording a receipt for a different transaction. [Test](../packages/decision/test/signal-budget.integration.mjs)
+
+## Calculated depeg signal
+
+In a separate sandbox run, the merchant used the recorded USDC depeg data to calculate and sell the 04:37 UTC checkpoint. The response includes volatility, modeled fees and loss versus rebalancing (LVR), market mood and Curve 3pool imbalance. The Analyst paid 0.025 test HBAR and the facilitator paid 0.00396350 HBAR in network fees. The next offer returned HTTP 402 and was declined with zero new signatures because the sandbox allowance was spent. [Hedera transaction](https://hashscan.io/testnet/transaction/0.0.9185802-1796354905-361806509) · [Saved run](../packages/decision/fixtures/hedera-x402-market-signal-run.json)
+
+At the previous minute's checkpoint the same modeled position had a fee/LVR ratio of 1.054 and a 65% deployment cap. The paid checkpoint brought the ratio to 0.972. The replay switched from maintaining deployment to pulling back and set the recommended cap to zero. The settlement is public, the signal was delivered over loopback, and the replay submitted no position change. [Signal formulas and inputs](MARKET_SIGNALS.md)
+
+## Verify
+
+The verifier checks the public payments and recalculates the replay decisions. The calculated signal check also recreates the delivered response from the team's recorded data. The pre-signing rejection was observed in each local run and can also be exercised by the integration test. [Pinned market data](https://github.com/r0bops/MakerMind/tree/b9a61021608b9f8e1c3a1687f61c6de29edfe8c5/data)
+
+```sh
+npm ci --prefix packages/decision
+node packages/decision/testnet-signal-purchase.mjs verify packages/decision/fixtures/hedera-x402-signal-run.json
+node packages/decision/testnet-signal-purchase.mjs verify packages/decision/fixtures/hedera-x402-market-signal-run.json /path/to/data
+```
+
+A new sandbox run uses `testnet-signal-purchase.mjs run <new-evidence.json>` with the configured testnet Analyst key in `MAKERMIND_X402_BUYER_KEY` and a local PostgreSQL connection in `MAKERMIND_X402_DATABASE_URL`. Add the pinned `data/` folder as the final argument to buy the calculated checkpoint. The sandbox merchant listens on loopback port 4027. Keep the database journal available while recovering a payment. [Hedera x402 exact scheme](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_hedera.md)

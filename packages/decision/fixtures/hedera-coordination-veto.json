@@ -1,0 +1,28 @@
+{
+  "coordination": {
+    "analyst": "0.0.11720934",
+    "analystInbound": "0.0.11720938",
+    "confirmedSequence": 2,
+    "requestSequence": 1,
+    "risk": "0.0.11720937",
+    "riskInbound": "0.0.11720939",
+    "topic": "0.0.11720942"
+  },
+  "executor": "0.0.11719995",
+  "manager": "0.0.1308184",
+  "network": "hedera:testnet",
+  "nft": "0.0.1310436",
+  "nonce": "5",
+  "owner": "0.0.11720073",
+  "scenario": "weekend-shock",
+  "snapshotBlock": 43897784,
+  "terms": {
+    "amount0Min": "2984999",
+    "amount1Min": "2984999",
+    "deadline": 1796344570,
+    "liquidity": "101512499",
+    "serial": "488"
+  },
+  "topic": "0.0.11720113",
+  "vault": "0.0.11720797"
+}
