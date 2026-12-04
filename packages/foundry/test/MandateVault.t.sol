@@ -522,6 +522,94 @@ contract MandateVaultTest {
         require(vault.approvedRangeChange() == bytes32(0), "executor rotation clears the approval");
     }
 
+    function _setMandate(bool reduce, bool range, uint16 bps, uint32 perDay) private {
+        VM.prank(OWNER);
+        vault.setMandate(MandateVault.StandingMandate(reduce, range, bps, -600, 600, 2 ether, perDay, uint64(block.timestamp + 1 hours)));
+    }
+
+    function testMandateLetsExecutorReduceWithoutPerActionApproval() public {
+        MandateVault.ReductionTerms memory terms = _openPositionForReduction();
+        _setMandate(true, false, 6000, 2);
+
+        VM.prank(EXECUTOR);
+        MandateVault.ReductionResult memory result = vault.executeMandateReduction(terms);
+
+        require(result.remainingLiquidity == 40, "sixty percent removed");
+        require(token0.balanceOf(address(vault)) == 54 && token1.balanceOf(address(vault)) == 54, "vault gets proceeds");
+        require(token0.balanceOf(EXECUTOR) == 0 && token1.balanceOf(EXECUTOR) == 0, "executor receives no tokens");
+        require(nft.ownerOf(terms.serial) == address(vault), "vault keeps the NFT");
+    }
+
+    function testMandateRejectsOversizedReductionAndDailyLimit() public {
+        MandateVault.ReductionTerms memory terms = _openPositionForReduction();
+        _setMandate(true, false, 3000, 1);
+
+        VM.expectRevert(MandateVault.OutsideMandate.selector);
+        VM.prank(EXECUTOR);
+        vault.executeMandateReduction(terms);
+
+        terms.liquidity = 30;
+        terms.amount0Min = 20;
+        terms.amount1Min = 20;
+        VM.prank(EXECUTOR);
+        vault.executeMandateReduction(terms);
+
+        terms.liquidity = 10;
+        terms.amount0Min = 5;
+        terms.amount1Min = 5;
+        VM.expectRevert(MandateVault.OutsideMandate.selector);
+        VM.prank(EXECUTOR);
+        vault.executeMandateReduction(terms);
+    }
+
+    function testActionsOutsideTheMandateStillNeedOwnerApproval() public {
+        MandateVault.RangeChangeTerms memory terms = _rangeTerms();
+        _setMandate(true, false, 10000, 5);
+
+        VM.expectRevert(MandateVault.OutsideMandate.selector);
+        VM.prank(EXECUTOR);
+        vault.executeMandateRangeChange{value: 2 ether}(terms);
+
+        VM.expectRevert(MandateVault.Unauthorized.selector);
+        vault.executeMandateReduction(terms.exit);
+    }
+
+    function testMandateRangeChangeStaysInsideTickLimits() public {
+        MandateVault.RangeChangeTerms memory terms = _rangeTerms();
+        _setMandate(false, true, 0, 5);
+
+        VM.prank(EXECUTOR);
+        uint256 replacement = vault.executeMandateRangeChange{value: 2 ether}(terms);
+        require(manager.positions(replacement).tickLower == -120 && nft.ownerOf(replacement) == address(vault));
+
+        MandateVault.RangeChangeTerms memory wide = terms;
+        wide.exit.serial = replacement;
+        wide.entry.tickLower = -900;
+        VM.expectRevert(MandateVault.OutsideMandate.selector);
+        VM.prank(EXECUTOR);
+        vault.executeMandateRangeChange{value: 2 ether}(wide);
+    }
+
+    function testPauseAndExpiryEndTheMandate() public {
+        MandateVault.ReductionTerms memory terms = _openPositionForReduction();
+        _setMandate(true, true, 10000, 5);
+
+        VM.warp(block.timestamp + 61);
+        VM.prank(EXECUTOR);
+        vault.heartbeat();
+        VM.prank(OWNER);
+        vault.clearMandate();
+        VM.expectRevert(MandateVault.OutsideMandate.selector);
+        VM.prank(EXECUTOR);
+        vault.executeMandateReduction(terms);
+
+        _setMandate(true, true, 10000, 5);
+        VM.prank(OWNER);
+        vault.setExecutor(address(0));
+        (bool autoReduce,,,,,,,) = vault.mandate();
+        require(!autoReduce, "revoking the executor clears the mandate");
+    }
+
     function _rangeTerms() private returns (MandateVault.RangeChangeTerms memory) {
         MandateVault.ReductionTerms memory exit = _openPositionForReduction();
         exit.liquidity = 100;

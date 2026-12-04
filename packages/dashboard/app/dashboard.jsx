@@ -354,6 +354,7 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
           <button type="button" className={tab === 'overview' ? 'nav-active' : ''} onClick={() => setTab('overview')} aria-current={tab === 'overview' ? 'page' : undefined}>Overview</button>
           <button type="button" className={tab === 'trail' ? 'nav-active' : ''} onClick={() => setTab('trail')} aria-current={tab === 'trail' ? 'page' : undefined}>Decision trail</button>
           <button type="button" className={tab === 'activity' ? 'nav-active' : ''} onClick={() => setTab('activity')} aria-current={tab === 'activity' ? 'page' : undefined}>Agent activity</button>
+          <a href="/desk">Demo desk</a>
           <a href="/shadow-report">Shadow report</a>
         </nav>
         <div className="top-actions">

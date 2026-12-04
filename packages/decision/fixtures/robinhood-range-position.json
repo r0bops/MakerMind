@@ -1,0 +1,22 @@
+{
+  "network": "Robinhood Chain testnet",
+  "chainId": 46630,
+  "pool": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+  "positionManager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+  "owner": "0xC4B4319aaAa96394a930184CcA9812dED8fA4299",
+  "tokenId": "1102981",
+  "liquidity": "978432938475734",
+  "ownerOf": "0xC4B4319aaAa96394a930184CcA9812dED8fA4299",
+  "tickAtMint": 227314,
+  "tickLower": 226800,
+  "tickUpper": 227280,
+  "tslaDeposited": "2.0",
+  "usdgDeposited": "0",
+  "rangeUsdgPerTsla": [
+    134.85,
+    141.48
+  ],
+  "transaction": "0x82c8d884124b60eefb403c007e4ec85b84afffec3c1dac1cd60366af1b099bf6",
+  "block": 160953589,
+  "explorer": "https://explorer.testnet.chain.robinhood.com/tx/0x82c8d884124b60eefb403c007e4ec85b84afffec3c1dac1cd60366af1b099bf6"
+}

@@ -13,7 +13,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "test": "playwright test",
-    "test:native": "node --test test/native-wallet.smoke.mjs"
+    "test:native": "node --test test/native-wallet.smoke.mjs",
+    "test:desk": "node --test test/desk-engine.test.mjs"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "2.91.0",
