@@ -305,6 +305,8 @@ function useBacktest(mode) {
 export default function Desk() {
   const [mode, setModeState] = useState('live');
   const [tab, setTab] = useState('price');
+  const [focus, setFocus] = useState(null);     // null shows all three; 'chart', 'venues' or 'agents' fills the space
+  useEffect(() => { const onKey = (event) => { if (event.key === 'Escape') setFocus(null); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
   useEffect(() => { const wanted = new URLSearchParams(window.location.search).get('mode'); if (MODES[wanted]) setModeState(wanted); }, []);
   const setMode = (next) => { setModeState(next); window.history.replaceState(null, '', next === 'live' ? '/desk' : `/desk?mode=${next}`); };
   const live = useLive(mode === 'live');
@@ -317,8 +319,8 @@ export default function Desk() {
   const paying = view.flow?.kind === 'pay' || view.flow?.kind === 'data';
 
   return <main className={`desk3 ${fonts}`}>
-    <section className="world">
-      {view.ready ? <Scene view={view}>
+    <section className={'world' + (focus ? ` focus focus-${focus}` : '')}>
+      {view.ready ? <Scene view={view} focus={focus === 'chart' ? null : focus}>
         {AGENTS.map((agent) => { const speaking = view.active === agent.id || (view.pending && agent.id === 'Owner'); const to = view.flow?.from === agent.id ? view.flow.to : null;
           return <div key={agent.id} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
             <b>{agent.label}</b><small>{agent.role}</small>
@@ -339,7 +341,13 @@ export default function Desk() {
         <PoweredByHedera />
       </header>
 
-      {view.ready && <div className="chartdock">
+      {view.ready && !focus && <>
+        <button type="button" className="zone agents" onClick={() => setFocus('agents')} aria-label="Expand the agents"><span>Expand</span></button>
+        <button type="button" className="zone venues" onClick={() => setFocus('venues')} aria-label="Expand the venues"><span>Expand</span></button>
+      </>}
+      {view.ready && focus && <button type="button" className="backdrop" onClick={() => setFocus(null)} aria-label="Back to the full desk" />}
+      {view.ready && focus && <button type="button" className="back" onClick={() => setFocus(null)}>← Back</button>}
+      {view.ready && <div className="chartdock" onClick={(event) => { if (!focus && !event.target.closest('button, .mm-info, input')) setFocus('chart'); }}>
         {mode === 'live' && <div className="modes small"><button type="button" className={tab === 'price' ? 'on' : ''} onClick={() => setTab('price')}>Price and ranges</button>
           <button type="button" className={tab === 'payoff' ? 'on' : ''} onClick={() => setTab('payoff')}>Payoff</button></div>}
         {payoff ? <PayoffChart curve={payoffCurve(live.shown)} price={live.shown.price} lower={deployed.length ? Math.min(...deployed.map(({ position }) => position.lower)) : 0}

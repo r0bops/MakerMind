@@ -397,3 +397,34 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .chartcard figcaption em { margin-left: auto; padding: 2px 8px; border-radius: 999px; font-style: normal; font-size: 10.5px; font-weight: 600; }
 .desk3 .chartcard figcaption em.good { background: #3ddc9722; color: #3ddc97; } .desk3 .chartcard figcaption em.bad { background: #f26d8522; color: #f26d85; }
 .desk3 .talk header { display: flex; align-items: center; gap: 10px; }
+
+/* Expand one part of the desk to the full space; Back, Escape or a click outside returns. */
+.desk3 .zone { position: absolute; z-index: 2; border: 1px solid transparent; border-radius: 14px; background: none; cursor: zoom-in; transition: border-color .15s, background .15s; }
+.desk3 .zone.agents { left: 47%; right: 8px; top: 62px; bottom: 21%; }
+.desk3 .zone.venues { left: 8px; width: 46%; top: 57%; bottom: 62px; }
+.desk3 .zone span { position: absolute; right: 12px; top: 10px; padding: 3px 9px; border-radius: 999px; background: #1d1d21; color: #d6d6db; font-size: 10.5px; font-weight: 600; opacity: 0; transition: opacity .15s; }
+.desk3 .zone:hover { border-color: #2c2c33; background: rgb(255 255 255 / 2%); }
+.desk3 .zone:hover span { opacity: 1; }
+.desk3 .chartdock { z-index: 3; transition: left .3s ease, top .3s ease, width .3s ease; }
+.desk3 .world:not(.focus) .chartdock .chartcard { cursor: zoom-in; }
+.desk3 .world:not(.focus) .chartdock .chartcard:hover { border-color: #3a3a42; }
+.desk3 .backdrop { position: absolute; inset: 0; z-index: 2; border: 0; background: none; cursor: zoom-out; }
+.desk3 .focus-chart .backdrop { background: rgb(0 0 0 / 86%); }
+.desk3 .back { position: absolute; z-index: 6; left: 22px; top: 62px; padding: 7px 14px; border: 1px solid #3a3a42; border-radius: 999px; background: #0c0c0f; color: #f5f5f5; font-size: 12px; font-weight: 600; }
+.desk3 .back:hover { border-color: #f5f5f5; }
+.desk3 .focus-agents .chartdock, .desk3 .focus-venues .chartdock { display: none; }
+.desk3 .focus-chart .chartdock { left: 50%; top: 108px; width: min(88%, calc((100vh - 250px) * 2.35)); transform: translateX(-50%); }
+.desk3 .focus-chart .chartcard { padding: 18px 20px 14px; background: #08080a; }
+.desk3 .focus-chart .chartcard figcaption b { font-size: 17px; }
+.desk3 .focus-chart .chartcard .key { font-size: 12px; }
+.desk3 .focus-chart .tag3, .desk3 .focus-chart .packet { opacity: .15; }
+.desk3 .focus-agents .tag3.venue, .desk3 .focus-venues .tag3.agent, .desk3 .focus-venues .packet { opacity: 0; }
+.desk3 .focus-agents .tag3.agent b, .desk3 .focus-venues .tag3.venue b { font-size: 14px; }
+.desk3 .focus-agents .tag3.agent small { font-size: 12px; }
+.desk3 .focus-agents .tag3.agent p { font-size: 13.5px; max-width: 320px; }
+.desk3 .focus-agents .packet { font-size: 12px; padding: 4px 10px; }
+.desk3 .focus-venues .tag3.venue strong { font-size: 30px; }
+.desk3 .focus-venues .tag3.venue small { font-size: 12px; }
+.desk3 .focus-venues .tag3.venue img { width: 26px; height: 26px; }
+.landing section { justify-self: center; justify-items: center; text-align: center; }
+.landing .venues, .landing nav { justify-content: center; }

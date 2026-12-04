@@ -25,6 +25,10 @@ function build(container) {
   camera.position.set(-1.5, 6.3, 25.5);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(-1.5, 4.5, 0);
+  const VIEWS = { all: { from: new THREE.Vector3(-1.5, 6.3, 25.5), to: new THREE.Vector3(-1.5, 4.5, 0) },
+    agents: { from: new THREE.Vector3(4.6, 6.6, 15.5), to: new THREE.Vector3(4.6, 6.2, 0) },
+    venues: { from: new THREE.Vector3(-5, 4.6, 16), to: new THREE.Vector3(-5, 1.7, 3.2) } };
+  let goal = VIEWS.all, settling = 0;
   controls.enableDamping = true; controls.enablePan = false;
   controls.minDistance = 14; controls.maxDistance = 44; controls.maxPolarAngle = Math.PI * 0.5;
   controls.minAzimuthAngle = -0.5; controls.maxAzimuthAngle = 0.5;
@@ -125,6 +129,8 @@ function build(container) {
       if (capital.direction === 'bridge' && touched.length === 2) send(top(touched[0]), top(touched[1]), VENUE_COLOR[touched[1]], { ...flowing, arc: 2.4 });
       if (['toVault', 'fromVault', 'hedge'].includes(capital.direction)) venues.vault.pulseAt = now;
     },
+    // Frame the whole desk, or one part of it.
+    focus(name) { goal = VIEWS[name] ?? VIEWS.all; settling = 90; },
     resize() {
       const { clientWidth: width, clientHeight: height } = container;
       renderer.setSize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix();
@@ -141,6 +147,7 @@ function build(container) {
   function frame() {
     frameId = requestAnimationFrame(frame);
     const now = clock.getElapsedTime();
+    if (settling > 0) { settling -= 1; camera.position.lerp(goal.from, 0.09); controls.target.lerp(goal.to, 0.09); }
     controls.update();
     for (const [id, agent] of Object.entries(agents)) {
       const lit = state.active === id || (id === 'Owner' && state.waiting);
@@ -199,7 +206,7 @@ function build(container) {
   return api;
 }
 
-export default function Scene({ view, children }) {
+export default function Scene({ view, focus, children }) {
   const container = useRef(null);
   const api = useRef(null);
   useEffect(() => {
@@ -209,6 +216,7 @@ export default function Scene({ view, children }) {
     return () => { observer.disconnect(); api.current?.dispose(); api.current = null; };
   }, []);
   useEffect(() => { api.current?.update(view); });
+  useEffect(() => { api.current?.focus(focus); }, [focus]);
   const flowKey = JSON.stringify(view.flow ?? null), capitalKey = JSON.stringify(view.capital ?? null);
   useEffect(() => { api.current?.flow(view.flow); }, [flowKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { api.current?.capital(view.capital); }, [capitalKey]); // eslint-disable-line react-hooks/exhaustive-deps
