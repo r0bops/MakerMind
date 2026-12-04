@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { buildFundedDesk } from '../../decision/funded-desk.mjs';
 
 const position = JSON.parse(readFileSync(new URL('./fixtures/robinhood-position.json', import.meta.url), 'utf8'));
 const now = new Date().toISOString();
@@ -158,4 +159,17 @@ test('pausing playback does not revoke the vault and a stale block keeps its tim
   await expect(page.getByTestId('playback-toggle')).toHaveText('Resume playback');
   await expect(page.getByRole('link', { name: /Vault controls/ })).toHaveAttribute('href', '/vault');
   await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
+});
+
+test('verified mode exposes the SaucerSwap position and the funded desk total', async ({ page }) => {
+  const saucerswap = JSON.parse(readFileSync(new URL('./fixtures/saucerswap-position.json', import.meta.url), 'utf8'));
+  const current = snapshot();
+  await mockVerified(page, { ...current, chain: { ...current.chain, saucerswapPosition: saucerswap,
+    fundedDesk: buildFundedDesk({ robinhood: position, saucerswap }) } });
+  await page.goto('/desk?mode=verified');
+  await page.getByRole('tab', { name: 'SaucerSwap', exact: true }).click();
+  await expect(page.getByTestId('saucerswap-position')).toContainText('serial 493');
+  await page.getByRole('tab', { name: 'Funded desk', exact: true }).click();
+  await expect(page.getByTestId('funded-desk-value')).toContainText('10.004487 USD stable');
+  await expect(page.getByTestId('source-verified')).toHaveClass(/on/);
 });

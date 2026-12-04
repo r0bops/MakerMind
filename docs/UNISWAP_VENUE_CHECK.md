@@ -59,3 +59,28 @@ MAKERMIND_RHC_RPC_URL=https://robinhood-testnet.drpc.org \
 ```
 
 The script reconciles the receipt, reproduces the opening state at block `161016101` and prints a current snapshot. The public RPC serves current reads but not the historical opening state; use a historical-state provider for the opening check.
+
+## Hedera publication and verification
+
+The fixture records the exact terms, wallet balances and published message. [Mint evidence](../packages/decision/fixtures/robinhood-uniswap-mint.json)
+
+To publish, the Hedera testnet topic publisher (`0.0.11719995`) submits the compact UTF-8 JSON of the evidence file’s `hcs` object to the MakerMind decision audit topic (`0.0.11720113`) using the Hiero SDK’s `TopicMessageSubmitTransaction`. The topic submit key matches the publisher account key. The message references the destination chain, transaction, block, pool, manager, NFT and reconciliation digest. [Testnet topic](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113) · [Publisher account](https://testnet.mirrornode.hedera.com/api/v1/accounts/0.0.11719995)
+
+Hedera reached consensus on sequence `11` at `1796412255.045085169`. Mirror Node identifies payer `0.0.11719995`. The decoded bytes match the canonical `UniswapV4Mint` message and its digest of the finalized reconciliation. [HCS receipt](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/11)
+
+From the repository root, preview the publication against finalized historical state and the current Hedera topic. The command prints the message and any matching Mirror Node record.
+
+```sh
+export MAKERMIND_RHC_RPC_URL=https://robinhood-testnet.drpc.org
+node packages/decision/publish-uniswap-mint.mjs preview
+```
+
+In the publisher’s shell, load its ECDSA signing key into `MAKERMIND_EXECUTOR_KEY` from its existing secret store, then run the following command. It caps the fee at 1 test HBAR and prints the verified message URL after indexing.
+
+```sh
+node packages/decision/publish-uniswap-mint.mjs submit
+```
+
+For an interactive zsh session, run `zsh packages/decision/publish-uniswap-mint.zsh` from the repository root. It sets the archive RPC default and prompts for the publisher key with input hidden when the key is absent from the environment.
+
+If submission is interrupted, run `preview` to check the topic. A retry on the same machine reuses the saved transaction ID under `$XDG_STATE_HOME/makermind` (default `~/.local/state/makermind`). If that ID expires, check its status on Hedera and the topic for the message before clearing the printed ID file for a fresh attempt.
