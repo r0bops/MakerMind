@@ -94,6 +94,15 @@ test('a wrong owner cannot approve and a rejected signature leaves the authorita
   expect(second.posts).toHaveLength(0);
 });
 
+test('a reload during submission restores pending state without a second submit control', async ({ page }) => {
+  await mock(page, { decision: { status: 'submitted', approval: { transactionId: hash, verified: true },
+    submission: { transactionId: '0.0.1@4.4' } } });
+  await page.goto(`/vault?decision=desk:dec-1&owner=${owner}&vault=${vault}`);
+  await expect(page.getByTestId('decision-approval')).toContainText('submitted');
+  await expect(page.getByTestId('decision-approval')).toContainText('receipt is not final yet');
+  await expect(page.getByTestId('approve-decision')).toHaveCount(0);
+});
+
 test('a vetoed or expired decision exposes no submission control', async ({ page }) => {
   await mock(page, { decision: { status: 'vetoed', verdict: { status: 'VETO', reason: 'MANDATE_SIZE_LIMIT' } } });
   await page.goto(`/vault?decision=desk:dec-1&owner=${owner}&vault=${vault}`);
