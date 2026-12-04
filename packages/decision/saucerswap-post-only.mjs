@@ -22,7 +22,7 @@ const types = {
 };
 const reactor = new Interface([
   'function eip712Domain() view returns(bytes1 fields,string name,string version,uint256 chainId,address verifyingContract,bytes32 salt,uint256[] extensions)',
-  'function orderStates(bytes32) view returns(uint120 principalFilled,uint120 makerMatchedFilled,bool cancelled)',
+  'function orderStates(bytes32) view returns(uint120 principalFilled,uint120 makerMatchedFilled,bool cancelled,uint8 sigMode)',
   'event OrderCancelled(bytes32 indexed orderHash,address indexed swapper)',
 ]);
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
@@ -212,14 +212,39 @@ async function cancellationReceipt(rpc, plan, orderHash, hash) {
   return { principal: principal.toString(), matched: matched.toString(), sequence: BigInt(receipt.blockNumber).toString() };
 }
 
-export async function cancelPostOnlyOrder(pool, { api = saucerSwapTestnetApi(), rpc, wallet, plan,
-  readAccount = readTestnetAccount, requestCancellation = true }) {
-  const { owner, id, orderHash, termsHash } = exposureFor(plan);
-  assert(sameAddress(wallet.address, plan.swapper), 'Post-only cancellation must use the funding owner wallet');
-  await checkOwner(owner, plan.swapper, readAccount);
+async function readJournaledOrder(pool, plan) {
+  const order = exposureFor(plan);
+  const { owner, id, orderHash, termsHash } = order;
   const exposure = await readExposureAction(pool, { owner, id });
   assert(['submitted', 'closed'].includes(exposure?.state) && exposure.venue === VENUE && exposure.termsHash === termsHash &&
     exposure.transactionId === orderHash, 'No matching journaled SaucerSwap submission');
+  return { ...order, state: exposure.state };
+}
+
+async function settleCancellation(pool, { rpc, plan, order, hash }) {
+  const { owner, id, orderHash, termsHash } = order;
+  const settlement = await cancellationReceipt(rpc, plan, orderHash, hash);
+  if (!settlement) return { orderHash, status: 'CANCEL_UNCONFIRMED', released: false };
+  if (settlement.principal !== '0' || settlement.matched !== '0') {
+    return { orderHash, status: 'FILLS_REQUIRE_RECONCILIATION', settlement, fillAttribution: 'unknown', released: false };
+  }
+  await reconcileExposure(pool, { owner, id, transactionId: orderHash, expectedTermsHash: termsHash,
+    finalAmount: '0', evidence: hash, sequence: settlement.sequence });
+  return { orderHash, status: 'CANCELED', transactionHash: hash, released: true };
+}
+
+export async function reconcilePostOnlyCancellation(pool, { rpc, plan, transactionHash }) {
+  assert(isHexString(transactionHash, 32), 'Expected a Hedera cancellation transaction hash');
+  const order = await readJournaledOrder(pool, plan);
+  return settleCancellation(pool, { rpc, plan, order, hash: transactionHash.toLowerCase() });
+}
+
+export async function cancelPostOnlyOrder(pool, { api = saucerSwapTestnetApi(), rpc, wallet, plan,
+  readAccount = readTestnetAccount, requestCancellation = true }) {
+  assert(sameAddress(wallet.address, plan.swapper), 'Post-only cancellation must use the funding owner wallet');
+  await checkOwner(plan.owner, plan.swapper, readAccount);
+  const order = await readJournaledOrder(pool, plan);
+  const { orderHash, state } = order;
   const token = await authenticate(api, wallet);
   const active = await orderFromList(api, token, plan);
   if (!active) return { orderHash, status: 'AWAITING_ORDER', released: false };
@@ -228,18 +253,12 @@ export async function cancelPostOnlyOrder(pool, { api = saucerSwapTestnetApi(), 
   assert(history.orderId === orderId && String(history.orderbookId) === plan.request.orderbookId, 'Cancellation history belongs to another order');
   const cancellation = history.events.find(({ type, txHash }) => type === 'CANCELED' && isHexString(txHash, 32));
   if (!cancellation) {
-    if (!requestCancellation || exposure.state === 'closed') return { orderHash, orderId, status: 'CANCEL_UNCONFIRMED', released: false };
+    if (!requestCancellation || state === 'closed') return { orderHash, orderId, status: 'CANCEL_UNCONFIRMED', released: false };
     if (active.status !== 'ACTIVE' && active.status !== 'PARTIAL_FILLED') return { orderHash, orderId, status: active.status, released: false };
     const { status, data } = await api('/cancel', { method: 'POST', body: { orderIds: [orderId] }, token });
     assert(status === 202 && data.status === 'PENDING', 'Expected an asynchronous SaucerSwap cancellation');
     return { orderHash, orderId, status: data.accepted.includes(orderId) ? 'CANCEL_PENDING' : 'CANCEL_UNCONFIRMED', released: false };
   }
-  const settlement = await cancellationReceipt(rpc, plan, orderHash, cancellation.txHash);
-  if (!settlement) return { orderHash, orderId, status: 'CANCEL_UNCONFIRMED', released: false };
-  if (settlement.principal !== '0' || settlement.matched !== '0') {
-    return { orderHash, orderId, status: 'FILLS_REQUIRE_RECONCILIATION', settlement, fillAttribution: 'unknown', released: false };
-  }
-  await reconcileExposure(pool, { owner, id, transactionId: orderHash, expectedTermsHash: termsHash,
-    finalAmount: '0', evidence: cancellation.txHash, sequence: settlement.sequence });
-  return { orderHash, orderId, status: 'CANCELED', transactionHash: cancellation.txHash, released: true };
+  const result = await settleCancellation(pool, { rpc, plan, order, hash: cancellation.txHash.toLowerCase() });
+  return { ...result, orderId };
 }

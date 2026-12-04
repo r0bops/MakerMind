@@ -41,3 +41,5 @@ node packages/decision/testnet-orderbook.mjs reconcile plan.json
 ```
 
 Repeat `place` with the original plan after a lost response to look up the order by account and nonce. Use `reconcile` to poll without resending the cancel request. HTTP 202 leaves the inventory reserved. The desk releases exposure only when a finalized Hedera receipt matches the reactor, swapper, and exact order hash and the reactor reports zero fills. Any filled amount keeps the reservation in place until the resulting inventory can be reconciled. [API contract](https://orderbook-api.saucerswap.finance/openapi.json) · [Reactor ABI and source](https://sourcify.dev/#/lookup/0xa2c2713E82B47DCB3B0bae75199C81fcd185b86C)
+
+If you have the cancellation's EVM transaction hash, use `node packages/decision/testnet-orderbook.mjs reconcile plan.json <hash>` with the original ledger and plan. This verifies the same order directly on Hedera. It needs no wallet key or SaucerSwap session. [Testnet reactor ABI and source](https://repo.sourcify.dev/296/0x0000000000000000000000000000000000ace0c3)

@@ -3,7 +3,7 @@ import { Interface, Wallet, ZeroAddress, recoverAddress, verifyMessage } from 'e
 import { Pool } from 'pg';
 import { test } from 'node:test';
 import { initializeBudget, prepareExposureStorage, readExposureBudget, reserveExposure } from '../exposure-budget.mjs';
-import { cancelPostOnlyOrder, placePostOnlyOrder, preparePostOnlyOrder, saucerSwapTestnetApi } from '../saucerswap-post-only.mjs';
+import { cancelPostOnlyOrder, placePostOnlyOrder, preparePostOnlyOrder, reconcilePostOnlyCancellation, saucerSwapTestnetApi } from '../saucerswap-post-only.mjs';
 
 const connectionString = process.env.MAKERMIND_TEST_DATABASE_URL;
 assert.ok(connectionString, 'Set MAKERMIND_TEST_DATABASE_URL to a disposable PostgreSQL database');
@@ -16,7 +16,7 @@ const blockHash = '0x' + '50'.repeat(32);
 const zeroHash = '0x' + '00'.repeat(32);
 const abi = new Interface([
   'function eip712Domain() view returns (bytes1,string,string,uint256,address,bytes32,uint256[])',
-  'function orderStates(bytes32) view returns (uint120,uint120,bool)',
+  'function orderStates(bytes32) view returns (uint120,uint120,bool,uint8)',
   'event OrderCancelled(bytes32 indexed orderHash,address indexed swapper)',
 ]);
 const pool = new Pool({ connectionString });
@@ -92,7 +92,7 @@ function mockVenue(wallet) {
           ['0x0f', domain.name, domain.version, domain.chainId, domain.verifyingContract, zeroHash, []]);
         assert.equal(call.args[0], state.hash);
         assert.equal(params[1], '0x20');
-        return abi.encodeFunctionResult('orderStates', [state.fill, state.fill, true]);
+        return abi.encodeFunctionResult('orderStates', [state.fill, state.fill, true, 0]);
       }
       case 'eth_getBlockByNumber': return { hash: blockHash, number: params[0] === 'finalized' && !state.final ? '0x1f' : '0x20' };
       case 'eth_getTransactionReceipt': {
@@ -173,6 +173,30 @@ test('recovers an accepted save without resubmitting and retains inventory after
   assert.equal(result.fillAttribution, 'unknown');
   assert.equal(result.released, false);
   assert.equal((await readExposureBudget(pool, owner)).used, '1200000');
+});
+
+test('reconciles a journaled cancellation directly from Hedera without authenticating to SaucerSwap', async () => {
+  const { state, owner, options } = await rehearsal();
+  const placed = await placePostOnlyOrder(pool, options);
+  state.hash = placed.orderHash;
+  const { rpc, plan } = options;
+  const challenges = state.challenges;
+  const reconcile = (transactionHash = mockHash) => reconcilePostOnlyCancellation(pool, { rpc, plan, transactionHash });
+  assert.equal((await reconcile()).status, 'CANCEL_UNCONFIRMED');
+  state.final = true;
+  assert.equal((await reconcile(zeroHash)).released, false);
+  state.wrongReceipt = true;
+  assert.equal((await reconcile()).released, false);
+  state.wrongReceipt = false;
+  state.fill = 1n;
+  assert.equal((await reconcile()).status, 'FILLS_REQUIRE_RECONCILIATION');
+  assert.equal((await readExposureBudget(pool, owner)).used, '1200000');
+  state.fill = 0n;
+  assert.equal((await reconcile()).released, true);
+  assert.equal((await reconcile()).released, true);
+  assert.equal((await readExposureBudget(pool, owner)).used, '0');
+  assert.equal(state.challenges, challenges);
+  assert.equal(state.cancels, 0);
 });
 
 test('an unavailable API, wrong ledger network or altered order stops preparation', async () => {
