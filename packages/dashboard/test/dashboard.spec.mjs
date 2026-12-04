@@ -60,7 +60,7 @@ async function connect(page) {
 
 test('shows exposure and the rejected alternative with a receipt link', async ({ page }) => {
   await mockVault(page);
-  await page.goto('/');
+  await page.goto('/vault');
   await expect(page.getByRole('heading', { name: 'Mandate overview' })).toBeVisible();
   await expect(page.getByText('Withdraw-only', { exact: true })).toBeVisible();
   await expect(page.getByText('64.99%', { exact: true })).toBeVisible();
@@ -73,7 +73,7 @@ test('shows exposure and the rejected alternative with a receipt link', async ({
 
 test('streams replayed scores, a Hedera veto, payment and hedge evidence', async ({ page }) => {
   await mockVault(page);
-  await page.goto('/');
+  await page.goto('/vault');
   await page.getByRole('button', { name: 'Agent activity', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Agent activity', exact: true }).last()).toBeVisible();
   await expect(page.getByText(/Replay receipt history · live producers pending:/)).toBeVisible();
@@ -88,7 +88,7 @@ test('streams replayed scores, a Hedera veto, payment and hedge evidence', async
 
 test('the owner can review a deposit and revoke the executor, with state refreshed after each receipt', async ({ page }) => {
   await mockVault(page);
-  await page.goto('/');
+  await page.goto('/vault');
   await expect(page.getByRole('button', { name: 'Deposit', exact: true })).toBeDisabled();
   await connect(page);
   await page.getByRole('button', { name: 'Deposit', exact: true }).click();
@@ -111,7 +111,7 @@ test('the owner can review a deposit and revoke the executor, with state refresh
 test('blocks writes for another wallet and stays usable on a narrow screen', async ({ page }) => {
   await mockVault(page, { wallet: '0x' + '1'.repeat(40) });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
+  await page.goto('/vault');
   await connect(page);
   await expect(page.getByText(/This wallet can view the dashboard/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Deposit', exact: true })).toBeDisabled();
@@ -126,7 +126,7 @@ test('keeps the session vault visible and blocks owner actions when its balances
   vault.ownerAddress = null;
   vault.liquidity = null;
   for (const asset of vault.assets) asset.balance = null;
-  await page.goto('/');
+  await page.goto('/vault');
   await expect(page.getByText('Vault 0.0.11722277', { exact: false })).toBeVisible();
   await expect(page.getByText('Waiting for testnet')).toBeVisible();
   await expect(page.getByLabel('Current base share unavailable')).toBeVisible();

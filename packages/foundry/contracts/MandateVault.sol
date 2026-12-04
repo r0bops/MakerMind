@@ -112,6 +112,18 @@ contract MandateVault {
         MintTerms entry;
     }
 
+    /// @notice Standing permission. Inside these limits the executor acts without a per-action approval.
+    struct StandingMandate {
+        bool autoReduce;
+        bool autoRangeChange;
+        uint16 maxReductionBps;
+        int24 tickFloor;
+        int24 tickCeiling;
+        uint256 maxHbarFee;
+        uint32 maxActionsPerDay;
+        uint64 expiry;
+    }
+
     error Unauthorized();
     error InvalidPair();
     error InvalidMintTerms();
@@ -134,6 +146,8 @@ contract MandateVault {
     error HbarTransferFailed();
     error ReentrantCall();
     error HeartbeatInactive();
+    error InvalidMandate();
+    error OutsideMandate();
     error HeartbeatAlreadyActive();
     error InvalidHeartbeatTimeout();
     error HeartbeatSchedulingFailed();
@@ -158,6 +172,8 @@ contract MandateVault {
     event HeartbeatScheduled(address indexed schedule, uint256 indexed epoch, uint256 checkAt);
     event HeartbeatStopped(uint256 indexed epoch);
     event HeartbeatScheduleFailed(int64 response);
+    event MandateSet(StandingMandate mandate);
+    event MandateCleared();
 
     IHtsAssociation private constant HTS = IHtsAssociation(address(0x167));
     IHeartbeatScheduler private constant HSS = IHeartbeatScheduler(address(0x16b));
@@ -185,6 +201,9 @@ contract MandateVault {
     bool private entered;
     uint256 public rangeChangeNonce;
     bytes32 public approvedRangeChange;
+    StandingMandate public mandate;
+    uint256 public mandateDay;
+    uint32 public mandateActionsToday;
 
     constructor(address owner_, address token0_, address token1_, address nft_, address manager_, uint24 fee_) {
         if (
@@ -352,6 +371,73 @@ contract MandateVault {
         if (msg.value > terms.entry.maxHbarFee) revert FeeLimitExceeded();
         delete approvedRangeChange;
 
+        newSerial = _changeRange(nonce, terms);
+    }
+
+    /// @notice The owner chooses which actions run without a per-action approval, and their limits.
+    function setMandate(StandingMandate calldata mandate_) external onlyOwner nonReentrant {
+        if (withdrawOnly()) revert HeartbeatInactive();
+        if (
+            executor == address(0) || mandate_.expiry <= block.timestamp || mandate_.maxActionsPerDay == 0
+                || mandate_.maxReductionBps > 10_000 || (mandate_.autoReduce && mandate_.maxReductionBps == 0)
+                || (mandate_.autoRangeChange && mandate_.tickFloor >= mandate_.tickCeiling)
+        ) revert InvalidMandate();
+        mandate = mandate_;
+        delete mandateActionsToday;
+        emit MandateSet(mandate_);
+    }
+
+    /// @notice Return every action to per-action approval.
+    function clearMandate() external onlyOwner nonReentrant {
+        delete mandate;
+        emit MandateCleared();
+    }
+
+    /// @notice Reduce a position inside the standing mandate. Proceeds stay in the vault.
+    function executeMandateReduction(ReductionTerms calldata terms)
+        external
+        nonReentrant
+        returns (ReductionResult memory result)
+    {
+        _useMandate(mandate.autoReduce);
+        _validateReduction(terms);
+        if (uint256(terms.liquidity) * 10_000 > uint256(_positionLiquidity(terms.serial)) * mandate.maxReductionBps) {
+            revert OutsideMandate();
+        }
+        result = _reduce(terms);
+        emit PositionReduced(terms.serial, 0, terms.liquidity, result);
+    }
+
+    /// @notice Replace a range inside the standing mandate, funded only by the exiting position.
+    function executeMandateRangeChange(RangeChangeTerms calldata terms)
+        external
+        payable
+        nonReentrant
+        returns (uint256 newSerial)
+    {
+        _useMandate(mandate.autoRangeChange);
+        _validateReduction(terms.exit);
+        _validateMint(terms.entry);
+        if (
+            terms.entry.tickLower < mandate.tickFloor || terms.entry.tickUpper > mandate.tickCeiling
+                || terms.entry.maxHbarFee > mandate.maxHbarFee || msg.value > terms.entry.maxHbarFee
+        ) revert OutsideMandate();
+        newSerial = _changeRange(0, terms);
+    }
+
+    function _useMandate(bool allowed) private {
+        if (msg.sender != executor) revert Unauthorized();
+        if (withdrawOnly()) revert HeartbeatInactive();
+        if (!allowed || block.timestamp > mandate.expiry) revert OutsideMandate();
+        uint256 today = block.timestamp / 1 days;
+        if (today != mandateDay) {
+            mandateDay = today;
+            delete mandateActionsToday;
+        }
+        if (++mandateActionsToday > mandate.maxActionsPerDay) revert OutsideMandate();
+    }
+
+    function _changeRange(uint256 nonce, RangeChangeTerms calldata terms) private returns (uint256 newSerial) {
         ReductionResult memory collected = _reduce(terms.exit);
         if (collected.remainingLiquidity != 0 || terms.entry.amount0Desired > collected.amount0Collected
             || terms.entry.amount1Desired > collected.amount1Collected) revert InvalidRangeChange();
@@ -443,6 +529,7 @@ contract MandateVault {
         delete approvedMint;
         delete approvedReduction;
         delete approvedRangeChange;
+        delete mandate;
         emit HeartbeatStopped(heartbeatEpoch);
     }
 
@@ -453,6 +540,7 @@ contract MandateVault {
         delete approvedMint;
         delete approvedReduction;
         delete approvedRangeChange;
+        delete mandate;
     }
 
     function _mintDigest(uint256 nonce, MintTerms calldata terms) private view returns (bytes32) {

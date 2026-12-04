@@ -1,8 +1,17 @@
-import { fallbackVault, preview, previewTrail } from '../lib/data.js';
-import Dashboard from './dashboard.jsx';
+import { Logo, PoweredByHedera, fonts } from './brand';
 
-export const dynamic = 'force-dynamic';
+export const metadata = { title: 'MakerMind', description: 'Plug-and-play agentic market making for independent liquidity providers and bootstrapped DeFi protocols.' };
 
-export default function Page() {
-  return <Dashboard market={preview} initialVault={fallbackVault()} initialTrail={previewTrail} />;
+const VENUES = [['SaucerSwap', '/logos/saucerswap.png'], ['Robinhood Chain', '/logos/robinhood.svg'], ['Uniswap', '/logos/uniswap.svg']];
+
+export default function Home() {
+  return <main className={`landing ${fonts}`}>
+    <header><PoweredByHedera /></header>
+    <section>
+      <Logo size={40} />
+      <p className="line">Plug-and-play agentic market making for independent liquidity providers and bootstrapped DeFi protocols.</p>
+      <ul className="venues">{VENUES.map(([name, logo]) => <li key={name}><img src={logo} alt="" />{name}</li>)}</ul>
+      <nav><a className="primary" href="/desk">Open your desk</a><a href="https://github.com/r0bops/MakerMind#readme">Scaffold HBAR template</a></nav>
+    </section>
+  </main>;
 }

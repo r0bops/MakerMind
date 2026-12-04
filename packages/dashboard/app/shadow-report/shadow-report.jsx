@@ -46,7 +46,7 @@ export default function ShadowReport() {
     <header className="topbar">
       <div className="shell topbar-inner shadow-topbar">
         <a href="/" className="brand" aria-label="MakerMind home"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span> MakerMind</a>
-        <nav className="navigation" aria-label="MakerMind"><a href="/">Owner dashboard</a><a href="/shadow-report" aria-current="page" className="nav-active">Shadow report</a></nav>
+        <nav className="navigation" aria-label="MakerMind"><a href="/vault">Owner dashboard</a><a href="/shadow-report" aria-current="page" className="nav-active">Shadow report</a></nav>
       </div>
     </header>
     <main className="shell main shadow-main">
