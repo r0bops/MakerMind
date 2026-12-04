@@ -42,8 +42,15 @@ export const preview = {
   hedge: { hash: hedge.settled.swapHash, prev: hedge.plan.decision.beforeBps, after: hedge.settled.markBaseBps },
 };
 
-export const fallbackVault = { vault: preview.defaultVault, owner: preview.owner, ownerAddress: null, live: false, assets: preview.assets,
-  liquidity: '0', executor: null, withdrawOnly: null, block: null, fetchedAt: null };
+const configuredVault = () => process.env.MAKERMIND_DASHBOARD_VAULT_ID || preview.defaultVault;
+
+export function fallbackVault() {
+  const vault = configuredVault();
+  const recorded = vault === preview.defaultVault;
+  return { vault, owner: recorded ? preview.owner : null, ownerAddress: null, live: false,
+    assets: recorded ? preview.assets : preview.assets.map((asset) => ({ ...asset, balance: null })),
+    liquidity: recorded ? '0' : null, executor: null, withdrawOnly: null, block: null, fetchedAt: null };
+}
 
 async function request(url, options = {}) {
   const response = await fetch(url, { ...options, signal: AbortSignal.timeout(10000), cache: 'no-store' });
@@ -64,7 +71,7 @@ const call = async (contract, name, args, block) => ABI.decodeFunctionResult(nam
 }, block]));
 
 export async function readVault() {
-  const vault = process.env.MAKERMIND_DASHBOARD_VAULT_ID ?? preview.defaultVault;
+  const vault = configuredVault();
   if (!accountPattern.test(vault)) throw new Error('Invalid testnet vault configuration');
   const contract = await mirror('contracts/' + vault);
   const to = contract.evm_address;

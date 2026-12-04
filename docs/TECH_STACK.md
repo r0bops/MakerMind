@@ -10,7 +10,15 @@ This is the proposed implementation. The first end-to-end target is a MakerMind 
 | Vault and approvals | A Solidity `MandateVault` enforces pool, spending, exposure, and slippage limits. The owner approves large moves, can revoke delegation, and can withdraw. The design calls for Hedera scheduled approvals and a HIP-1215 heartbeat. |
 | Operational state and audit | Use PostgreSQL for jobs, approvals, and execution state. Use Hedera Consensus Service for decision and execution records, with HashScan links for verification. |
 
-The app and API, decision worker, executor worker, and PostgreSQL are planned as four Docker Compose services for local development. Use recorded market data and model responses for deterministic CI replay. Run a separate testnet check for signing, the scheduled heartbeat, and transaction reconciliation.
+## Local test ground
+
+Run `docker compose up --build --wait` from the repo root. Compose prepares the PostgreSQL tables before starting the dashboard and API at `http://127.0.0.1:3107`. The database listens on `127.0.0.1:55432` and keeps the ledger in a local Docker volume. Set `MAKERMIND_LOCAL_DASHBOARD_PORT` or `MAKERMIND_LOCAL_POSTGRES_PORT` if those host ports are in use.
+
+For an owner onboarding session, set `MAKERMIND_DASHBOARD_VAULT_ID` to the participant's Hedera testnet vault for the same mock USDC/USD pair. Set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` to the team's Reown project ID before building for HashPack. Use `MAKERMIND_RANGE_VAULT_ID` to choose the vault the Activity tab watches for range changes.
+
+Use the recorded signal API by setting `MAKERMIND_MARKET_DATA_DIR` to the team's `data` folder and running `docker compose up --build --wait signals`. It listens on `127.0.0.1:4028` and reads the mounted files. The default stack starts the dashboard and database. Run the decision and executor commands separately when testing those workflows. Funded signing and settlement use the testnet runbooks.
+
+Use `docker compose down` to stop the stack and keep the ledger. The GitHub workflow runs the replay, database, contract, and browser test suites separately from the funded testnet checks. [Verification workflow](../.github/workflows/verify.yml)
 
 Keep the LP position under owner-recoverable custody. An executor-owned position would let the executor retain control after its vault permissions are revoked. Describe a change in liquidity units, range width, or inventory exposure using the actual unit measured. [Independent technical review](https://github.com/r0bops/MakerMind/blob/second-opinion/SECOND-OPINION.md)
 

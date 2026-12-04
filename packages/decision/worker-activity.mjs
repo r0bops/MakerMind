@@ -21,6 +21,13 @@ const connect = (connectionString) => new Pool({ connectionString, max: 2, conne
 let writerPool;
 let schemaReady;
 
+export function prepareWorkerActivityStorage(pool) {
+  return transaction(pool, async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('makermind-worker-activity'))");
+    await client.query(schema);
+  });
+}
+
 export async function withWorkerActivity({ actor, decisionId, source = 'hedera-testnet', task }, work) {
   const connectionString = process.env.MAKERMIND_WORKER_ACTIVITY_DATABASE_URL;
   if (!connectionString) return work();
@@ -28,10 +35,7 @@ export async function withWorkerActivity({ actor, decisionId, source = 'hedera-t
   writerPool ??= connect(connectionString);
   const id = randomUUID();
   try {
-    schemaReady ??= transaction(writerPool, async (client) => {
-      await client.query("SELECT pg_advisory_xact_lock(hashtext('makermind-worker-activity'))");
-      await client.query(schema);
-    });
+    schemaReady ??= prepareWorkerActivityStorage(writerPool);
     await schemaReady;
     await writerPool.query('INSERT INTO worker_activity(id, actor, decision_id, source, task) VALUES($1,$2,$3,$4,$5)',
       [id, actor, decisionId, source, task]);

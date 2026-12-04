@@ -118,3 +118,21 @@ test('blocks writes for another wallet and stays usable on a narrow screen', asy
   await expect(page.getByRole('button', { name: 'Pause desk' })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('keeps the session vault visible and blocks owner actions when its balances are unavailable', async ({ page }) => {
+  const vault = await mockVault(page, { live: false });
+  vault.vault = '0.0.11722277';
+  vault.owner = null;
+  vault.ownerAddress = null;
+  vault.liquidity = null;
+  for (const asset of vault.assets) asset.balance = null;
+  await page.goto('/');
+  await expect(page.getByText('Vault 0.0.11722277', { exact: false })).toBeVisible();
+  await expect(page.getByText('Waiting for testnet')).toBeVisible();
+  await expect(page.getByLabel('Current base share unavailable')).toBeVisible();
+  await connect(page);
+  await expect(page.getByText('Owner actions become available after the vault owner is verified on testnet.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Deposit', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Pause desk' })).toBeDisabled();
+  expect(await page.evaluate(() => window.testWalletSubmissions)).toHaveLength(0);
+});

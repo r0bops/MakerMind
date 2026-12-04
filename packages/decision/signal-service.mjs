@@ -45,7 +45,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!dataFolder || !/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
     throw new Error('Usage: node signal-service.mjs <recorded data folder> [port]');
   }
-  serveSignals(loadRecordedMarkets(dataFolder)).listen(Number(port), '127.0.0.1', () => {
-    console.log(`Historical market signals on http://127.0.0.1:${port}/signals`);
+  const host = process.env.MAKERMIND_SIGNAL_HOST ?? '127.0.0.1';
+  serveSignals(loadRecordedMarkets(dataFolder)).listen(Number(port), host, () => {
+    console.log(`Historical market signals on http://${host}:${port}/signals`);
   });
 }

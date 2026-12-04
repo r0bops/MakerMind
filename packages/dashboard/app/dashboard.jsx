@@ -335,10 +335,13 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
   }
 
   const [base, quote] = vault.assets;
-  const baseValue = Number(formatUnits(base.balance, base.decimals)) * Number(formatUnits(market.mark, 6));
-  const quoteValue = Number(formatUnits(quote.balance, quote.decimals));
-  const share = (baseValue + quoteValue) > 0 ? 100 * baseValue / (baseValue + quoteValue) : 0;
-  const mode = vault.live ? vault.withdrawOnly ? 'Withdraw-only' : 'Delegated' : 'Testnet snapshot';
+  const balancesKnown = base.balance !== null && quote.balance !== null;
+  const baseValue = balancesKnown ? Number(formatUnits(base.balance, base.decimals)) * Number(formatUnits(market.mark, 6)) : 0;
+  const quoteValue = balancesKnown ? Number(formatUnits(quote.balance, quote.decimals)) : 0;
+  const total = baseValue + quoteValue;
+  const share = total > 0 ? 100 * baseValue / total : 0;
+  const mode = vault.live ? vault.withdrawOnly ? 'Withdraw-only' : 'Delegated' : balancesKnown ? 'Testnet snapshot' : 'Waiting for testnet';
+  const vaultNote = vault.live ? 'Live Hedera testnet state' : balancesKnown ? 'Recorded balances while live data loads' : 'Vault balances are unavailable';
   const budgetStatus = share < preset.target - preset.band || share > preset.target + preset.band ? 'Outside preview band' : 'Inside preview band';
   const token = vault.assets.find(({ id }) => id === assetId);
   const disabled = !isOwner || busy || Boolean(pending);
@@ -372,7 +375,9 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
           <button type="button" className="button primary" disabled={disabled} onClick={() => { setFeedback(null); setAction('deposit'); }}>Deposit</button>
         </div>
       </div>
-      {wallet && !isOwner && <div className="notice notice-info">This wallet can view the dashboard. Owner actions require account {vault.owner}.</div>}
+      {wallet && !isOwner && <div className="notice notice-info">{vault.owner
+        ? 'This wallet can view the dashboard. Owner actions require account ' + vault.owner + '.'
+        : 'Owner actions become available after the vault owner is verified on testnet.'}</div>}
       {feedback && <div className={'notice notice-' + feedback.type} role={feedback.type === 'error' ? 'alert' : 'status'}>
         <span>{feedback.message}</span>{feedback.link && <a href={feedback.link} target="_blank" rel="noreferrer">View transaction ↗</a>}
       </div>}
@@ -381,11 +386,11 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
       {tab === 'overview' ? <>
         <section className="metrics" aria-label="Vault summary">
           <div className="card metric"><div className="metric-head"><span>Vault status</span><span className="metric-icon" aria-hidden="true">◇</span></div>
-            <strong>{mode}</strong><p>{vault.live ? 'Live Hedera testnet state' : 'Recorded balances while live data loads'}</p></div>
+            <strong>{mode}</strong><p>{vaultNote}</p></div>
           <div className="card metric"><div className="metric-head"><span>Base asset exposure</span><span className="metric-icon" aria-hidden="true">◒</span></div>
-            <strong>{pct(share)}</strong><p>Valued at the recorded {formatUnits(market.mark, 6)} USD reference</p></div>
+            <strong>{balancesKnown ? pct(share) : '—'}</strong><p>Valued at the recorded {formatUnits(market.mark, 6)} USD reference</p></div>
           <div className="card metric"><div className="metric-head"><span>Vault balances</span><span className="metric-icon" aria-hidden="true">▤</span></div>
-            <strong>{money.format(baseValue + quoteValue)}</strong><p>Idle inventory · replay valuation</p></div>
+            <strong>{balancesKnown ? money.format(total) : '—'}</strong><p>Idle inventory · replay valuation</p></div>
         </section>
         <div className="overview-grid">
           <section className="card chart-card">
@@ -402,14 +407,14 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
               }}>{item.name}</button>)}
             </div>
             <div className="band-label"><span>Base asset band</span><strong>{preset.target - preset.band}%–{preset.target + preset.band}%</strong></div>
-            <div className="band-track" aria-label={'Current base share ' + pct(share)}>
+            <div className="band-track" aria-label={balancesKnown ? 'Current base share ' + pct(share) : 'Current base share unavailable'}>
               <span className="band-range" style={{ left: (preset.target - preset.band) + '%', width: preset.band * 2 + '%' }} />
-              <span className="band-point" style={{ left: Math.max(0.5, Math.min(99.5, share)) + '%' }} />
+              {balancesKnown && <span className="band-point" style={{ left: Math.max(0.5, Math.min(99.5, share)) + '%' }} />}
             </div>
-            <p className="band-note">{budgetStatus} · Owner approval still sets execution terms.</p>
+            <p className="band-note">{balancesKnown ? budgetStatus + ' · ' : ''}Owner approval still sets execution terms.</p>
             <div className="vault-balances">
               {vault.assets.map(({ id, symbol, decimals, balance }) => <div key={id}>
-                <span>{symbol}</span><strong>{fmt(balance, decimals)}</strong></div>)}
+                <span>{symbol}</span><strong>{balance === null ? '—' : fmt(balance, decimals)}</strong></div>)}
               <div><span>Active liquidity</span><strong>{vault.liquidity === null ? '—' : compact.format(Number(vault.liquidity)) + ' units'}</strong></div>
             </div>
             <button type="button" className="button pause-button" disabled={disabled || !vault.executor} onClick={() => {

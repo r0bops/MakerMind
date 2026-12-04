@@ -5,9 +5,13 @@ import { transaction } from './postgres.mjs';
 const schema = readFileSync(new URL('./migrations/002-signal-budget.sql', import.meta.url), 'utf8');
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
+export function prepareSignalStorage(pool) {
+  return pool.query(schema);
+}
+
 export async function initializeSignalBudget(pool, buyer, maxTinybars) {
   tokenUnits(maxTinybars, 'maximum signal spend');
-  await pool.query(schema);
+  await prepareSignalStorage(pool);
   await transaction(pool, async (client) => {
     await client.query('INSERT INTO signal_budget VALUES ($1, $2) ON CONFLICT DO NOTHING', [buyer, maxTinybars]);
     const { rows: [budget] } = await client.query('SELECT max_tinybars FROM signal_budget WHERE buyer = $1 FOR UPDATE', [buyer]);
