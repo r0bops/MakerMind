@@ -1,6 +1,8 @@
 # MakerMind
 
-MakerMind compares active liquidity decisions with holding the same inventory. A restricted executor can act on Hedera testnet after the Risk Officer reviews the proposal and the vault owner approves the exact terms.
+MakerMind is a market-making desk for independent liquidity providers and small DeFi protocols. It compares liquidity actions with holding the same assets, applies the owner's risk limits, and records the decision and execution for review. A restricted executor can act on Hedera testnet after the Risk Officer reviews the proposal and the vault owner approves the exact terms.
+
+The primary hackathon target is **Hedera’s Smartest DeFi Agent** at ETHGlobal Agentic Markets.
 
 The primary demo replays the March 2023 USDC depeg. It shows two owner-approved exits inside a SaucerSwap V2 range, a separate spot hedge, and an x402 data purchase. The prices are historical, the pool uses team-seeded mock tokens, and the settlement receipts are live testnet evidence. [Demo script and receipts](docs/DEMO_SCRIPT.md)
 
@@ -55,3 +57,11 @@ The demo's main venue is SaucerSwap V2 on Hedera testnet. The V3 study uses publ
 ## Dependencies
 
 The planned Scaffold HBAR template release is pending. This branch uses Foundry and the SaucerSwap contracts, the Hiero SDK, ethers, the x402 Hedera packages, PostgreSQL and node-postgres, plus Next.js, React, and WalletConnect for the owner dashboard. The price fixture cites recorded Kraken trades. [Technical stack](docs/TECH_STACK.md) · [Trade fixture](packages/decision/fixtures/usdc-depeg-kraken-2023-03.json)
+
+## Project references
+
+- [Tracks and submission rules](docs/TRACKS.md)
+- [Technical design and local stack](docs/TECH_STACK.md)
+- [Product requirements](HACKATHON-PRD.md) and [pitch](MakerMind_Pitch.pdf)
+- [Design decisions on liquidity actions, price validity, treasury roles, and order-book economics](docs/DECISIONS.md)
+- [Delivery roadmap](https://github.com/r0bops/MakerMind/issues/1) and [independent technical review](https://github.com/r0bops/MakerMind/blob/second-opinion/SECOND-OPINION.md)
