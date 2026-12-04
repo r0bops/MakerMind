@@ -236,7 +236,8 @@ export function hederaActivity({ query = mirror, readBudget, readBridge, readShi
     return true;
   }, (row) => agentEvent(row, proposals));
   const audit = topicReader(AUDIT.topic, auditIdentity, (row, identity, query) => auditEvents(row, identity, query, vault));
-  if (!readBudget && process.env.MAKERMIND_X402_DATABASE_URL) {
+  const paymentOwner = process.env.MAKERMIND_X402_OWNER ?? inventory.owner;
+  if (!readBudget && process.env.MAKERMIND_X402_DATABASE_URL && (!owner || owner === paymentOwner)) {
     configuredBudget ??= openSignalBudgetReader(process.env.MAKERMIND_X402_DATABASE_URL, SIGNAL_BUYER, SIGNAL_MERCHANT);
     readBudget = configuredBudget;
   }
