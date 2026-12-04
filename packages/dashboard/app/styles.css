@@ -439,3 +439,4 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .chartcard .candle { animation-duration: .9s; }
 .desk3 .tag3.agent p { animation: bubble-in .5s ease-out both; }
 @keyframes bubble-in { from { opacity: 0; } }
+.landing .line { line-height: 1.5; }
