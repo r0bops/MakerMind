@@ -1,0 +1,24 @@
+x-vps-database: &vps-database "postgresql://makermind:${MAKERMIND_DATABASE_PASSWORD:?set a database password}@postgres:5432/makermind"
+
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${MAKERMIND_DATABASE_PASSWORD:?set a database password}
+    restart: unless-stopped
+
+  ledger:
+    image: makermind/ledger:${MAKERMIND_DEPLOY_SHA:?set a release revision}
+    environment:
+      MAKERMIND_LOCAL_DATABASE_URL: *vps-database
+
+  dashboard:
+    image: makermind/dashboard:${MAKERMIND_DEPLOY_SHA:?set a release revision}
+    restart: unless-stopped
+    environment:
+      MAKERMIND_WORKER_ACTIVITY_DATABASE_URL: *vps-database
+      MAKERMIND_X402_DATABASE_URL: *vps-database
+      MAKERMIND_EXPOSURE_DATABASE_URL: *vps-database
+      MAKERMIND_DECISIONS_DATABASE_URL: *vps-database
+      MAKERMIND_BRIDGE_ACTIVITY_DATABASE_URL: *vps-database
+      MAKERMIND_VENUE_SHIFT_DATABASE_URL: *vps-database
