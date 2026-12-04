@@ -1,236 +1,217 @@
 'use client';
 
-// The desk as a still, precise space. Left: the market as candlesticks with each venue's range.
-// Right: the agents as a mesh around the Hedera topic they talk over. Floor: capital by venue.
+// The desk drawn in the language of "The Shape of a Trade": hairlines, small nodes and dust on a
+// near-black field. Capital is dust: each point is a slice of the owner's money, resting in the
+// vault as a lattice or spread across a venue's price range as a cloud.
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
-export const AGENT_COLOR = { Analyst: '#8fb8e8', Quant: '#b9a6e6', 'Risk Officer': '#e6c08a', Owner: '#f5f5f5', Executor: '#8fdcb0', Data: '#9fd3e0', Hub: '#f5f5f5' };
-export const VENUE_COLOR = { saucerswap: '#8fe38a', robinhood: '#d8e86a', uniswap: '#f08ab8', vault: '#f5f5f5' };
-const HUB = [6.0, 6.3, 0], RADIUS = 3.6;
-const ring = (degrees) => [HUB[0] + RADIUS * Math.cos(degrees * Math.PI / 180), HUB[1] + RADIUS * Math.sin(degrees * Math.PI / 180), 0];
-// A pentagon around the topic. The Executor sits lowest, nearest the capital it moves.
-const AGENT_AT = { Hub: HUB, Analyst: ring(126), Quant: ring(54), 'Risk Officer': ring(-18), Executor: ring(-90), Owner: ring(-162), Data: [0.2, 8.5, 0] };
-const LANE_Z = { saucerswap: 4.6, robinhood: 2.6, uniswap: 0.6 };
-const FIELD = { left: -11.6, right: -3.4, lines: 7, gap: 0.2, points: 110 };
-const VAULT = { x: 2.9, z: 2.6, height: 2.2 };
-const vec = (triple) => new THREE.Vector3(...triple);
+export const INK = '#e8e4da', DIM = '#8a877e', STEEL = '#9fb4c7', AMBER = '#ffb24a', ROSE = '#ff5a5f';
+const WIDTH = 24;                                  // world units across; height follows the window
+const HUB = [5.4, 1.9], RADIUS = 3.5;
+const ring = (degrees) => [HUB[0] + RADIUS * Math.cos(degrees * Math.PI / 180), HUB[1] + RADIUS * Math.sin(degrees * Math.PI / 180)];
+const AGENT_AT = { Hub: HUB, Analyst: ring(126), Quant: ring(54), 'Risk Officer': ring(-18), Executor: ring(-90), Owner: ring(-162), Data: [-0.3, 5.6] };
+const BASE = -5.1;                                 // the line the capital rests on
+const VENUE_X = { saucerswap: -9.9, robinhood: -6.5, uniswap: -3.1 };
+const HALF = 1.35;                                 // half the width of a venue's price axis
+const VAULT = { x: 0.9, size: 1.5 };
+const COUNT = 260;
+const at = ([x, y], z = 0) => new THREE.Vector3(x, y, z);
 
 function build(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setClearColor(0x000000);
+  renderer.setClearColor(0x06070b);
   container.prepend(renderer.domElement);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
-  camera.position.set(-1.5, 6.3, 25.5);
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(-1.5, 4.5, 0);
-  controls.enableDamping = true; controls.enablePan = false;
-  controls.minDistance = 14; controls.maxDistance = 44; controls.maxPolarAngle = Math.PI * 0.5;
-  controls.minAzimuthAngle = -0.5; controls.maxAzimuthAngle = 0.5;
-
-  const floor = new THREE.GridHelper(80, 80, 0x17171b, 0x0c0c0f); scene.add(floor);
+  const camera = new THREE.OrthographicCamera(-WIDTH / 2, WIDTH / 2, 1, -1, -10, 10);
   const add = (item) => { scene.add(item); return item; };
-  const line = (points, color, opacity = 1) => add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color, transparent: true, opacity })));
-  const flat = (geometry, color, opacity = 1) => new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }));
+  const line = (points, color = INK, opacity = 1) => add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color, transparent: true, opacity })));
+  const disc = (radius, color, opacity = 1) => new THREE.Mesh(new THREE.CircleGeometry(radius, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity }));
+  const hoop = (radius, color, opacity = 1) => new THREE.Mesh(new THREE.RingGeometry(radius - 0.012, radius + 0.012, 72), new THREE.MeshBasicMaterial({ color, transparent: true, opacity }));
 
-  // Agents: a mesh. Every agent can reach every other, and everything said goes through the topic.
+  // Dust in the background, as in the talk.
+  const dust = new THREE.BufferGeometry();
+  dust.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: 420 }, (_, i) => i % 3 === 2 ? -1 : (Math.random() - 0.5) * (i % 3 === 0 ? 26 : 18)), 3));
+  add(new THREE.Points(dust, new THREE.PointsMaterial({ color: 0x8a877e, size: 1.4, sizeAttenuation: false, transparent: true, opacity: 0.35 })));
+
+  // Agents: a mesh of hairlines around the topic they all write to.
+  const mesh = ['Analyst', 'Quant', 'Risk Officer', 'Executor', 'Owner'];
+  for (let i = 0; i < mesh.length; i += 1) for (let j = i + 1; j < mesh.length; j += 1) line([at(AGENT_AT[mesh[i]]), at(AGENT_AT[mesh[j]])], INK, 0.1);
+  for (const id of mesh) line([at(AGENT_AT[id]), at(HUB)], INK, 0.16);
+  line([at(AGENT_AT.Data), at(AGENT_AT.Analyst)], INK, 0.16);
+  add(hoop(RADIUS + 0.7, INK, 0.1)).position.copy(at(HUB));
   const agents = {};
-  const ids = Object.keys(AGENT_AT);
-  const mesh = ids.filter((id) => id !== 'Data' && id !== 'Hub');
-  for (let i = 0; i < mesh.length; i += 1) for (let j = i + 1; j < mesh.length; j += 1) line([vec(AGENT_AT[mesh[i]]), vec(AGENT_AT[mesh[j]])], 0x202027);
-  for (const id of mesh) line([vec(AGENT_AT[id]), vec(HUB)], 0x2b2b33);
-  line([vec(AGENT_AT.Data), vec(AGENT_AT.Analyst)], 0x2b2b33);
-  add(flat(new THREE.RingGeometry(RADIUS + 0.75, RADIUS + 0.77, 96), 0x26262d)).position.copy(vec(HUB));
-  for (const id of ids) {
-    const color = new THREE.Color(AGENT_COLOR[id]);
-    const size = id === 'Hub' ? 0.62 : id === 'Data' ? 0.3 : 0.42;
-    const group = new THREE.Group(); group.position.copy(vec(AGENT_AT[id]));
-    const plate = flat(new THREE.CircleGeometry(size, id === 'Hub' ? 6 : 48), 0x000000, 1); plate.position.z = 0.01;
-    const rim = flat(new THREE.RingGeometry(size - 0.045, size, id === 'Hub' ? 6 : 64), color, 0.9); rim.position.z = 0.02;
-    const core = flat(new THREE.CircleGeometry(size * 0.42, 48), color, 0.3); core.position.z = 0.03;
-    const wave = flat(new THREE.RingGeometry(size, size + 0.03, 64), color, 0); wave.position.z = 0.02;
-    group.add(plate, rim, core, wave); scene.add(group);
-    agents[id] = { rim, core, wave, color, level: 0, spokeAt: -10 };
+  for (const id of Object.keys(AGENT_AT)) {
+    const group = new THREE.Group(); group.position.copy(at(AGENT_AT[id], 0.1));
+    const mask = disc(0.3, 0x06070b); const rim = hoop(id === 'Hub' ? 0.42 : 0.26, INK, 0.55); const core = disc(0.075, INK, 0.9); const wave = hoop(0.3, AMBER, 0);
+    group.add(mask, rim, core, wave); scene.add(group);
+    agents[id] = { rim, core, wave, level: 0, spokeAt: -10 };
   }
+  // The topic is the lattice cube from the talk's opening.
+  const cube = add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.46, 0.46, 0.46)), new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.7 })));
+  cube.position.copy(at(HUB, 0.2)); cube.rotation.set(0.5, 0.65, 0);
 
-  // Capital as a surface: one lane of ridge lines per venue. Across is price, height is how much
-  // liquidity sits at that price. A range change reshapes the ridge; a withdrawal flattens it.
+  // Venues: a price axis each, and the vault as a square.
   const venues = {};
-  const edge = (t) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
-  for (const [id, z] of Object.entries(LANE_Z)) {
-    const color = new THREE.Color(VENUE_COLOR[id]);
-    const lines = Array.from({ length: FIELD.lines }, (_, k) => {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FIELD.points * 3), 3));
-      return add(new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: k === 0 ? color : 0xd8d8de, transparent: true, opacity: k === 0 ? 1 : 0.5 - k * 0.07 })));
-    });
-    line([new THREE.Vector3(FIELD.left, 0.01, z + 0.25), new THREE.Vector3(FIELD.right, 0.01, z + 0.25)], 0x24242a);
-    venues[id] = { lines, z, color, heights: new Float32Array(FIELD.points), shape: { lower: 0, upper: 0, level: 0, price: 1, span: 0.08 }, pulseAt: -10,
-      top: new THREE.Vector3((FIELD.left + FIELD.right) / 2, 0.4, z) };
-    line([vec(AGENT_AT.Executor), new THREE.Vector3(FIELD.right, 0.02, z)], 0x141418);
+  for (const [id, x] of Object.entries(VENUE_X)) {
+    const axis = line([new THREE.Vector3(x - HALF, BASE, 0), new THREE.Vector3(x + HALF, BASE, 0)], INK, 0.35);
+    line([new THREE.Vector3(x, BASE - 0.12, 0), new THREE.Vector3(x, BASE + 0.12, 0)], INK, 0.7);       // price now
+    const lower = line([new THREE.Vector3(0, BASE, 0), new THREE.Vector3(0, BASE + 0.34, 0)], STEEL, 0.9);
+    const upper = line([new THREE.Vector3(0, BASE, 0), new THREE.Vector3(0, BASE + 0.34, 0)], STEEL, 0.9);
+    venues[id] = { x, axis, lower, upper, shape: { centre: 0, spread: 0.3, on: false }, edges: { low: x, high: x }, pulseAt: -10 };
+    line([at(AGENT_AT.Executor), new THREE.Vector3(x, BASE + 1.7, 0)], INK, 0.05);
   }
-  // Price now: one line across every lane.
-  const mid = (FIELD.left + FIELD.right) / 2;
-  line([new THREE.Vector3(mid, 0.02, LANE_Z.uniswap - 1.2), new THREE.Vector3(mid, 0.02, LANE_Z.saucerswap + 0.6)], 0xf5f5f5, 0.55);
-  // The vault: an outlined container that fills as funds come back.
-  const vaultFill = add(new THREE.Mesh(new THREE.BoxGeometry(1.3, 1, 1.3), new THREE.MeshBasicMaterial({ color: 0xe8e8ee, transparent: true, opacity: 0.28, depthWrite: false })));
-  const vaultFrame = add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.3, VAULT.height, 1.3)), new THREE.LineBasicMaterial({ color: 0x8b8b93 })));
-  vaultFrame.position.set(VAULT.x, VAULT.height / 2, VAULT.z);
-  const vaultLevel = add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.3, 1.3)), new THREE.LineBasicMaterial({ color: 0xffffff })));
-  vaultLevel.rotation.x = Math.PI / 2;
-  venues.vault = { level: 0, target: 0, pulseAt: -10, top: new THREE.Vector3(VAULT.x, 0.1, VAULT.z) };
-  line([vec(AGENT_AT.Executor), new THREE.Vector3(VAULT.x, VAULT.height, VAULT.z)], 0x141418);
+  const half = VAULT.size / 2;
+  const vaultFrame = line([[-half, 0], [half, 0], [half, VAULT.size], [-half, VAULT.size], [-half, 0]].map(([x, y]) => new THREE.Vector3(VAULT.x + x, BASE + y, 0)), INK, 0.45);
+  for (const [x, y] of [[-half, 0], [half, 0], [half, VAULT.size], [-half, VAULT.size]]) add(disc(0.045, INK, 0.8)).position.set(VAULT.x + x, BASE + y, 0.05);
+  venues.vault = { pulseAt: -10, frame: vaultFrame };
+  line([at(AGENT_AT.Executor), new THREE.Vector3(VAULT.x, BASE + VAULT.size, 0)], INK, 0.05);
 
-  // Messages and capital in motion.
-  const moving = [], fading = [];
-  const dot = new THREE.CircleGeometry(0.075, 16), block = new THREE.BoxGeometry(0.1, 0.1, 0.1);
-  const clock = new THREE.Clock();
-  function send(from, to, color, { count = 3, arc = 0, duration = 0.75, geometry = dot, highlight = true } = {}) {
-    if (highlight) { const trace = line([from, to], color, 0.9); fading.push({ item: trace, start: clock.getElapsedTime(), life: duration + 0.5 }); }
-    for (let i = 0; i < count; i += 1) {
-      const item = add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide })));
-      item.position.z = 0.05; moving.push({ item, from: from.clone(), to: to.clone(), arc, duration, start: clock.getElapsedTime() + i * 0.12 });
-    }
+  // Capital dust.
+  const positions = new Float32Array(COUNT * 3), colours = new Float32Array(COUNT * 3);
+  const seeds = Array.from({ length: COUNT }, () => { const u = Math.random(), v = Math.random();
+    return { g: Math.sqrt(-2 * Math.log(u + 1e-9)) * Math.cos(2 * Math.PI * v) * 0.42, h: Math.random(), home: 'vault', slot: 0, x: VAULT.x, y: BASE + 0.4, lag: 0.035 + Math.random() * 0.04 }; });
+  const cloud = new THREE.BufferGeometry();
+  cloud.setAttribute('position', new THREE.BufferAttribute(positions, 3)); cloud.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  add(new THREE.Points(cloud, new THREE.PointsMaterial({ size: 2.6, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.95 })));
+  const ink = new THREE.Color(INK), amber = new THREE.Color(AMBER);
+  const places = ['saucerswap', 'robinhood', 'uniswap', 'vault'];
+  let wanted = { saucerswap: 0, robinhood: 0, uniswap: 0, vault: COUNT };
+  function allocate() {
+    const have = Object.fromEntries(places.map((id) => [id, []]));
+    seeds.forEach((seed, index) => have[seed.home].push(index));
+    const spare = [];
+    for (const id of places) while (have[id].length > wanted[id]) spare.push(have[id].pop());
+    for (const id of places) while (have[id].length < wanted[id] && spare.length) { const index = spare.pop(); seeds[index].home = id; have[id].push(index); }
+    for (const id of places) have[id].forEach((index, slot) => { seeds[index].slot = slot; });
   }
-  // A message is a labelled chip that travels along the line from speaker to listener.
-  const chips = [];
-  function post(fromId, toId, { label, color, delay = 0, duration = 1.05, kind = 'info' }) {
+  function target(seed) {
+    if (seed.home === 'vault') { const perRow = 13, gap = VAULT.size / (perRow + 1);
+      return [VAULT.x - half + gap * (1 + seed.slot % perRow), BASE + gap * (1 + Math.floor(seed.slot / perRow))]; }
+    const venue = venues[seed.home], { centre, spread } = venue.shape;
+    const x = venue.x + HALF * Math.min(1, Math.max(-1, centre + seed.g * 2.2 * spread));
+    const pile = Math.min(2.3, 0.25 + wanted[seed.home] / COUNT * 1.1 / Math.max(0.12, spread));
+    return [x, BASE + 0.1 + seed.h * pile * Math.exp(-((seed.g * 2.2) ** 2) / 2)];
+  }
+
+  // Messages: labelled chips that travel along the line from speaker to listener.
+  const clock = new THREE.Clock();
+  const chips = [], fading = [];
+  function post(fromId, toId, { label, tone, delay = 0, duration = 1.1, kind = 'info' }) {
     if (!AGENT_AT[fromId] || !AGENT_AT[toId]) return;
     const element = document.createElement('div');
-    element.className = `packet ${kind}`; element.textContent = label; element.style.setProperty('--tone', color); element.style.opacity = '0';
+    element.className = `packet ${kind}`; element.textContent = label; element.style.opacity = '0';
     container.appendChild(element);
-    chips.push({ element, from: vec(AGENT_AT[fromId]), to: vec(AGENT_AT[toId]), start: clock.getElapsedTime() + delay, duration, color, traced: false });
+    chips.push({ element, from: at(AGENT_AT[fromId], 0.05), to: at(AGENT_AT[toId], 0.05), start: clock.getElapsedTime() + delay, duration, tone, traced: false });
   }
   const state = { active: null, waiting: false };
+  let size = { width: 1, height: 1 };
 
   const api = {
     update(view) {
       state.active = view.active; state.waiting = Boolean(view.pending);
       const total = Math.max(view.total, 1);
+      let used = 0;
       for (const venue of view.venues) {
-        const width = Math.max(1e-9, (venue.upper - venue.lower) / (2 * view.price));
-        // Height is liquidity density: the same money in a narrower range stands taller.
-        const level = venue.value < 1 ? 0 : Math.min(2.5, venue.value / total * Math.sqrt(view.span * 0.4 / width) * 4.6);
-        venues[venue.id].shape = { lower: venue.lower, upper: venue.upper, level, price: view.price, span: view.span };
+        const count = Math.round(COUNT * venue.value / total); wanted[venue.id] = count; used += count;
+        const on = venue.value >= 1;
+        const centre = on ? ((venue.lower + venue.upper) / 2 / view.price - 1) / view.span : 0;
+        const spread = on ? Math.min(1, Math.max(0.04, (venue.upper - venue.lower) / (2 * view.price * view.span))) : 0.3;
+        venues[venue.id].shape = { centre, spread, on };
       }
-      venues.vault.target = Math.max(0, view.vault / total);
+      wanted.vault = Math.max(0, COUNT - used);
+      allocate();
     },
     flow(flow) {
       if (!flow) return;
       const now = clock.getElapsedTime();
-      const tone = (kind, from) => kind === 'pay' ? '#ffd66b' : kind === 'veto' ? '#ff5c7a' : kind === 'test' ? '#ffb454' : AGENT_COLOR[from] ?? '#f5f5f5';
-      const list = flow.packets ?? [flow];
-      for (const packet of list) {
+      const tone = (kind) => kind === 'pay' ? AMBER : kind === 'veto' ? ROSE : kind === 'test' ? AMBER : INK;
+      for (const packet of flow.packets ?? [flow]) {
         const targets = packet.to === 'all' ? mesh.filter((id) => id !== packet.from) : [packet.to];
-        for (const to of targets) post(packet.from, to, { label: packet.label ?? 'MESSAGE', color: tone(packet.kind, packet.from), delay: packet.delay ?? 0, kind: packet.kind ?? 'info' });
+        for (const to of targets) post(packet.from, to, { label: packet.label ?? 'MESSAGE', tone: tone(packet.kind), delay: packet.delay ?? 0, kind: packet.kind ?? 'info' });
       }
       if (agents[flow.from]) agents[flow.from].spokeAt = now;
-      // Agent-to-agent messages are also written to the Hedera topic: flash the line to it.
-      if (flow.from !== 'Data' && flow.to !== 'Data' && AGENT_AT[flow.from]) {
-        fading.push({ item: line([vec(AGENT_AT[flow.from]), vec(HUB)], '#f5f5f5', 0.7), start: now, life: 1.1 }); agents.Hub.spokeAt = now + 0.3;
-      }
+      // Messages between agents are also written to the Hedera topic.
+      if (flow.from !== 'Data' && flow.to !== 'Data' && AGENT_AT[flow.from]) { fading.push({ item: line([at(AGENT_AT[flow.from], 0.04), at(HUB, 0.04)], INK, 0.8), start: now, life: 1.2 }); agents.Hub.spokeAt = now + 0.35; }
     },
     capital(capital) {
       if (!capital) return;
       const now = clock.getElapsedTime();
-      const touched = capital.venues.filter((id) => venues[id]);
-      const top = (id) => venues[id].top.clone();
-      for (const id of touched) { venues[id].pulseAt = now; fading.push({ item: line([vec(AGENT_AT.Executor), top(id)], AGENT_COLOR.Executor, 0.9), start: now, life: 1.4 }); }
-      const flowing = { count: 12, arc: 1.4, duration: 1.4, geometry: block, highlight: false };
-      if (capital.direction === 'toVault') for (const id of touched) send(top(id), top('vault'), VENUE_COLOR[id], flowing);
-      if (capital.direction === 'fromVault') for (const id of touched) send(top('vault'), top(id), VENUE_COLOR[id], flowing);
-      if (capital.direction === 'bridge' && touched.length === 2) send(top(touched[0]), top(touched[1]), VENUE_COLOR[touched[1]], { ...flowing, arc: 2.4 });
+      for (const id of capital.venues) if (venues[id]) {
+        venues[id].pulseAt = now;
+        const x = id === 'vault' ? VAULT.x : venues[id].x;
+        fading.push({ item: line([at(AGENT_AT.Executor, 0.04), new THREE.Vector3(x, BASE + (id === 'vault' ? VAULT.size : 1.7), 0.04)], AMBER, 0.9), start: now, life: 1.6 });
+      }
       if (['toVault', 'fromVault', 'hedge'].includes(capital.direction)) venues.vault.pulseAt = now;
     },
     resize() {
-      const { clientWidth: width, clientHeight: height } = container;
-      renderer.setSize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix();
+      size = { width: container.clientWidth, height: container.clientHeight };
+      const tall = WIDTH * size.height / size.width;
+      camera.top = tall / 2; camera.bottom = -tall / 2; camera.updateProjectionMatrix();
+      renderer.setSize(size.width, size.height);
     },
-    dispose() { for (const chip of chips) chip.element.remove(); cancelAnimationFrame(frameId); controls.dispose(); renderer.dispose(); renderer.domElement.remove(); },
+    dispose() { for (const chip of chips) chip.element.remove(); cancelAnimationFrame(frameId); renderer.dispose(); renderer.domElement.remove(); },
   };
 
-  const anchors = () => ({
-    ...Object.fromEntries(Object.entries(AGENT_AT).map(([id, at]) => [`agent:${id}`, new THREE.Vector3(at[0], at[1] - (id === 'Hub' ? 0.78 : 0.52), at[2])])),
-    ...Object.fromEntries(Object.keys(LANE_Z).map((id) => [`venue:${id}`, new THREE.Vector3(FIELD.right + 0.25, 0.25, LANE_Z[id])])),
-    'venue:vault': new THREE.Vector3(VAULT.x, VAULT.height + 0.25, VAULT.z) });
+  const anchors = {
+    ...Object.fromEntries(Object.entries(AGENT_AT).map(([id, place]) => [`agent:${id}`, new THREE.Vector3(place[0], place[1] - (id === 'Hub' ? 0.62 : 0.44), 0)])),
+    ...Object.fromEntries(Object.entries(VENUE_X).map(([id, x]) => [`venue:${id}`, new THREE.Vector3(x, BASE - 0.3, 0)])),
+    'venue:vault': new THREE.Vector3(VAULT.x, BASE - 0.3, 0),
+  };
+  const toScreen = (point) => [(point.x / WIDTH + 0.5) * size.width, (0.5 - point.y / (camera.top - camera.bottom)) * size.height];
 
   let frameId = 0;
-  const projected = new THREE.Vector3();
+  const moving = new THREE.Vector3();
   function frame() {
     frameId = requestAnimationFrame(frame);
     const now = clock.getElapsedTime();
-    controls.update();
     for (const [id, agent] of Object.entries(agents)) {
       const lit = state.active === id || (id === 'Owner' && state.waiting);
-      agent.level += ((lit ? 1 : 0) - agent.level) * 0.15;
-      agent.core.material.opacity = 0.28 + agent.level * 0.72;
-      agent.core.scale.setScalar(1 + agent.level * 0.9);
-      agent.rim.material.opacity = 0.55 + agent.level * 0.45;
+      agent.level += ((lit ? 1 : 0) - agent.level) * 0.14;
+      agent.core.material.color.copy(ink).lerp(amber, agent.level); agent.core.scale.setScalar(1 + agent.level * 1.5);
+      agent.rim.material.color.copy(ink).lerp(amber, agent.level); agent.rim.material.opacity = 0.5 + agent.level * 0.5;
       const age = now - agent.spokeAt;
-      agent.wave.material.opacity = age >= 0 && age < 0.9 ? 0.8 * (1 - age / 0.9) : 0;
-      agent.wave.scale.setScalar(1 + Math.max(0, Math.min(age, 0.9)) * 1.2);
+      agent.wave.material.opacity = age >= 0 && age < 1 ? 0.7 * (1 - age) : 0; agent.wave.scale.setScalar(1 + Math.max(0, Math.min(age, 1)) * 1.6);
     }
-    for (const id of Object.keys(LANE_Z)) {
-      const venue = venues[id], { lower, upper, level, price, span } = venue.shape;
-      const soft = Math.max((upper - lower) * 0.14, price * span * 0.012);
-      const flash = Math.max(0, 1 - (now - venue.pulseAt) / 1.3);
-      let peak = 0;
-      for (let i = 0; i < FIELD.points; i += 1) {
-        const at = price * (1 + span * (2 * i / (FIELD.points - 1) - 1));
-        const want = level * edge((at - lower) / soft) * edge((upper - at) / soft);
-        venue.heights[i] += (want - venue.heights[i]) * 0.07;
-        peak = Math.max(peak, venue.heights[i]);
-      }
-      venue.lines.forEach((ridge, k) => {
-        const positions = ridge.geometry.attributes.position.array, fall = 1 - k * 0.13;
-        for (let i = 0; i < FIELD.points; i += 1) { const u = i / (FIELD.points - 1);
-          positions[i * 3] = FIELD.left + u * (FIELD.right - FIELD.left); positions[i * 3 + 1] = 0.02 + venue.heights[i] * fall; positions[i * 3 + 2] = venue.z - k * FIELD.gap; }
-        ridge.geometry.attributes.position.needsUpdate = true;
-        ridge.material.opacity = Math.min(1, (k === 0 ? 1 : 0.5 - k * 0.07) + flash * 0.6);
-      });
-      const centre = level > 0 ? (((lower + upper) / 2 / price - 1) / span + 1) / 2 : 0.5;
-      venue.top.set(FIELD.left + Math.min(1, Math.max(0, centre)) * (FIELD.right - FIELD.left), peak + 0.1, venue.z);
+    for (const id of Object.keys(VENUE_X)) {
+      const venue = venues[id], { centre, spread, on } = venue.shape;
+      const low = venue.x + HALF * Math.min(1, Math.max(-1, centre - spread)), high = venue.x + HALF * Math.min(1, Math.max(-1, centre + spread));
+      venue.edges.low += (low - venue.edges.low) * 0.08; venue.edges.high += (high - venue.edges.high) * 0.08;
+      venue.lower.position.x = venue.edges.low; venue.upper.position.x = venue.edges.high;
+      const acting = now - venue.pulseAt < 1.6;
+      for (const bracket of [venue.lower, venue.upper]) { bracket.material.opacity = on ? 0.95 : 0; bracket.material.color.set(acting ? AMBER : STEEL); }
+      venue.axis.material.opacity = acting ? 0.9 : 0.35; venue.axis.material.color.set(acting ? AMBER : INK);
     }
-    venues.vault.level += (venues.vault.target - venues.vault.level) * 0.07;
-    const filled = Math.max(0.01, venues.vault.level * VAULT.height);
-    vaultFill.scale.y = filled; vaultFill.position.set(VAULT.x, filled / 2, VAULT.z);
-    vaultLevel.position.set(VAULT.x, filled, VAULT.z); venues.vault.top.set(VAULT.x, filled + 0.1, VAULT.z);
-    vaultFrame.material.color.set(now - venues.vault.pulseAt < 1.3 ? 0xffffff : 0x8b8b93);
-    for (let i = moving.length - 1; i >= 0; i -= 1) {
-      const particle = moving[i], t = (now - particle.start) / particle.duration;
-      if (t < 0) continue;
-      if (t >= 1) { scene.remove(particle.item); particle.item.material.dispose(); moving.splice(i, 1); continue; }
-      particle.item.position.lerpVectors(particle.from, particle.to, t);
-      particle.item.position.y += Math.sin(Math.PI * t) * particle.arc; particle.item.position.z += 0.05;
-      particle.item.material.opacity = 1;
+    venues.vault.frame.material.color.set(now - venues.vault.pulseAt < 1.6 ? AMBER : INK);
+    for (let i = 0; i < COUNT; i += 1) {
+      const seed = seeds[i], [tx, ty] = target(seed);
+      const far = Math.hypot(tx - seed.x, ty - seed.y);
+      seed.x += (tx - seed.x) * seed.lag; seed.y += (ty - seed.y) * seed.lag + (far > 0.4 ? Math.min(far, 3) * 0.006 : 0);
+      positions[i * 3] = seed.x; positions[i * 3 + 1] = seed.y; positions[i * 3 + 2] = 0.3;
+      const colour = far > 0.25 ? amber : ink; colours[i * 3] = colour.r; colours[i * 3 + 1] = colour.g; colours[i * 3 + 2] = colour.b;
     }
+    cloud.attributes.position.needsUpdate = true; cloud.attributes.color.needsUpdate = true;
     for (let i = fading.length - 1; i >= 0; i -= 1) {
       const trace = fading[i], t = (now - trace.start) / trace.life;
       if (t >= 1) { scene.remove(trace.item); trace.item.geometry.dispose(); trace.item.material.dispose(); fading.splice(i, 1); continue; }
-      trace.item.material.opacity = 0.9 * (1 - t);
+      trace.item.material.opacity = 0.85 * (1 - t);
     }
     renderer.render(scene, camera);
-    const size = { width: container.clientWidth, height: container.clientHeight };
     for (let i = chips.length - 1; i >= 0; i -= 1) {
       const chip = chips[i], t = (now - chip.start) / chip.duration;
       if (t < 0) continue;
       if (t >= 1) { chip.element.remove(); chips.splice(i, 1); continue; }
-      if (!chip.traced) { chip.traced = true; fading.push({ item: line([chip.from, chip.to], chip.color, 0.9), start: now, life: chip.duration + 0.4 }); }
+      if (!chip.traced) { chip.traced = true; fading.push({ item: line([chip.from, chip.to], chip.tone, 0.85), start: now, life: chip.duration + 0.5 }); }
       const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-      projected.lerpVectors(chip.from, chip.to, 0.12 + eased * 0.76).project(camera);
-      chip.element.style.transform = `translate(-50%, -50%) translate(${((projected.x + 1) / 2 * size.width).toFixed(1)}px, ${((1 - projected.y) / 2 * size.height).toFixed(1)}px)`;
+      const [x, y] = toScreen(moving.lerpVectors(chip.from, chip.to, 0.14 + eased * 0.72));
+      chip.element.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       chip.element.style.opacity = String(Math.min(1, t * 6, (1 - t) * 6));
     }
-
-    const { clientWidth: width, clientHeight: height } = container;
-    const places = anchors();
     for (const label of container.querySelectorAll('[data-anchor]')) {
-      const place = places[label.dataset.anchor]; if (!place) continue;
-      projected.copy(place).project(camera);
-      label.style.transform = `translate(${label.dataset.align === 'left' ? '0' : '-50%'}, ${label.dataset.align === 'left' ? '-50%' : label.dataset.align === 'above' ? '-100%' : '0'}) translate(${((projected.x + 1) / 2 * width).toFixed(1)}px, ${((1 - projected.y) / 2 * height).toFixed(1)}px)`;
+      const place = anchors[label.dataset.anchor]; if (!place) continue;
+      const [x, y] = toScreen(place);
+      label.style.transform = `translate(-50%, 0) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     }
   }
   api.resize(); frame();

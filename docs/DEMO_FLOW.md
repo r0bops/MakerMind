@@ -18,7 +18,9 @@ The layout is identical in all three modes. Only the data source changes, and th
 
 The site has a landing page at `/` (pitch line, "Open the dashboard", "Install the plugin"), the demo desk at `/desk`, and the owner's vault page with testnet receipts at `/vault`.
 
-The desk is a still 3D space on the left and a chat rail on the right. The header carries "Powered by Hedera".
+The visual language follows the Fullmetal Finance talk "The Shape of a Trade": a near-black field (`#06070b`), ivory Cormorant Garamond for statements and figures, wide-tracked Josefin Sans for labels, hairlines with small nodes, and dust. Capital is drawn as dust: each point is a slice of the owner's money, resting in the vault as a lattice or spread across a venue's price range as a cloud.
+
+The desk is a still scene on the left and a chat rail on the right. The header carries "Powered by Hedera".
 
 | Part | What it shows |
 |---|---|
