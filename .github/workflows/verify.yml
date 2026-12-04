@@ -92,3 +92,4 @@ jobs:
           npm run build
           npm test
           npm run test:native
+          npm run test:desk
