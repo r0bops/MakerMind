@@ -1,55 +1,26 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { dedupeActivity, decisionTrace, eventLinks, eventText, paymentSpend, validActivityEvent } from '../lib/activity';
 
 const TYPES = new Set(['agent.started', 'proposal', 'score', 'risk.verdict', 'payment.settled',
-  'position.changed', 'venue.transfer', 'hedge.updated', 'execution.receipt', 'agent.completed']);
+  'position.changed', 'venue.transfer', 'hedge.updated', 'execution.receipt', 'agent.completed',
+  'approval.requested', 'approval.owner', 'approval.auto', 'recenter.declined']);
 
 function validEvent(value) {
-  return value && typeof value.id === 'string' && value.id.length <= 160 &&
-    typeof value.at === 'string' && Number.isFinite(Date.parse(value.at)) && TYPES.has(value.type) &&
-    typeof value.actor === 'string' && value.actor.length <= 80 &&
-    typeof value.decisionId === 'string' && value.decisionId.length <= 160 &&
-    value.payload && typeof value.payload === 'object' && !Array.isArray(value.payload);
+  return validActivityEvent(value) && TYPES.has(value.type);
 }
 
-function eventText(event) {
-  const p = event.payload;
-  const scope = event.network === 'local-replay' ? ' · model replay' : '';
-  switch (event.type) {
-    case 'agent.started': return `${event.actor} started ${p.task ?? 'work'}${scope}`;
-    case 'proposal': return `${event.actor} proposed ${p.action ?? 'an action'}`;
-    case 'score': return `${event.actor} scored ${p.action ?? 'an alternative'} at ${p.score ?? '—'}`;
-    case 'risk.verdict': return `${event.actor} ${p.status === 'VETO' ? 'vetoed' : 'approved'} ${p.action ?? 'the proposal'}${p.reason ? ` · ${p.reason}` : ''}`;
-    case 'payment.settled': return `${event.actor} paid ${p.amount ?? '—'} ${p.asset ?? ''} for ${p.resource ?? 'data'}`;
-    case 'position.changed': return p.newSerial ? `Range replaced · NFT ${p.oldSerial} → ${p.newSerial} · ticks ${p.lower} to ${p.upper}`
-      : `${event.actor} changed liquidity by ${p.removed ?? '—'} units · ${p.venue ?? 'venue not specified'}`;
-    case 'venue.transfer': {
-      const amount = `${p.amount ?? '—'} ${p.asset ?? ''}`;
-      const route = p.from ? `${p.from} → ${p.venue}` : p.venue;
-      if (p.status === 'IN_TRANSIT') return `${amount} in transit · ${route}`;
-      if (p.status === 'DELIVERED') return `${amount} delivered · ${route}`;
-      if (p.status === 'REVERTED') return `Bridge send reverted · ${route}`;
-      if (p.status === 'SETTLED') return `Liquidity moved · ${route} · ${amount} reserved exposure · NFT ${p.tokenId}`;
-      return `${event.actor} moved ${amount} to ${p.venue ?? 'another venue'} · ${p.status ?? 'pending'}`;
-    }
-    case 'hedge.updated': return `Hedge exposure ${p.beforePct ?? '—'}% → ${p.afterPct ?? '—'}%`;
-    case 'execution.receipt': return `Execution ${p.status ?? 'recorded'} · ${p.amount ?? '—'} ${p.asset ?? ''}`;
-    case 'agent.completed': {
-      if (p.outcome === 'FAILED') return `${event.actor} could not complete ${p.task ?? 'the task'}${scope}`;
-      if (p.outcome === 'ACTIVITY_EXPIRED') return `${event.actor} activity expired while ${p.task ?? 'working'}${scope}`;
-      return `${event.actor} completed ${p.task ?? 'work'}${scope}`;
-    }
-    default: return event.type;
-  }
-}
+const short = (value) => value?.length > 20 ? value.slice(0, 8) + '…' + value.slice(-6) : value;
 
-export default function EventStream({ paymentCap = null, initialEvents = [] }) {
-  const [events, setEvents] = useState(initialEvents.filter(validEvent));
+export default function EventStream({ paymentCap = null, initialEvents = [], owner = null, vault = null, title = 'Decision events' }) {
+  const [events, setEvents] = useState(() => dedupeActivity(initialEvents.filter(validEvent)));
   const [connection, setConnection] = useState('connecting');
   const [mode, setMode] = useState('replay');
   const [sourceStatus, setSourceStatus] = useState('Connecting to the event source.');
   const [liveBudget, setLiveBudget] = useState(null);
+  const [producers, setProducers] = useState({});
+  const [statusAt, setStatusAt] = useState(null);
 
   function changeMode(next) {
     if (next === mode) return;
@@ -57,22 +28,28 @@ export default function EventStream({ paymentCap = null, initialEvents = [] }) {
     setConnection('connecting');
     setSourceStatus('Connecting to the event source.');
     setLiveBudget(null);
+    setProducers({});
+    setStatusAt(null);
     setMode(next);
   }
 
   useEffect(() => {
-    const stream = new EventSource(`/api/events?mode=${mode}`);
+    const query = new URLSearchParams({ mode });
+    if (owner) query.set('owner', owner);
+    if (vault) query.set('vault', vault);
+    const stream = new EventSource(`/api/events?${query}`);
     const onEvent = (message) => {
       try {
         const event = JSON.parse(message.data);
         if (!validEvent(event)) return;
-        setEvents((current) => current.some((item) => item.id === event.id)
-          ? current : [...current, event].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-200));
+        setEvents((current) => dedupeActivity([...current, event]).slice(-300));
       } catch { /* Ignore malformed stream frames; never execute them. */ }
     };
     const onStatus = (message) => {
       try {
         const status = JSON.parse(message.data);
+        setProducers(status.producers ?? {});
+        setStatusAt(status.observedAt ?? null);
         if (status.source === 'hedera-mirror-node') {
           const poll = Object.entries(status.producers ?? {}).map(([name, state]) => `${name} ${state}`).join(' · ');
           setSourceStatus(`Hedera testnet Mirror Node · ${poll}`);
@@ -88,7 +65,7 @@ export default function EventStream({ paymentCap = null, initialEvents = [] }) {
     stream.onopen = () => setConnection('connected');
     stream.onerror = () => setConnection('reconnecting');
     return () => { stream.removeEventListener('market-event', onEvent); stream.removeEventListener('stream-status', onStatus); stream.close(); };
-  }, [mode]);
+  }, [mode, owner, vault]);
 
   const lanes = useMemo(() => {
     const groups = new Map();
@@ -109,36 +86,41 @@ export default function EventStream({ paymentCap = null, initialEvents = [] }) {
     });
   }, [events, mode]);
   const payments = useMemo(() => events.filter(({ type }) => type === 'payment.settled'), [events]);
-  const spent = payments.filter(({ payload }) => String(payload.asset).toUpperCase() === 'HBAR')
-    .reduce((sum, item) => sum + (Number(item.payload.amount) || 0), 0);
-  const paymentSummary = liveBudget ? `${liveBudget.settled} HBAR of ${liveBudget.limit} HBAR cap` : payments.length
-    ? `${spent.toFixed(4)} HBAR${mode === 'replay' && paymentCap != null ? ` of ${paymentCap} HBAR cap` : ' recorded'}` : 'No payment events in this stream';
+  const spend = paymentSpend(events, liveBudget?.limit ?? paymentCap);
+  const traces = useMemo(() => decisionTrace(events).slice(0, 6), [events]);
   const hedgeEvent = events.findLast(({ type }) => type === 'hedge.updated');
   const hedge = hedgeEvent?.payload;
+  const pending = Object.entries(producers).filter(([, state]) => state === 'pending' || state === 'retrying');
 
   return <section className="card event-stream" aria-label="Agent event stream">
-    <div className="section-head"><h2>Decision events</h2>
+    <div className="section-head"><h2>{title}</h2>
       <span className={'stream-state ' + connection}><i aria-hidden="true" />{connection}</span></div>
     <label className="stream-mode">Event source <select value={mode} onChange={(event) => changeMode(event.target.value)}>
       <option value="replay">Recorded replay</option>
       <option value="live">Hedera testnet live</option>
     </select></label>
-    <p className="stream-source-status">{sourceStatus}</p>
+    <p className="stream-source-status" title={statusAt ? `Observed ${statusAt}` : undefined}>{sourceStatus}
+      {statusAt && <small> · observed {new Date(statusAt).toISOString().slice(11, 19)} UTC</small>}</p>
+    {pending.length > 0 && <p className="stream-pending" role="status">Pending producers: {pending.map(([name, state]) => `${name} (${state})`).join(', ')}. Missing events are not shown as zero.</p>}
     {lanes.length ? <div className="agent-lanes">{lanes.map(({ actor, active, items }) => <div className={'agent-lane' + (active ? ' working' : '')} key={actor}>
       <strong>{actor}{active && <span className="working-label"> · working</span>}</strong><ol>{items.map((event) => <li key={event.id} className={event.type === 'risk.verdict' && event.payload.status === 'VETO' ? 'veto' : ''}>
-        <span>{eventText(event)}{event.txUrl && <a href={event.txUrl} target="_blank" rel="noreferrer"> Evidence ↗</a>}</span>
+        <span>{eventText(event)}{eventLinks(event).map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer"> {link.label} ↗</a>)}</span>
         <time dateTime={event.at}>{new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
       </li>)}</ol></div>)}</div> : <p className="stream-empty">Waiting for agent events.</p>}
     <div className="stream-details">
-      <div><h3>Data spend</h3><p>{paymentSummary}</p>
-        {payments.map((event) => <p className="stream-detail-row" key={event.id}>{eventText(event)}
-          {event.txUrl && <a href={event.txUrl} target="_blank" rel="noreferrer">Receipt ↗</a>}</p>)}</div>
-      <div><h3>Portfolio changes</h3>{events.filter(({ type }) => ['position.changed', 'venue.transfer', 'execution.receipt'].includes(type)).slice(-5).map((event) =>
-        <p className="stream-detail-row" key={event.id}>{eventText(event)}
-          {event.sourceTxUrl && <a href={event.sourceTxUrl} target="_blank" rel="noreferrer">Source receipt ↗</a>}
-          {event.txUrl && <a href={event.txUrl} target="_blank" rel="noreferrer">{event.sourceTxUrl ? 'Destination receipt ↗' : 'Receipt ↗'}</a>}</p>)}
-        {!events.some(({ type }) => ['position.changed', 'venue.transfer', 'execution.receipt'].includes(type)) && <p>No new movement recorded.</p>}
-      </div>
+      <div><h3>Data spend</h3><p>{spend.summary}</p>
+        {payments.map((event) => {
+          const running = payments.filter((item) => Date.parse(item.at) <= Date.parse(event.at))
+            .reduce((sum, item) => sum + (Number(item.payload.amount) || 0), 0);
+          return <p className="stream-detail-row" key={event.id}>{eventText(event)} · {running.toFixed(4)} HBAR running
+            {eventLinks(event).map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a>)}</p>;
+        })}</div>
+      <div><h3>Decision trace</h3>{traces.length ? traces.map((trace) => <div className="stream-trace" key={trace.decisionId}>
+        <p><b>{short(trace.decisionId)}</b> · {trace.events.length} events · {trace.receipts.length} receipts
+          <time dateTime={trace.startedAt}>{new Date(trace.startedAt).toISOString().slice(11, 19)} UTC</time></p>
+        <ol>{trace.events.slice(-4).map((event) => <li key={event.id}>{eventText(event)}
+          {eventLinks(event).map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer"> {link.label} ↗</a>)}</li>)}</ol>
+      </div>) : <p>No decision events in this stream.</p>}</div>
       <div><h3>Hedge</h3><p>{hedge ? `${hedge.afterPct ?? '—'}% base exposure (from ${hedge.beforePct ?? '—'}%)` : 'No hedge event in this run'}</p>
         {hedge?.reference && <p>{hedge.reference}{hedgeEvent.txUrl && <a href={hedgeEvent.txUrl} target="_blank" rel="noreferrer"> Swap receipt ↗</a>}</p>}
         {hedge && <div className="hedge-gauge" role="img" aria-label={`Base exposure ${hedge.afterPct} percent`}>

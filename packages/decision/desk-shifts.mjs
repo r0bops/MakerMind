@@ -1,0 +1,21 @@
+import { openVenueShiftActivityReader } from './bridge-activity-reader.mjs';
+
+export async function readDeskVenueShifts({ connectionString, owner }) {
+  if (!connectionString) return { status: 'unavailable', reason: 'The venue shift journal is not configured.', source: 'venue-settlement-journal', shifts: [] };
+  if (!owner) return { status: 'unavailable', reason: 'No verified owner was supplied.', source: 'venue-settlement-journal', shifts: [] };
+  const read = openVenueShiftActivityReader(connectionString, owner);
+  const rows = await read(null);
+  const shifts = rows.map(({ observed_at: at, payload }) => ({
+    at: new Date(at).toISOString(),
+    sourceTx: payload.sourceTx,
+    destinationTx: payload.destinationTx,
+    exposure: payload.exposure,
+    tokenId: payload.tokenId,
+    hcs: payload.hcs ?? null,
+    sourceUrl: payload.sourceTx ? `https://hashscan.io/testnet/transaction/${payload.sourceTx}` : null,
+    destinationUrl: payload.destinationTx ? `https://explorer.testnet.chain.robinhood.com/tx/${payload.destinationTx}` : null,
+    hcsUrl: payload.hcs?.topic && payload.hcs?.sequence
+      ? `https://testnet.mirrornode.hedera.com/api/v1/topics/${payload.hcs.topic}/messages/${payload.hcs.sequence}` : null,
+  }));
+  return { status: shifts.length ? 'live' : 'empty', shifts, observedAt: new Date().toISOString(), source: 'venue-settlement-journal' };
+}

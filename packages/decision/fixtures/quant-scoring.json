@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "description": "Pinned Quant scoring input. The desk, the decision worker and verify-scoring.mjs run the same code and units on this fixture.",
+  "input": {
+    "price": 190.5,
+    "hourlyVol": 0.012,
+    "halfWidth": 0.024,
+    "position": {
+      "liquidity": 1234.5,
+      "lower": 180,
+      "upper": 200
+    },
+    "venue": {
+      "flow": 150000,
+      "otherLiquidity": 5000000
+    },
+    "route": {
+      "size": 1000,
+      "hourlyVol": 0.012,
+      "urgent": false
+    }
+  },
+  "expected": {
+    "positionValue": 885.822187,
+    "hourlyFees": 0.111078,
+    "hourlyLvr": 0.613396,
+    "breakEvenVol": 0.005107,
+    "expectedNet": -1.123379,
+    "route": {
+      "chosen": "rest",
+      "routes": [
+        {
+          "id": "pool",
+          "cost": 3.5,
+          "blocked": null
+        },
+        {
+          "id": "take",
+          "cost": 3.7,
+          "blocked": null
+        },
+        {
+          "id": "rest",
+          "cost": 2.255589,
+          "blocked": null
+        }
+      ]
+    }
+  },
+  "recorded": {
+    "version": "quant-scoring-v1",
+    "files": [
+      "quant-scoring.mjs",
+      "holding-score.mjs"
+    ],
+    "sha256": "03dc75e936c21ba55c816f6eaf066db0ed1d9d2670b4c6c8b76cc20ffa266416",
+    "commit": "8a70c5ed4e6e70849649a4104b6c2178c96f2eb1"
+  }
+}

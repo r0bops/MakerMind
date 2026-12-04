@@ -316,6 +316,34 @@ export async function readExposureBudget(pool, owner) {
   });
 }
 
+export async function readExposureLedger(pool, owner) {
+  return locked(pool, owner, async (client, mandate) => {
+    const { rows } = await client.query(`
+      SELECT action_id, venue, kind, original_amount, amount, state, valuation_id, terms_hash,
+        transaction_id, terminal_ref, terminal_sequence
+      FROM exposure_entry WHERE owner_id = $1 ORDER BY state, action_id
+    `, [owner]);
+    const entries = rows.map((row) => ({
+      id: row.action_id, venue: row.venue, kind: row.kind,
+      originalAmount: row.original_amount, amount: row.amount, state: row.state,
+      valuation: row.valuation_id, termsHash: row.terms_hash, transactionId: row.transaction_id,
+      terminalRef: row.terminal_ref, terminalSequence: row.terminal_sequence,
+    }));
+    const sum = (predicate) => entries.filter(predicate).reduce((total, entry) => total + BigInt(entry.amount), 0n);
+    const reserved = sum((entry) => ['reserved', 'signing', 'submitted'].includes(entry.state));
+    const settled = sum((entry) => entry.state === 'live');
+    const released = entries.filter((entry) => entry.terminalRef === 'unsigned').reduce((total, entry) => total + BigInt(entry.originalAmount), 0n);
+    const used = sum((entry) => BigInt(entry.amount) > 0n);
+    const available = BigInt(mandate.capacity) - used;
+    return {
+      owner, capacity: mandate.capacity, valuation: mandate.valuation_id, validUntil: mandate.valid_until,
+      used: used.toString(), available: (available > 0n ? available : 0n).toString(),
+      reserved: reserved.toString(), settled: settled.toString(), released: released.toString(),
+      entries, observedAt: new Date().toISOString(), source: 'owner-exposure-ledger',
+    };
+  });
+}
+
 export async function readExposureAction(pool, { owner, id }) {
   const entry = await findEntry(pool, owner, id);
   if (!entry) return null;

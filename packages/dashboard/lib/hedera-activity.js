@@ -218,7 +218,7 @@ function workerReader(readWorkers) {
   };
 }
 
-export function hederaActivity({ query = mirror, readBudget, readBridge, readShifts, readWorkers } = {}) {
+export function hederaActivity({ query = mirror, readBudget, readBridge, readShifts, readWorkers, owner, vault } = {}) {
   const proposals = new Map();
   const coordination = topicReader(COORDINATION.topic, async (get) => {
     await verifyConnection(COORDINATION, get);
@@ -255,9 +255,16 @@ export function hederaActivity({ query = mirror, readBudget, readBridge, readShi
       coordination(get), audit(get), payments?.(get), transfers?.(), shifts?.(), workerEvents?.(), ranges(get), hedge(get, signal),
     ]);
     const state = (result) => result.status === 'fulfilled' ? 'polling' : 'retrying';
+    const observedAt = new Date().toISOString();
+    const scopedOwner = owner ?? inventory.owner;
     const events = [...(agents.value ?? []), ...(trail.value ?? []), ...(spend.value?.events ?? []), ...(bridge.value ?? []),
-      ...(venueShift.value ?? []), ...(workers.value ?? []), ...(positions.value ?? []), ...(exposure.value ?? [])];
-    return { events: events.sort((a, b) => a.at.localeCompare(b.at)), budget: spend.value?.budget ?? null,
+      ...(venueShift.value ?? []), ...(workers.value ?? []), ...(positions.value ?? []), ...(exposure.value ?? [])]
+      .map((event) => ({ ...event, owner: event.owner ?? scopedOwner, vault: event.vault ?? vault ?? (event.payload?.vault ?? null) }));
+    // The public HCS topic is append-only and includes every MakerMind owner. A
+    // dashboard request for one owner must not receive another owner's events.
+    const visible = owner ? events.filter((event) => event.owner === owner && (!vault || !event.vault || event.vault === vault)) : events;
+    return { events: visible.sort((a, b) => a.at.localeCompare(b.at)), budget: spend.value?.budget ?? null,
+      owner: scopedOwner, vault: vault ?? null, network: NETWORK, observedAt,
       producers: { agents: state(agents), trail: state(trail), x402: payments ? state(spend) : 'pending',
         bridge: transfers ? state(bridge) : 'pending', workers: workerEvents ? state(workers) : 'pending',
         'venue shifts': shifts ? state(venueShift) : 'pending',
