@@ -1,0 +1,94 @@
+name: Verify MakerMind
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  decision:
+    name: Decision and PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: makermind
+          POSTGRES_PASSWORD: makermind-test
+          POSTGRES_DB: makermind_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U makermind -d makermind_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install decision dependencies
+        run: npm ci --prefix packages/decision
+      - name: Run decision tests
+        run: npm test --prefix packages/decision
+      - name: Verify ledgers and worker activity
+        env:
+          MAKERMIND_TEST_DATABASE_URL: postgresql://makermind:makermind-test@127.0.0.1:5432/makermind_test
+          MAKERMIND_WORKER_ACTIVITY_DATABASE_URL: postgresql://makermind:makermind-test@127.0.0.1:5432/makermind_test
+        run: |
+          npm run test:budget --prefix packages/decision
+          node --test packages/decision/test/worker-activity.integration.mjs
+
+  contracts:
+    name: Foundry contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with:
+          version: v1.4.3
+          cache: false
+      - name: Run contract tests
+        run: forge test --root packages/foundry
+
+  dashboard:
+    name: Dashboard and wallet integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install dashboard and decision dependencies
+        run: |
+          npm ci --prefix packages/decision
+          npm ci --prefix packages/dashboard
+      - name: Install Chromium
+        working-directory: packages/dashboard
+        run: npx playwright install --with-deps chromium
+      - name: Build dashboard and run browser tests
+        working-directory: packages/dashboard
+        run: |
+          npm run build
+          npm test
+          npm run test:native
