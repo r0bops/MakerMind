@@ -6,6 +6,7 @@ const schema = `
 CREATE TABLE IF NOT EXISTS worker_activity (
     id uuid PRIMARY KEY,
     actor text NOT NULL CHECK (actor IN ('Analyst', 'Quant engine', 'Risk Officer', 'Executor')),
+    owner_id text,
     decision_id text NOT NULL,
     source text NOT NULL CHECK (source IN ('hedera-testnet', 'local-model-replay')),
     task text NOT NULL,
@@ -25,10 +26,11 @@ export function prepareWorkerActivityStorage(pool) {
   return transaction(pool, async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('makermind-worker-activity'))");
     await client.query(schema);
+    await client.query('ALTER TABLE worker_activity ADD COLUMN IF NOT EXISTS owner_id text');
   });
 }
 
-export async function withWorkerActivity({ actor, decisionId, source = 'hedera-testnet', task }, work) {
+export async function withWorkerActivity({ actor, decisionId, source = 'hedera-testnet', task, owner }, work) {
   const connectionString = process.env.MAKERMIND_WORKER_ACTIVITY_DATABASE_URL;
   if (!connectionString) return work();
 
@@ -37,8 +39,8 @@ export async function withWorkerActivity({ actor, decisionId, source = 'hedera-t
   try {
     schemaReady ??= prepareWorkerActivityStorage(writerPool);
     await schemaReady;
-    await writerPool.query('INSERT INTO worker_activity(id, actor, decision_id, source, task) VALUES($1,$2,$3,$4,$5)',
-      [id, actor, decisionId, source, task]);
+    await writerPool.query('INSERT INTO worker_activity(id, actor, owner_id, decision_id, source, task) VALUES($1,$2,$3,$4,$5,$6)',
+      [id, actor, owner ?? process.env.MAKERMIND_WORKER_ACTIVITY_OWNER ?? null, decisionId, source, task]);
   } catch {
     schemaReady = undefined;
     console.error('Worker activity could not be recorded.');
@@ -59,17 +61,18 @@ export async function withWorkerActivity({ actor, decisionId, source = 'hedera-t
   }
 }
 
-export function openWorkerActivityReader(connectionString) {
+export function openWorkerActivityReader(connectionString, owner = null) {
   const pool = connect(connectionString);
   return async () => {
     const { rows } = await pool.query(`
-      SELECT id, actor, decision_id, source, task, started_at,
+      SELECT id, actor, owner_id, decision_id, source, task, started_at,
         CASE WHEN finished_at <= expires_at THEN finished_at WHEN expires_at <= now() THEN expires_at END AS ended_at,
         CASE WHEN finished_at <= expires_at THEN outcome WHEN expires_at <= now() THEN 'ACTIVITY_EXPIRED' END AS outcome
       FROM (
         SELECT * FROM worker_activity
+        WHERE ($1::text IS NULL OR owner_id = $1)
         ORDER BY (finished_at IS NULL AND expires_at > now()) DESC, started_at DESC LIMIT 100
-      ) AS recent ORDER BY started_at ASC`);
+      ) AS recent ORDER BY started_at ASC`, [owner ?? null]);
     return rows;
   };
 }

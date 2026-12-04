@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { Pool } from 'pg';
-import { claimExposureSigning, initializeBudget, prepareExposureStorage, readExposureBudget, reconcileExposure,
+import { claimExposureSigning, initializeBudget, prepareExposureStorage, readExposureBudget, readExposureLedger, reconcileExposure,
   recordExposureSubmission, releaseUnsignedExposure, renewExposureValuation, reserveExposure } from '../exposure-budget.mjs';
 
 const connectionString = process.env.MAKERMIND_TEST_DATABASE_URL;
@@ -71,8 +71,15 @@ test('independent venue workers cannot sign more exposure than one owner can aff
     await reconcileExposure(controller, { owner: run, id: quote.id, finalAmount: '0', evidence: 'fixture:quote-expired', sequence: '55' });
     assert.equal((await readExposureBudget(controller, run)).available, '35000000');
     assert.equal((await reserveExposure(controller, reserve(run, loser, results[0].accepted ? 'uniswap' : 'saucerswap'))).accepted, true);
+    const held = await readExposureLedger(controller, run);
+    assert.equal(held.reserved, '15000000', 'The reserved entry is shown separately from settled exposure');
+    assert.equal(held.released, '0');
     assert.equal(await releaseUnsignedExposure(controller, { owner: run, id: loser }), true);
     assert.equal((await readExposureBudget(controller, run)).available, '35000000');
+    const released = await readExposureLedger(controller, run);
+    assert.equal(released.released, '15000000', 'A cancelled unsigned reservation is shown as released');
+    assert.equal(released.available, '35000000');
+    assert.equal(released.settled, '65000000', 'Settled entries remain in the owner ledger');
   } finally {
     await Promise.all([...pools, controller].map((pool) => pool.end()));
   }

@@ -1,0 +1,40 @@
+# Implement MakerMind’s demo desk and backend integration
+
+You are the implementation agent for MakerMind roadmap #48. Deliver all three milestones through the existing `/onboard → /desk → /vault` journey. Make code changes, run the application, and verify each path. A visitor should be able to trace a displayed position, decision, payment, and settlement to its source. An owner should be able to act through the existing authorization flow and see the confirmed result. The assignment covers the eight issues below. Leave CI/CD, deployment, mainnet funding, and pool creation to their separate workstreams. [Roadmap and acceptance criteria](https://github.com/r0bops/MakerMind/issues/48)
+
+## Start here
+
+1. Fetch current `origin/main`. Check the eight issues, open PRs and active worktrees for changes since this handoff. Both the demo desk and onboarding have merged into main. Create a new implementation branch in a separate worktree so the user's local mint-publication work is preserved.
+2. Read `AGENTS.md`, `packages/dashboard/AGENTS.md`, `docs/TECH_STACK.md` and `docs/DEMO_FLOW.md`. Follow the installed Next.js version’s route conventions. Inspect `packages/dashboard/app/desk/desk.jsx`, `app/onboard/onboard.jsx`, `app/api/desk/chain/route.js`, `app/api/events/route.js`, `app/event-stream.jsx`, `lib/wallet.js` and the corresponding decision-worker adapters. Extend existing APIs compatibly.
+3. Check ownership of #44. If its agent is active, agree on the position response and results-component interface, continue with #46 and #35, and integrate the delivered work. If nobody has taken it, implement it yourself. Coordinate edits to the shared desk component. The roadmap and public receipts are sufficient if the local handoff files are absent in your checkout.
+
+## Milestone 1 — A visitor can inspect verified results
+
+- **#46 · Data sources.** Establish the verified testnet view first. Carry network, asset, owner or vault, observation time, and source through the API and display. Preserve both recorded scenarios and the live-price simulation. On mode or asset changes, tear down timers, queued animations and subscriptions. The simulator must never advance verified capital or generate a verified fill. Distinguish an empty position, stale data, and an unavailable source.
+- **#44 · Positions.** Show owner NFT **1103185** on Robinhood testnet (chain **46630**), held at mint by `0x8eed9b6fbe43e34a683fb467ffbb7e6f82dbc4cb`. The USDG/TSLA opening deposit was 0.002339 USDG and 0.000015999999998131 TSLA in finalized block `161016101`. Use the actual deposit for the hold benchmark. At a consistent observation block, read ownership, amounts, liquidity, range and fees, and value LP and hold at the same price. Account for attributable costs once and label incomplete cost coverage. Preserve the existing NFT 1102981 read. NVDA or ETH selection must never relabel this position. Integrate other verified venue holdings as evidence becomes available; list outstanding venue coverage in the handback. [Mint receipt](https://explorer.testnet.chain.robinhood.com/tx/0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a) · [Hedera record, sequence 11](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/11)
+- **#35 · Activity.** Feed the existing scene and chat from the backend event stream. Trace proposal, scores, risk verdict, x402 amount and running spend, submission and receipt by decision ID. Preserve original timestamps, deduplicate reconnects, and enforce owner isolation. Show pending producers honestly.
+
+**Exit check:** With the wallet disconnected, a visitor can follow a funded position to its mint and a recorded decision or payment to its receipt. Switch between verified, simulated and recorded views twice. Interrupt the stream and one data source. Verify the labels, balances, timestamps and event counts after recovery. [#46](https://github.com/r0bops/MakerMind/issues/46) · [#44](https://github.com/r0bops/MakerMind/issues/44) · [#35](https://github.com/r0bops/MakerMind/issues/35)
+
+## Milestone 2 — An owner can follow and authorize a decision
+
+- **#25 · Owner journey.** Carry onboarding choices into the desk as drafts. Read the selected vault’s deployed capabilities, owner, network and mandate. Reuse the vault’s pairing, deposit, pause and receipt flows. Show a mandate as active only after chain readback.
+- **#42 · Quant scoring.** Make the worker and desk use the same deterministic scoring implementation for the same inputs, units and rounding. Record its SHA-256 and Git commit with the decision. Provide a verification command that reproduces scores and rejects a mismatched fingerprint.
+- **#47 · Operational controls.** Wire one supported action through proposal, score, risk verdict, authorization, restricted submission and reconciliation. Bind approval to the decision, owner, vault, network and exact terms. Enforce the mandate at execution. Handle rejection, expiry, veto and restart; a retry must not submit twice. Distinguish pausing visual playback from revoking execution on the vault. Keep signing keys outside the dashboard.
+
+**Exit check:** Exercise wrong-owner, rejected signature, veto and reload-during-pending cases. For operational completion, trace one authorized public testnet action to the decision record and receipt. A separate unaided participant session belongs to #25’s full acceptance criteria. [#25](https://github.com/r0bops/MakerMind/issues/25) · [#42](https://github.com/r0bops/MakerMind/issues/42) · [#47](https://github.com/r0bops/MakerMind/issues/47)
+
+## Milestone 3 — Capital movement reconciles across venues
+
+- **#17 · Shared budget.** Reuse the owner-scoped PostgreSQL ledger. Verify concurrent requests cannot over-reserve. Show reserved, released and settled exposure in the desk. Exercise failure, cancellation and retry.
+- **#34 · Venue shift.** Integrate one coordinated SaucerSwap reduction and Robinhood mint using the venues’ own inventory. Reserve before signing, reconcile each receipt, and show the combined HCS record for that run. Update settled capital only after verification. Include the declined recenter required by the issue. NFT 1103185 and sequence 11 prove a standalone mint; use them for Milestone 1. A bridge transfer is independent of this shift.
+
+**Exit check:** Follow a single shift from reservation to settlement in the browser. Reconcile both transaction links, owner exposure before and after, and the combined HCS sequence. A lost response or duplicate event must preserve the correct balance. [#17](https://github.com/r0bops/MakerMind/issues/17) · [#34](https://github.com/r0bops/MakerMind/issues/34)
+
+## Verification and handback
+
+Work in reviewable milestone-sized changes. Exercise signing paths with simulated providers or isolated forks first. For a public transaction, identify the exact network, signer, action, caps and expected result and obtain the applicable owner or operator authorization. If it requires an unavailable signer, enabled vault, Reown configuration, or participant, record the specific blocker and finish all independent work. Label evidence as simulated, fork rehearsal, historical receipt, or newly verified public testnet execution.
+
+Run the repository’s decision tests, PostgreSQL budget and worker-activity integrations, dashboard desk and wallet tests, production build, and Playwright journey. Use the commands and environment setup in `.github/workflows/verify.yml`. Run Foundry tests for contract changes. Verify failure cases with deterministic fixtures and the funded position with read-only RPC. Keep routine browser tests reproducible without external services.
+
+Return a per-issue table with the branch or PR, implementation status, test commands and results, browser evidence, public receipts where applicable, and any remaining owner action. Include reproduction steps from a clean checkout. Assess each issue against its own acceptance criteria before recommending closure. Continue across milestones whenever independent work remains.

@@ -37,6 +37,13 @@ test('worker activity tracks overlapping jobs and clears crashed jobs without re
     release();
     assert.equal(await active, 'unchanged result');
     assert.equal((await jobs()).find(({ id }) => id === original.id).outcome, 'ACTIVITY_EXPIRED');
+
+    const isolatedOwner = 'owner-' + decisionId;
+    await withWorkerActivity({ actor: 'Analyst', owner: isolatedOwner, decisionId: decisionId + '-owner', task: 'owned work' }, async () => 'ok');
+    const owned = await openWorkerActivityReader(database, isolatedOwner)();
+    assert.equal(owned.length, 1);
+    assert.equal(owned[0].owner_id, isolatedOwner);
+    assert.equal((await openWorkerActivityReader(database, 'another-owner')()).length, 0);
   } finally {
     release();
     await active;

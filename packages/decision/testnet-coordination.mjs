@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { AccountCreateTransaction, Client, Hbar, KeyList, PrivateKey, TopicCreateTransaction,
   TopicMessageSubmitTransaction, TransactionReceiptQuery } from '@hiero-ledger/sdk';
 import { actionReference, checkCoordinatedAction, readCoordination } from './coordination.mjs';
+import { scoringManifest } from './scoring-fingerprint.mjs';
 import { canonical } from './trail.mjs';
 import { withWorkerActivity } from './worker-activity.mjs';
 
@@ -93,10 +94,10 @@ async function main(prefix) {
     });
     if (canonical(plan.coordination) !== canonical(coordination)) throw new Error('Plan belongs to a different connection');
     const proposal = { type: 'PROPOSAL', action: actionReference(plan), expiresAt: plan.terms.deadline,
-      reduceBps: 6000, scenario: 'weekend-shock', units: plan.terms.liquidity };
-    const proposalSequence = await withWorkerActivity({ actor: 'Analyst', decisionId: proposal.action, task: 'publishing the proposal' },
+      reduceBps: 6000, scenario: 'weekend-shock', units: plan.terms.liquidity, quant: scoringManifest() };
+    const proposalSequence = await withWorkerActivity({ actor: 'Analyst', owner: plan.owner, decisionId: proposal.action, task: 'publishing the proposal' },
       () => submit(prefix, 'proposal', analyst, topic, { op: 'message', operator_id: analystId, data: canonical(proposal) }, 'hcs-10:op:6:3'));
-    const verdictSequence = await withWorkerActivity({ actor: 'Risk Officer', decisionId: proposal.action, task: 'checking the mandate' }, async () => {
+    const verdictSequence = await withWorkerActivity({ actor: 'Risk Officer', owner: plan.owner, decisionId: proposal.action, task: 'checking the mandate' }, async () => {
       const maxReductionBps = 3000;
       const approved = proposal.reduceBps <= maxReductionBps;
       const verdict = { type: 'RISK_VERDICT', action: proposal.action, expiresAt: proposal.expiresAt, proposalSequence,

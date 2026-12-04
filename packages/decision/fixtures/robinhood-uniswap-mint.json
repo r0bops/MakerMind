@@ -1,0 +1,50 @@
+{
+  "terms": {
+    "owner": "0x8eed9b6fbe43e34a683fb467ffbb7e6f82dbc4cb",
+    "tickLower": 226740,
+    "tickUpper": 227940,
+    "liquidity": "6550625171",
+    "caps": [
+      "10000",
+      "32000000000000"
+    ],
+    "deadline": 1796407200
+  },
+  "evidence": {
+    "execution": "public-testnet",
+    "chainId": "46630",
+    "hash": "0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a",
+    "block": "0x998e925",
+    "blockHash": "0x1b2870520097f4b39f7cb0297bfbe03a3d8f169bcd1989a61c1815d2461605dc",
+    "tokenId": "1103185",
+    "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+    "liquidity": "6550625171",
+    "tickLower": 226740,
+    "tickUpper": 227940,
+    "balances": [
+      {
+        "token": "0x7e955252e15c84f5768b83c41a71f9eba181802f",
+        "before": "100000000",
+        "after": "99997661",
+        "spent": "2339"
+      },
+      {
+        "token": "0xc9f9c86933092bbbfff3ccb4b105a4a94bf3bd4e",
+        "before": "5000000000000000000",
+        "after": "4999984000000001869",
+        "spent": "15999999998131"
+      }
+    ]
+  },
+  "hcs": {
+    "type": "UniswapV4Mint",
+    "version": 1,
+    "chainId": 46630,
+    "txHash": "0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a",
+    "blockHash": "0x1b2870520097f4b39f7cb0297bfbe03a3d8f169bcd1989a61c1815d2461605dc",
+    "positionManager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+    "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+    "tokenId": "1103185",
+    "evidenceHash": "30d8e5d366488d0229969adb2788067498b7207923a6fdf9b4a420e0f2d34fea"
+  }
+}

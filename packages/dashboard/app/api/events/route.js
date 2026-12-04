@@ -6,6 +6,8 @@ import venueReplay from '../../../../decision/fixtures/saucerswap-replay.json';
 import { replayDecision } from '../../../../decision/replay.mjs';
 import { formatUnits } from 'ethers';
 import { hederaActivity } from '../../../lib/hedera-activity.js';
+import { DEFAULT_HEDERA_OWNER, DEFAULT_VAULT } from '../../../lib/verified.js';
+import { dedupeActivity } from '../../../lib/activity.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,10 +19,12 @@ const isoFromTx = (id) => {
   return match ? new Date(Number(match[1]) * 1000 + Number(match[2]) / 1e6).toISOString() : null;
 };
 const isoFromEpoch = (value) => Number.isFinite(Number(value)) ? new Date(Number(value) * 1000).toISOString() : null;
+const RECORDED_OWNER = 'public-record';
 
 function event(id, at, type, actor, decisionId, payload, extra = {}) {
   if (!at) return null;
-  return { id, at, type, actor, decisionId, source: 'replayed-receipt', network: 'hedera:testnet', payload, ...extra };
+  return { id, at, type, actor, decisionId, source: 'replayed-receipt', network: 'hedera:testnet',
+    owner: RECORDED_OWNER, vault: null, payload, ...extra };
 }
 
 function replayEvents() {
@@ -76,27 +80,33 @@ function replayEvents() {
   events.push(event(`${paymentId}:paid`, isoFromEpoch(payment?.timestamp?.split('.')[0]), 'payment.settled', 'Analyst', paymentId,
     { amount: (Number(payment?.amount ?? 0) / 100_000_000).toFixed(3), asset: 'HBAR', resource: 'Kraken USDC/USD reference' },
     { txUrl: txUrl(payment?.transaction) }));
-  events.sort((a, b) => Date.parse(a?.at ?? 0) - Date.parse(b?.at ?? 0));
-  return events.filter(Boolean);
+  return dedupeActivity(events);
 }
 
 export async function GET(request) {
   const encoder = new TextEncoder();
-  const live = new URL(request.url).searchParams.get('mode') === 'live';
-  const poll = live ? hederaActivity() : null;
+  const url = new URL(request.url);
+  const live = url.searchParams.get('mode') === 'live';
+  const owner = url.searchParams.get('owner') || (live ? DEFAULT_HEDERA_OWNER : null);
+  const vault = url.searchParams.get('vault') || (live ? DEFAULT_VAULT : null);
+  if (live && (!/^0\.0\.\d+$/.test(owner ?? '') || !/^0\.0\.\d+$/.test(vault ?? ''))) {
+    return Response.json({ error: 'Valid Hedera owner and vault IDs are required' }, { status: 400 });
+  }
+  const poll = live ? hederaActivity({ owner, vault }) : null;
   const events = live ? [] : replayEvents();
   const frames = events.flatMap((item) => {
     if (!['proposal', 'score', 'risk.verdict', 'execution.receipt', 'hedge.updated', 'payment.settled'].includes(item.type)) return [item];
     return [
-      { ...item, id: item.id + ':start', type: 'agent.started', payload: { task: item.type } },
+      { ...item, id: item.id + ':start', type: 'agent.started', payload: { task: item.type, job: item.id } },
       item,
-      { ...item, id: item.id + ':done', type: 'agent.completed', payload: { task: item.type } },
+      { ...item, id: item.id + ':done', type: 'agent.completed', payload: { task: item.type, job: item.id } },
     ];
   });
   let playback;
   let keepAlive;
   let cancelled = false;
   const upstream = new AbortController();
+  const sent = new Set();
   const clearTimers = () => {
     cancelled = true;
     upstream.abort();
@@ -106,24 +116,31 @@ export async function GET(request) {
   };
   const body = new ReadableStream({
     start(controller) {
-      const send = (name, value) => controller.enqueue(encoder.encode(`event: ${name}\ndata: ${JSON.stringify(value)}\n\n`));
+      const send = (name, value) => {
+        if (name === 'market-event') {
+          if (sent.has(value.id)) return;
+          sent.add(value.id);
+        }
+        controller.enqueue(encoder.encode(`event: ${name}\ndata: ${JSON.stringify(value)}\n\n`));
+      };
       if (poll) {
         let priorStatus;
         const tick = async () => {
-          const { events, producers, budget } = await poll(upstream.signal);
+          const { events: activity, producers, budget, observedAt } = await poll(upstream.signal);
           if (cancelled) return;
-          const state = { source: 'hedera-mirror-node', producers, budget };
+          const state = { source: 'hedera-mirror-node', producers, budget, owner, vault, network: 'hedera:testnet', observedAt };
           const status = JSON.stringify(state);
           if (status !== priorStatus) {
             send('stream-status', state);
             priorStatus = status;
           }
-          for (const item of events) send('market-event', item);
+          for (const item of activity) send('market-event', item);
           playback = setTimeout(tick, 4000);
         };
         void tick();
       } else {
-        send('stream-status', { source: 'replayed-receipts', producers: { analyst: 'pending', riskOfficer: 'pending', executor: 'pending', x402: 'receipt-only', bridge: 'pending' } });
+        send('stream-status', { source: 'replayed-receipts', owner: RECORDED_OWNER, network: 'hedera:testnet',
+          producers: { analyst: 'receipt-only', riskOfficer: 'receipt-only', executor: 'receipt-only', x402: 'receipt-only', bridge: 'pending' } });
         let index = 0;
         playback = setInterval(() => {
           if (index >= frames.length) { clearInterval(playback); return; }
@@ -134,7 +151,7 @@ export async function GET(request) {
       request.signal.addEventListener('abort', () => {
         if (cancelled) return;
         clearTimers();
-        controller.close();
+        try { controller.close(); } catch { /* already closed */ }
       }, { once: true });
     },
     cancel: clearTimers,

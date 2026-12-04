@@ -1,0 +1,11 @@
+{
+  "venue": "SaucerSwap V2 → Robinhood Chain Uniswap V4",
+  "source": "recorded planner fixture",
+  "recenter": {
+    "halfWidthBps": 400,
+    "expectedGainUsd": "1250000",
+    "totalCostUsd": "1870000",
+    "status": "DECLINED",
+    "reason": "COST_EXCEEDS_EXPECTED_GAIN"
+  }
+}

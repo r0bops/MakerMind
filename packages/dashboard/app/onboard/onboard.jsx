@@ -53,10 +53,13 @@ function Num({ value, min, max, step, label, onCommit }) {
     onBlur={commit} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />;
 }
 
-const SOURCE = 'https://github.com/r0bops/MakerMind/blob/main/packages/dashboard/lib/desk-engine.js';
+const SOURCE = 'https://github.com/r0bops/MakerMind/blob/main/packages/decision/quant-scoring.mjs';
 
-export default function Onboard({ quantHash = null }) {
+const CONFIGURED_VAULT = process.env.NEXT_PUBLIC_MAKERMIND_VAULT_ID ?? null;
+
+export default function Onboard({ quantHash = null, quantCommit = null }) {
   const [step, setStep] = useState(0);
+  const [vaultState, setVaultState] = useState(null);
   const [capital, setCapital] = useState(10_000);
   const [asset, setAsset] = useState('nvda');
   const [picked, setPicked] = useState(VENUES.map(({ id }) => id));
@@ -77,7 +80,16 @@ export default function Onboard({ quantHash = null }) {
   };
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
-  const launch = () => { saveSetup({ capital, asset, shares, goal, guardrail, approval, rules }); window.location.href = `/desk?asset=${asset}`; };
+  useEffect(() => {
+    if (!CONFIGURED_VAULT) return undefined;
+    let stop = false;
+    fetch(`/api/vault?vault=${encodeURIComponent(CONFIGURED_VAULT)}`, { cache: 'no-store' }).then((response) => response.json())
+      .then((body) => { if (!stop) setVaultState(body.vault); }).catch(() => { if (!stop) setVaultState({ live: false }); });
+    return () => { stop = true; };
+  }, []);
+  // The draft stays usable without a wallet. It becomes a mandate only after the
+  // selected vault's owner, network and mandate have been read back from chain.
+  const launch = () => { saveSetup({ capital, asset, shares, goal, guardrail, approval, rules, vault: CONFIGURED_VAULT }); window.location.href = `/desk?asset=${asset}`; };
   const last = step === STEPS.length - 1;
 
   return <main className={`onboard ${fonts}`}>
@@ -139,7 +151,7 @@ export default function Onboard({ quantHash = null }) {
           <h1>Your agents <Info>These are the Hedera testnet identities this demo desk runs under. Each agent signs its own messages, and every message is written to the topic. Your own agent accounts are created when you deploy the Scaffold HBAR template.</Info></h1>
           <ul className="agents">{AGENTS.map((agent) => <li key={agent.name} style={{ '--tone': agent.color }}><i />
             <div><b>{agent.name}</b><span>{agent.role}</span></div>
-            {agent.id ? <a href={`https://hashscan.io/testnet/${agent.kind}/${agent.id}`} target="_blank" rel="noreferrer">{agent.id} ↗</a> : <em>{quantHash ? <a href={SOURCE} target="_blank" rel="noreferrer" title={`sha256 ${quantHash}`}>code {quantHash.slice(0, 10)}… ↗</a> : 'Fixed code'} <Info side="left">{agent.why}</Info></em>}</li>)}</ul>
+            {agent.id ? <a href={`https://hashscan.io/testnet/${agent.kind}/${agent.id}`} target="_blank" rel="noreferrer">{agent.id} ↗</a> : <em>{quantHash ? <a href={SOURCE} target="_blank" rel="noreferrer" title={`sha256 ${quantHash}${quantCommit ? ` · commit ${quantCommit}` : ''}`}>code {quantHash.slice(0, 10)}… ↗</a> : 'Fixed code'} <Info side="left">{agent.why}{quantCommit ? ` Recorded commit ${quantCommit}.` : ''}</Info></em>}</li>)}</ul>
         </>}
         {last && <>
           <h1>Ready to launch</h1>
@@ -149,7 +161,9 @@ export default function Onboard({ quantHash = null }) {
             <div><dt>Venues</dt><dd>{VENUES.filter(({ id }) => picked.includes(id)).map(({ name }) => name).join(', ')}</dd></div>
             <div><dt>Goal</dt><dd>{guardrail.label === 'Custom' ? `${GOALS.find(({ id }) => id === goal).title}, with your changes` : GOALS.find(({ id }) => id === goal).title}</dd></div>
             <div><dt>Rules</dt><dd>{describeRules(guardrail, approval).map((line) => <span key={line}>{line}</span>)}</dd></div>
+            <div><dt>Vault</dt><dd>{CONFIGURED_VAULT ? `${CONFIGURED_VAULT} · ${vaultState?.live ? `owner ${vaultState.owner ?? 'read'} · mandate ${vaultState.mandateStatus ?? 'not read'}` : 'waiting for a live chain readback'}` : 'No vault configured; choose one on the Vault page'}</dd></div>
           </dl>
+          <p className="draft-note" data-testid="onboarding-draft-note">This is a browser draft, not an active mandate. The desk confirms the selected vault, owner and mandate from chain before enabling an owner-authorized action.</p>
         </>}
         <footer>
           {step > 0 && <button type="button" className="ghost" onClick={() => setStep(step - 1)}>Back</button>}

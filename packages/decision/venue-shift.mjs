@@ -122,7 +122,10 @@ export async function reconcileVenueShift(pool, plan, staged, destinationRpc, de
   const evidenceHash = sha256({ source, destination });
   const settlement = { ...reference, transactionId: hash, finalAmount: reservation.amount,
     sequence: BigInt(destination.block).toString(), evidence: evidenceHash, expectedTermsHash: reference.termsHash };
-  const movement = { sourceTx: source.transactionHash, tokenId: destination.tokenId.toString() };
+  const hcs = destination.execution === 'public-testnet' ? { type: 'VenueShift', version: 1, sourceTx: source.transactionHash,
+    sourceTopic: source.topic, sourceSequence: source.sequence, destinationChainId: Number(robinhoodPool.chainId), destinationTx: destination.hash,
+    destinationBlock: destination.blockHash, destinationPosition: destination.tokenId.toString(), evidenceHash } : null;
+  const movement = { sourceTx: source.transactionHash, tokenId: destination.tokenId.toString(), hcs };
   if (verifyOnly) {
     const recorded = await readVenueShiftSettlement(pool, reference);
     assert(destination.execution === 'public-testnet' && recorded?.sourceTx === movement.sourceTx &&
@@ -133,8 +136,5 @@ export async function reconcileVenueShift(pool, plan, staged, destinationRpc, de
   } else {
     await reconcileExposure(pool, settlement);
   }
-  const hcs = destination.execution === 'public-testnet' ? { type: 'VenueShift', version: 1, sourceTx: source.transactionHash,
-    sourceTopic: source.topic, sourceSequence: source.sequence, destinationChainId: Number(robinhoodPool.chainId), destinationTx: destination.hash,
-    destinationBlock: destination.blockHash, destinationPosition: destination.tokenId.toString(), evidenceHash } : null;
   return { source, destination, evidenceHash, hcs };
 }

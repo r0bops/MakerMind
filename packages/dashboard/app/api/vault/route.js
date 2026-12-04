@@ -2,8 +2,9 @@ import { fallbackVault, previewTrail, readDecisionTrail, readVault } from '../..
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  const [vault, timeline] = await Promise.allSettled([readVault(), readDecisionTrail()]);
+export async function GET(request) {
+  const requested = new URL(request.url).searchParams.get('vault');
+  const [vault, timeline] = await Promise.allSettled([readVault(requested), readDecisionTrail()]);
   return Response.json({
     vault: vault.status === 'fulfilled' ? vault.value : fallbackVault(),
     timeline: timeline.status === 'fulfilled' ? timeline.value : previewTrail,

@@ -1,0 +1,63 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Info } from '../brand';
+
+const stamp = (value) => value ? new Date(value).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '—';
+const short = (value) => value?.length > 26 ? `${value.slice(0, 12)}…${value.slice(-10)}` : value;
+const statusTone = (status) => ['settled', 'approved', 'submitted'].includes(status) ? 'good'
+  : ['vetoed', 'rejected', 'expired', 'failed'].includes(status) ? 'bad' : 'warn';
+
+function DecisionRow({ decision, owner }) {
+  const vetoes = decision.verdict?.status === 'VETO';
+  return <li className="decision-row" data-testid={`decision-${decision.status}`}>
+    <div className="decision-head"><b>{short(decision.id)}</b><em className={`position-badge ${statusTone(decision.status)}`}>{decision.status}</em></div>
+    <p>{decision.proposal?.summary}</p>
+    <dl>
+      <div><dt>Owner</dt><dd>{decision.owner}</dd></div>
+      <div><dt>Vault</dt><dd>{decision.vault}</dd></div>
+      <div><dt>Network</dt><dd>{decision.network}</dd></div>
+      <div><dt>Terms</dt><dd>serial {decision.terms?.serial} · liquidity {decision.terms?.liquidity} · nonce {decision.terms?.nonce} · deadline {stamp(new Date(Number(decision.terms?.deadline) * 1000).toISOString())}</dd></div>
+      <div><dt>Quant</dt><dd>{decision.verdict?.status} · score {decision.scores?.output?.expectedNet} · <span data-testid="decision-fingerprint">{short(decision.quant?.sha256)}</span> @ {short(decision.quant?.commit)}</dd></div>
+      <div><dt>Verdict</dt><dd className={vetoes ? 'loss' : 'gain'}>{vetoes ? `VETO · ${decision.verdict.reason}` : decision.verdict?.reason}</dd></div>
+      <div><dt>Approval</dt><dd>{decision.approval?.transactionId ? <a href={`https://hashscan.io/testnet/transaction/${decision.approval.transactionId}`} target="_blank" rel="noreferrer">Owner approval ↗</a> : 'not yet recorded'}</dd></div>
+      <div><dt>Submission</dt><dd>{decision.submission?.transactionId ? short(decision.submission.transactionId) : decision.status === 'approved' ? 'waiting for the restricted executor' : '—'}</dd></div>
+      <div><dt>Receipt</dt><dd>{decision.receipt?.transactionId ? <a href={`https://hashscan.io/testnet/transaction/${decision.receipt.transactionId}`} target="_blank" rel="noreferrer">{decision.receipt.status} ↗</a> : decision.expired ? 'expired' : 'not yet confirmed'}</dd></div>
+    </dl>
+    {decision.proposal?.source === 'verified-testnet-operator' && ['pending-approval', 'approved'].includes(decision.status) && <div className="position-links">
+      <a href={`/vault?decision=${encodeURIComponent(decision.id)}${owner ? `&owner=${encodeURIComponent(owner)}` : ''}${decision.vault ? `&vault=${encodeURIComponent(decision.vault)}` : ''}`} target="_blank" rel="noreferrer">
+        {decision.status === 'pending-approval' ? 'Approve exact terms in the owner wallet ↗' : 'Open the confirmed approval and restricted executor status ↗'}
+      </a>
+    </div>}
+  </li>;
+}
+
+export function DecisionPanel({ owner, vault }) {
+  const [decisions, setDecisions] = useState([]);
+  const [status, setStatus] = useState('loading');
+  const [error, setError] = useState(null);
+
+  const load = useCallback(async () => {
+    if (!owner) return;
+    try {
+      const response = await fetch(`/api/desk/decisions?owner=${encodeURIComponent(owner)}`, { cache: 'no-store' });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
+      setDecisions((body.decisions ?? []).filter((decision) => decision.vault === vault));
+      setStatus('ready');
+      setError(null);
+    } catch (reason) { setStatus('unavailable'); setError(reason.message); }
+  }, [owner, vault]);
+
+  useEffect(() => { load(); const timer = setInterval(load, 10_000); return () => clearInterval(timer); }, [load]);
+
+  return <figure className="chartcard verified-card" data-testid="decision-panel">
+    <figcaption><b>Owner-authorized decision lifecycle</b><Info>Proposal, deterministic scores, risk verdict, exact-terms owner approval, restricted submission and terminal receipt. A chat phrase never authorizes spend.</Info>
+      <span className={`position-badge ${status === 'ready' ? 'good' : status === 'unavailable' ? 'bad' : ''}`}>{status === 'ready' ? `${decisions.length} DECISIONS` : status.toUpperCase()}</span></figcaption>
+    {status === 'unavailable' && <div className="position-alert"><b>The decision ledger is unavailable.</b><p>{error ?? 'No decision is asserted.'}</p></div>}
+    {error && status !== 'unavailable' && <p className="position-alert" role="alert">{error}</p>}
+    <p className="position-note">The operator prepares decisions from the selected vault. Review the exact terms in the owner wallet.</p>
+    {decisions.length ? <ol className="decision-list">{decisions.map((decision) => <DecisionRow key={decision.id} decision={decision} owner={owner} />)}</ol>
+      : status === 'ready' ? <p className="stream-empty">No decision has been proposed for this owner. This is an empty producer, not a settled action.</p> : null}
+  </figure>;
+}
