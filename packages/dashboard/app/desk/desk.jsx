@@ -169,7 +169,7 @@ function useLive(enabled) {
       flowShares.current = drift.map((share) => share / sum);
       const result = runPass(now.desk, { price: now.market.price, liveVol: now.market.hourlyVol, dialVol: now.dial, guardrail: now.guardrail, approval: now.approval,
         flowShares: flowShares.current, elapsedHours: PASS_MS / 3_600_000, at: Date.now(),
-        outOfSync: Object.fromEntries(Object.values(now.chain?.venues ?? {}).filter((quote) => !quote.inSync).map((quote) => [quote.id, quote.stale ? 'no trades in 24 hours' : `${(quote.gap * 100).toFixed(1)}% away`])) });
+        outOfSync: Object.fromEntries(Object.values(now.chain?.venues ?? {}).filter((quote) => !quote.inSync).map((quote) => [quote.id, quote.stale && Math.abs(quote.gap) <= 0.01 ? 'too thin to trade against' : `${(quote.gap * 100).toFixed(1)}% away`])) });
       setDesk(result.desk); push(result.events, result.desk);
     };
     pass();

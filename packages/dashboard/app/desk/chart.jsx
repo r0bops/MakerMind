@@ -64,8 +64,8 @@ export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain,
       return <li key={range.id} className={range.active ? '' : 'off'} style={{ '--venue': range.color }}>
         <span className="who">{range.logo && <img src={range.logo} alt="" />}{range.name}</span>
         <span className="track">{range.active && <i style={{ left: `${place(range.lower)}%`, width: `${Math.max(2, place(range.upper) - place(range.lower))}%` }} />}<b /></span>
-        {range.quote !== undefined && <span className={'quote ' + (range.quote ? (range.quote.inSync ? 'in' : 'out') : '')} title={range.quote ? `${range.quote.label}. 24h volume $${Math.round(range.quote.volume24h).toLocaleString('en-US')}, liquidity $${Math.round(range.quote.liquidity).toLocaleString('en-US')}.` : 'No mainnet price'}>
-          {range.quote ? <><b>{range.quote.price.toFixed(2)}</b>{range.quote.reference ? ' reference' : ` ${range.quote.gap >= 0 ? '+' : ''}${(range.quote.gap * 100).toFixed(Math.abs(range.quote.gap) < 0.1 ? 2 : 0)}%`}{range.quote.stale ? ' · no trades' : ''}</> : '—'}</span>}
+        {range.quote !== undefined && <span className={'quote ' + (range.quote ? (range.quote.inSync ? 'in' : 'out') : '')} title={range.quote ? `${range.quote.label}. ${range.quote.volume24h == null ? '' : `24h volume $${Math.round(range.quote.volume24h).toLocaleString('en-US')}, `}liquidity $${Math.round(range.quote.liquidity).toLocaleString('en-US')}.` : 'No mainnet price'}>
+          {range.quote ? <><b>{range.quote.price.toFixed(2)}</b>{range.quote.reference ? ' reference' : ` ${range.quote.gap >= 0 ? '+' : ''}${(range.quote.gap * 100).toFixed(Math.abs(range.quote.gap) < 0.1 ? 2 : 0)}%`}{range.quote.stale ? ' · thin' : ''}</> : '—'}</span>}
         <span className="width">{range.active ? range.note : '—'}</span>
         <span className={'state ' + (range.active ? (range.quote && !range.quote.inSync ? 'out' : inside ? 'in' : 'out') : '')}>{!range.active ? 'no liquidity' : range.quote && !range.quote.inSync ? 'out of sync' : inside ? 'earning' : 'out of range'}</span>
       </li>; })}</ul>
