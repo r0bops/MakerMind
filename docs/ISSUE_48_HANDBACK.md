@@ -1,8 +1,8 @@
 # Roadmap #48 handback
 
-Branch: `feat/desk-backend-integration`  
-PR: [#49](https://github.com/r0bops/MakerMind/pull/49)  
-Base: `origin/main` at `8a70c5e` (the #44 commit is included)
+- Branch `feat/desk-backend-integration`
+- [PR #49](https://github.com/r0bops/MakerMind/pull/49)
+- Base `origin/main` at `8a70c5e`, with the initial #44 position report included
 
 ## Per-issue result
 
