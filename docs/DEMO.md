@@ -30,15 +30,15 @@ The position is a tight-range USDC/USDT position on Uniswap v3. All times are UT
 | Time | What happened | What a watcher could see | What the desk does |
 |---|---|---|---|
 | 10 Mar 16:37 | Silicon Valley Bank is placed in receivership | A primary-source announcement about a bank the coin's issuer listed among its reserve banks *(verify the issuer's reserve report)* | Buys the imbalance and volatility signals. Removes part of its liquidity. |
-| 10 Mar 18:46 | Traders start leaving USDC | The largest stablecoin pool elsewhere (Curve 3pool) tips over: USDT falls from 34% of the pool to 26%. The Uniswap price is still above 0.999. | Removes the rest of its liquidity. |
-| 10 Mar 21:35–22:15 | First price drift | Uniswap slips below 0.999, then 0.997. Kraken trades below 0.995 at 22:02. Curve's USDT share is 14%. | **Hedge:** converts part of its USDC to USDT while the price is still above 0.997. |
+| 10 Mar 18:19 | Traders start leaving USDC | The largest stablecoin pool elsewhere (Curve 3pool) starts to tip: USDT falls from 34% of the pool to 29% within the hour, then to 25% by 20:21. The Uniswap price is still above 0.999. | Removes the rest of its liquidity. |
+| 10 Mar 21:35–22:15 | First price drift | Uniswap slips below 0.999 at 21:35 and 0.997 at 22:15. Kraken trades below 0.995 at 22:02. Curve's USDT share is 19% at 21:21 and 9% an hour later. | **Hedge:** converts part of its USDC to USDT while the price is still above 0.997. |
 | 11 Mar 00:05 | **The pool price breaks 0.99** | — | Already out. |
 | 11 Mar 03:11 | The issuer discloses $3.3B held at the bank | — | — |
-| 11 Mar 07:15 | The low: about 0.87 | — | — |
+| 11 Mar 07:15–07:55 | The low: 0.874 on Kraken, 0.87 on Uniswap | — | — |
 | 12 Mar 22:15 | US regulators guarantee the bank's deposits | — | — |
-| 13 Mar 12:55 | Price back above 0.99 | The price rules pass again | Puts liquidity back. |
+| 13 Mar 12:56 | Price back above 0.99 | The price rules pass again | Puts liquidity back. |
 
-The desk is fully out **about five hours before the pool price breaks**, on signals that were public at the time.
+The desk is fully out **more than five hours before the pool price breaks**, on signals that were public at the time. The times in this table were checked against the files in `data/`, using five-minute medians for Uniswap.
 
 **Three lines on the chart:** MakerMind, a static position, and simply holding. The static position turns entirely into USDC as the price falls through its range, so at the low it is down about 13%. Holding half of each is down about 6.5%. MakerMind, with most of its USDC converted, is down a small fraction of that.
 
@@ -234,7 +234,7 @@ Each step can be shown on its own. Steps 1–3 need no chain at all.
 | Time | Scene |
 |---|---|
 | 0:00–0:20 | The problem, with the HIMS chart: a rule-based rebalancer bought the top |
-| 0:20–1:05 | **Run 1, depeg.** Warnings arrive, lanes light up, a payment flies, liquidity comes out five hours early, the hedge fires. Three lines. Say the peg came back. |
+| 0:20–1:05 | **Run 1, depeg.** Warnings arrive, lanes light up, a payment flies, liquidity comes out more than five hours early, the hedge fires. Three lines. Say the peg came back. |
 | 1:05–1:50 | **Run 2, HIMS.** Weekend posture, the spike, the range resized to sell only, liquidity moved to the pool where the trading went, the hedge, the buy-back. |
 | 1:50–3:10 | **Run 3, live.** Real-time: range resizing, liquidity moving between venues, a bridge transfer in transit and landing, a hedge. Click one decision through to HashScan and the Hedera record. Labels: live price, simulated flow, real transactions. |
 | 3:10–3:40 | Why Hedera, the customers, and the ask |

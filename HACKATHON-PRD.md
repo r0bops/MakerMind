@@ -60,7 +60,7 @@ The Analyst and Risk Officer **talk to each other on-chain over an HCS-10 connec
 
 | Run | What it shows |
 |---|---|
-| **Backtest 1: the USDC depeg, March 2023** | A pre-emptive exit and a hedge. The desk is out about five hours before the pool price breaks, on warnings that were public at the time. |
+| **Backtest 1: the USDC depeg, March 2023** | A pre-emptive exit and a hedge. The desk is out more than five hours before the pool price breaks, on warnings that were public at the time. |
 | **Backtest 2: the HIMS stock-token squeeze, August 2026** | Range resizing, moving liquidity to the pool where the trading went, and refusing to chase the price. A rule-based rebalancer bought near the top. |
 | **Live desk on three testnets** | Rebalancing across SaucerSwap, Uniswap on Robinhood Chain and Uniswap on Sepolia in real time, with range resizing, a hedge, paid data and a bridge transfer. |
 
@@ -517,7 +517,7 @@ The uploaded video must be 2–4 minutes, and live finalist judging allows 4 min
 1. **Problem (20s):** "Uniswap v3 LPs were **$60.8M worse off than if they'd just held**. Fees don't cover what arbitrageurs take. On Hedera, SaucerSwap's market maker quoted for **25 days without one fill**. We interviewed 17 LPs managing $100k to millions: they run fixed rules and can't afford a quant desk."
 2. **Why now (10s):** "Forex stablecoins and stock tokens trade around the clock, but banks, FX desks and redemption windows don't. This Sunday Nasdaq goes 23/5, and stock tokens still can't be redeemed at weekends. Someone has to price the gaps."
 3. **Demo (2 min 50s).** One dashboard. Full outline in [docs/DEMO.md](docs/DEMO.md), section 11.
-   - **Backtest 1, the depeg (45s):** warnings arrive, agent lanes light up, a payment for data goes out, liquidity comes out five hours before the break, and the hedge fires. Three lines on the chart. Say that the peg came back and that the point is the loss avoided at the worst moment.
+   - **Backtest 1, the depeg (45s):** warnings arrive, agent lanes light up, a payment for data goes out, liquidity comes out more than five hours before the break, and the hedge fires. Three lines on the chart. Say that the peg came back and that the point is the loss avoided at the worst moment.
    - **Backtest 2, the HIMS squeeze (45s):** weekend posture, the spike, the range resized to sell only, liquidity moved to the pool where the trading went, the hedge, the buy-back. The rule-based rebalancer buys the top.
    - **Live desk (80s):** ranges resizing, liquidity moving between three venues, a bridge transfer in transit and landing, a hedge. Open one decision through to HashScan and the HCS record. On screen: "live price, simulated flow, real transactions".
 4. **Hedera (15s):** "Hedera is the control plane: HCS-10 for the agents' debate, HCS for the audit, scheduled transactions for human approval and the kill switch, HCS-14 identities, x402 payments."
