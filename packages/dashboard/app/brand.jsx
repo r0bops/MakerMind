@@ -4,15 +4,14 @@ export const display = Space_Grotesk({ subsets: ['latin'], weight: ['400', '500'
 export const text = Inter({ subsets: ['latin'], variable: '--font-text' });
 export const fonts = `${display.variable} ${text.variable}`;
 
-// The mark is an M drawn as a price path that ends on a live point.
-export function Logo({ size = 26, href = '/' }) {
-  return <a href={href} className="mm-logo" aria-label="MakerMind home">
-    <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-      <rect x="1" y="1" width="26" height="26" rx="7" fill="none" stroke="#2a2a30" strokeWidth="1.2" />
-      <path d="M7 20V9l7 8 7-8v11" fill="none" stroke="#c4f5b0" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="21" cy="9" r="2.3" fill="#4ade80" />
+// The mark is a double M: two interlocked price paths, one white and one mint.
+export function Logo({ size = 22, href = '/' }) {
+  return <a href={href} className="mm-logo" aria-label="MakerMind home" style={{ fontSize: size * 0.68 }}>
+    <svg width={size * 1.45} height={size} viewBox="0 0 32 22" aria-hidden="true" fill="none" strokeWidth="2.3" strokeLinejoin="miter" strokeLinecap="square">
+      <path d="M3 19V4l6.5 9L16 4v15" stroke="#f5f5f5" />
+      <path d="M13 19V4l6.5 9L26 4v15" stroke="#8fdcb0" transform="translate(3 0)" />
     </svg>
-    <span>maker<b>mind</b></span>
+    <span><i>MAKER</i><b>MIND</b></span>
   </a>;
 }
 

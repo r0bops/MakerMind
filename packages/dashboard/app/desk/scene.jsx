@@ -6,13 +6,15 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
-export const AGENT_COLOR = { Analyst: '#5aa9ff', Quant: '#b08cff', 'Risk Officer': '#ffb454', Owner: '#f5f5f5', Executor: '#4ade80', Data: '#8fe3ff', Hub: '#f5f5f5' };
-export const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3', vault: '#f5f5f5' };
+export const AGENT_COLOR = { Analyst: '#8fb8e8', Quant: '#b9a6e6', 'Risk Officer': '#e6c08a', Owner: '#f5f5f5', Executor: '#8fdcb0', Data: '#9fd3e0', Hub: '#f5f5f5' };
+export const VENUE_COLOR = { saucerswap: '#8fe38a', robinhood: '#d8e86a', uniswap: '#f08ab8', vault: '#f5f5f5' };
 const HUB = [6.0, 6.3, 0], RADIUS = 3.6;
 const ring = (degrees) => [HUB[0] + RADIUS * Math.cos(degrees * Math.PI / 180), HUB[1] + RADIUS * Math.sin(degrees * Math.PI / 180), 0];
 // A pentagon around the topic. The Executor sits lowest, nearest the capital it moves.
 const AGENT_AT = { Hub: HUB, Analyst: ring(126), Quant: ring(54), 'Risk Officer': ring(-18), Executor: ring(-90), Owner: ring(-162), Data: [0.2, 8.5, 0] };
-const VENUE_AT = { saucerswap: [-10.3, 0, 3.6], robinhood: [-7.2, 0, 3.6], uniswap: [-4.1, 0, 3.6], vault: [-1.0, 0, 3.6] };
+const LANE_Z = { saucerswap: 4.6, robinhood: 2.6, uniswap: 0.6 };
+const FIELD = { left: -11.6, right: -3.4, lines: 7, gap: 0.2, points: 110 };
+const VAULT = { x: 2.9, z: 2.6, height: 2.2 };
 const vec = (triple) => new THREE.Vector3(...triple);
 
 function build(container) {
@@ -54,24 +56,37 @@ function build(container) {
     agents[id] = { rim, core, wave, color, level: 0, spokeAt: -10 };
   }
 
-  // Capital: a bar per venue and one for the vault.
+  // Capital as a surface: one lane of ridge lines per venue. Across is price, height is how much
+  // liquidity sits at that price. A range change reshapes the ridge; a withdrawal flattens it.
   const venues = {};
-  for (const [id, at] of Object.entries(VENUE_AT)) {
+  const edge = (t) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
+  for (const [id, z] of Object.entries(LANE_Z)) {
     const color = new THREE.Color(VENUE_COLOR[id]);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1, 1.5), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: id === 'vault' ? 0.9 : 0.85 }));
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.5, 1, 1.5)), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5 }));
-    const base = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(2.3, 2.3)), new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.6 }));
-    base.rotation.x = Math.PI / 2; base.position.set(at[0], 0.02, at[2]);
-    const pulse = base.clone(); pulse.material = base.material.clone(); pulse.material.opacity = 0;
-    scene.add(bar, edges, base, pulse);
-    venues[id] = { bar, edges, base, pulse, at, height: 0.05, target: 0.05, pulseAt: -10, top: new THREE.Vector3(at[0], 0.05, at[2]) };
-    line([vec(AGENT_AT.Executor), new THREE.Vector3(at[0], 0.02, at[2])], 0x17171c);
-    if (id !== 'vault') line([new THREE.Vector3(at[0], 0.02, at[2]), new THREE.Vector3(VENUE_AT.vault[0], 0.02, VENUE_AT.vault[2])], 0x1d1d23);
+    const lines = Array.from({ length: FIELD.lines }, (_, k) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(FIELD.points * 3), 3));
+      return add(new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: k === 0 ? color : 0xd8d8de, transparent: true, opacity: k === 0 ? 1 : 0.5 - k * 0.07 })));
+    });
+    line([new THREE.Vector3(FIELD.left, 0.01, z + 0.25), new THREE.Vector3(FIELD.right, 0.01, z + 0.25)], 0x24242a);
+    venues[id] = { lines, z, color, heights: new Float32Array(FIELD.points), shape: { lower: 0, upper: 0, level: 0, price: 1, span: 0.08 }, pulseAt: -10,
+      top: new THREE.Vector3((FIELD.left + FIELD.right) / 2, 0.4, z) };
+    line([vec(AGENT_AT.Executor), new THREE.Vector3(FIELD.right, 0.02, z)], 0x141418);
   }
+  // Price now: one line across every lane.
+  const mid = (FIELD.left + FIELD.right) / 2;
+  line([new THREE.Vector3(mid, 0.02, LANE_Z.uniswap - 1.2), new THREE.Vector3(mid, 0.02, LANE_Z.saucerswap + 0.6)], 0xf5f5f5, 0.55);
+  // The vault: an outlined container that fills as funds come back.
+  const vaultFill = add(new THREE.Mesh(new THREE.BoxGeometry(1.3, 1, 1.3), new THREE.MeshBasicMaterial({ color: 0xe8e8ee, transparent: true, opacity: 0.28, depthWrite: false })));
+  const vaultFrame = add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.3, VAULT.height, 1.3)), new THREE.LineBasicMaterial({ color: 0x8b8b93 })));
+  vaultFrame.position.set(VAULT.x, VAULT.height / 2, VAULT.z);
+  const vaultLevel = add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.3, 1.3)), new THREE.LineBasicMaterial({ color: 0xffffff })));
+  vaultLevel.rotation.x = Math.PI / 2;
+  venues.vault = { level: 0, target: 0, pulseAt: -10, top: new THREE.Vector3(VAULT.x, 0.1, VAULT.z) };
+  line([vec(AGENT_AT.Executor), new THREE.Vector3(VAULT.x, VAULT.height, VAULT.z)], 0x141418);
 
   // Messages and capital in motion.
   const moving = [], fading = [];
-  const dot = new THREE.CircleGeometry(0.075, 16), block = new THREE.BoxGeometry(0.16, 0.16, 0.16);
+  const dot = new THREE.CircleGeometry(0.075, 16), block = new THREE.BoxGeometry(0.1, 0.1, 0.1);
   const clock = new THREE.Clock();
   function send(from, to, color, { count = 3, arc = 0, duration = 0.75, geometry = dot, highlight = true } = {}) {
     if (highlight) { const trace = line([from, to], color, 0.9); fading.push({ item: trace, start: clock.getElapsedTime(), life: duration + 0.5 }); }
@@ -95,8 +110,13 @@ function build(container) {
     update(view) {
       state.active = view.active; state.waiting = Boolean(view.pending);
       const total = Math.max(view.total, 1);
-      for (const venue of view.venues) venues[venue.id].target = Math.max(0.05, venue.value / total * 2.9);
-      venues.vault.target = Math.max(0.05, view.vault / total * 2.9);
+      for (const venue of view.venues) {
+        const width = Math.max(1e-9, (venue.upper - venue.lower) / (2 * view.price));
+        // Height is liquidity density: the same money in a narrower range stands taller.
+        const level = venue.value < 1 ? 0 : Math.min(2.5, venue.value / total * Math.sqrt(view.span * 0.4 / width) * 4.6);
+        venues[venue.id].shape = { lower: venue.lower, upper: venue.upper, level, price: view.price, span: view.span };
+      }
+      venues.vault.target = Math.max(0, view.vault / total);
     },
     flow(flow) {
       if (!flow) return;
@@ -119,7 +139,7 @@ function build(container) {
       const touched = capital.venues.filter((id) => venues[id]);
       const top = (id) => venues[id].top.clone();
       for (const id of touched) { venues[id].pulseAt = now; fading.push({ item: line([vec(AGENT_AT.Executor), top(id)], AGENT_COLOR.Executor, 0.9), start: now, life: 1.4 }); }
-      const flowing = { count: 10, arc: 1.6, duration: 1.2, geometry: block, highlight: false };
+      const flowing = { count: 12, arc: 1.4, duration: 1.4, geometry: block, highlight: false };
       if (capital.direction === 'toVault') for (const id of touched) send(top(id), top('vault'), VENUE_COLOR[id], flowing);
       if (capital.direction === 'fromVault') for (const id of touched) send(top('vault'), top(id), VENUE_COLOR[id], flowing);
       if (capital.direction === 'bridge' && touched.length === 2) send(top(touched[0]), top(touched[1]), VENUE_COLOR[touched[1]], { ...flowing, arc: 2.4 });
@@ -134,7 +154,8 @@ function build(container) {
 
   const anchors = () => ({
     ...Object.fromEntries(Object.entries(AGENT_AT).map(([id, at]) => [`agent:${id}`, new THREE.Vector3(at[0], at[1] - (id === 'Hub' ? 0.78 : 0.52), at[2])])),
-    ...Object.fromEntries(Object.entries(venues).map(([id, venue]) => [`venue:${id}`, new THREE.Vector3(venue.at[0], venue.top.y + 0.25, venue.at[2])])) });
+    ...Object.fromEntries(Object.keys(LANE_Z).map((id) => [`venue:${id}`, new THREE.Vector3(FIELD.right + 0.25, 0.25, LANE_Z[id])])),
+    'venue:vault': new THREE.Vector3(VAULT.x, VAULT.height + 0.25, VAULT.z) });
 
   let frameId = 0;
   const projected = new THREE.Vector3();
@@ -152,15 +173,32 @@ function build(container) {
       agent.wave.material.opacity = age >= 0 && age < 0.9 ? 0.8 * (1 - age / 0.9) : 0;
       agent.wave.scale.setScalar(1 + Math.max(0, Math.min(age, 0.9)) * 1.2);
     }
-    for (const venue of Object.values(venues)) {
-      venue.height += (venue.target - venue.height) * 0.08;
-      for (const part of [venue.bar, venue.edges]) { part.scale.y = venue.height; part.position.set(venue.at[0], venue.height / 2, venue.at[2]); }
-      venue.top.y = venue.height;
-      const age = now - venue.pulseAt;
-      venue.pulse.material.opacity = age < 1.2 ? 0.9 * (1 - age / 1.2) : 0;
-      venue.pulse.scale.setScalar(1 + Math.min(age, 1.2) * 0.5);
-      venue.base.material.opacity = age < 1.2 ? 1 : 0.6;
+    for (const id of Object.keys(LANE_Z)) {
+      const venue = venues[id], { lower, upper, level, price, span } = venue.shape;
+      const soft = Math.max((upper - lower) * 0.14, price * span * 0.012);
+      const flash = Math.max(0, 1 - (now - venue.pulseAt) / 1.3);
+      let peak = 0;
+      for (let i = 0; i < FIELD.points; i += 1) {
+        const at = price * (1 + span * (2 * i / (FIELD.points - 1) - 1));
+        const want = level * edge((at - lower) / soft) * edge((upper - at) / soft);
+        venue.heights[i] += (want - venue.heights[i]) * 0.07;
+        peak = Math.max(peak, venue.heights[i]);
+      }
+      venue.lines.forEach((ridge, k) => {
+        const positions = ridge.geometry.attributes.position.array, fall = 1 - k * 0.13;
+        for (let i = 0; i < FIELD.points; i += 1) { const u = i / (FIELD.points - 1);
+          positions[i * 3] = FIELD.left + u * (FIELD.right - FIELD.left); positions[i * 3 + 1] = 0.02 + venue.heights[i] * fall; positions[i * 3 + 2] = venue.z - k * FIELD.gap; }
+        ridge.geometry.attributes.position.needsUpdate = true;
+        ridge.material.opacity = Math.min(1, (k === 0 ? 1 : 0.5 - k * 0.07) + flash * 0.6);
+      });
+      const centre = level > 0 ? (((lower + upper) / 2 / price - 1) / span + 1) / 2 : 0.5;
+      venue.top.set(FIELD.left + Math.min(1, Math.max(0, centre)) * (FIELD.right - FIELD.left), peak + 0.1, venue.z);
     }
+    venues.vault.level += (venues.vault.target - venues.vault.level) * 0.07;
+    const filled = Math.max(0.01, venues.vault.level * VAULT.height);
+    vaultFill.scale.y = filled; vaultFill.position.set(VAULT.x, filled / 2, VAULT.z);
+    vaultLevel.position.set(VAULT.x, filled, VAULT.z); venues.vault.top.set(VAULT.x, filled + 0.1, VAULT.z);
+    vaultFrame.material.color.set(now - venues.vault.pulseAt < 1.3 ? 0xffffff : 0x8b8b93);
     for (let i = moving.length - 1; i >= 0; i -= 1) {
       const particle = moving[i], t = (now - particle.start) / particle.duration;
       if (t < 0) continue;

@@ -321,8 +321,10 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 @media (max-width: 900px) { .desk3 { grid-template-columns: minmax(0, 1fr); grid-template-rows: 58vh 42vh; } .desk3 .event small { display: none; } }
 
 /* Brand */
-.mm-logo { display: inline-flex; align-items: center; gap: 9px; color: #fff; text-decoration: none; font-family: var(--font-display), "Avenir Next", sans-serif; font-size: 18px; font-weight: 400; letter-spacing: -.035em; }
-.mm-logo b { font-weight: 700; }
+.mm-logo { display: inline-flex; align-items: center; gap: .62em; color: #fff; text-decoration: none; font-family: var(--font-display), "Avenir Next", sans-serif; line-height: 1; }
+.mm-logo span { display: inline-flex; gap: .34em; letter-spacing: .2em; }
+.mm-logo i { font-style: normal; font-weight: 400; color: #9a9aa3; }
+.mm-logo b { font-weight: 700; color: #f5f5f5; }
 .mm-powered { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; color: #8b8b93; font-size: 11px; white-space: nowrap; }
 .mm-powered img { width: 18px; height: 18px; }
 .mm-powered b { color: #fff; font-family: var(--font-display), sans-serif; font-size: 14px; font-weight: 500; }
@@ -369,32 +371,23 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .packet.veto { background: #ff5c7a; border-color: #ff5c7a; color: #000; }
 
 /* Landing */
-.landing { min-height: 100vh; padding: 0 clamp(20px, 6vw, 88px) 40px; background: #000; color: #f5f5f5; font-family: var(--font-text), Inter, sans-serif; }
-.landing header { display: flex; align-items: center; gap: 28px; padding: 22px 0; }
-.landing nav { display: flex; gap: 22px; }
-.landing nav a { color: #9a9aa3; font-size: 13px; text-decoration: none; }
-.landing nav a:hover { color: #fff; }
-.landing .hero { max-width: 880px; padding: clamp(48px, 11vh, 120px) 0 clamp(40px, 8vh, 80px); }
-.landing .eyebrow { margin-bottom: 18px; color: #4ade80; font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
-.landing h1 { font-family: var(--font-display), sans-serif; font-size: clamp(34px, 5.2vw, 64px); font-weight: 500; line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; }
-.landing .lede { max-width: 660px; margin-top: 22px; color: #a9a9b2; font-size: 17px; line-height: 1.55; }
-.landing .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
-.landing .cta a { padding: 13px 22px; border-radius: 999px; font-size: 14px; font-weight: 600; text-decoration: none; }
-.landing .cta .primary { background: #f5f5f5; color: #000; }
-.landing .cta .secondary { border: 1px solid #34343b; background: transparent; color: #f5f5f5; }
-.landing .cta .secondary:hover { border-color: #6a6a74; }
-.landing .venues { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 34px; color: #6f6f78; font-size: 12px; }
-.landing .venues span { display: inline-flex; align-items: center; gap: 7px; color: #d6d6db; }
+.landing { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; padding: 22px clamp(20px, 5vw, 56px) 12vh; background: #000; color: #f5f5f5; font-family: var(--font-text), Inter, sans-serif; }
+.landing header { display: flex; }
+.landing section { align-self: center; justify-self: center; display: grid; justify-items: center; gap: 30px; max-width: 640px; text-align: center; }
+.landing .line { color: #b4b4bc; font-size: 17px; line-height: 1.6; text-wrap: balance; }
+.landing .venues { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; margin: 0; padding: 0; list-style: none; color: #d6d6db; font-size: 13px; }
+.landing .venues li { display: inline-flex; align-items: center; gap: 8px; }
 .landing .venues img { width: 18px; height: 18px; object-fit: contain; }
-.landing .pillars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; border: 1px solid #1c1c21; border-radius: 14px; overflow: hidden; background: #1c1c21; }
-.landing .pillars article { padding: 26px 26px 30px; background: #050507; }
-.landing .pillars b { color: #55555e; font-family: var(--font-display), sans-serif; font-size: 12px; font-weight: 500; }
-.landing .pillars h2 { margin: 14px 0 10px; font-family: var(--font-display), sans-serif; font-size: 19px; font-weight: 500; letter-spacing: -.02em; }
-.landing .pillars p { color: #9a9aa3; font-size: 14px; line-height: 1.55; }
-.landing .proof { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 48px; padding: clamp(40px, 8vh, 72px) 0; }
-.landing .proof strong { display: block; font-family: var(--font-display), sans-serif; font-size: clamp(36px, 5vw, 56px); font-weight: 500; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.landing .proof span { display: block; max-width: 380px; margin-top: 6px; color: #a9a9b2; font-size: 14px; line-height: 1.5; }
-.landing .proof p { grid-column: 1 / -1; color: #6f6f78; font-size: 12px; }
-.landing .proof a { color: #d6d6db; }
-.landing footer { display: flex; align-items: center; padding-top: 22px; border-top: 1px solid #1c1c21; color: #6f6f78; font-size: 12px; }
-@media (max-width: 800px) { .landing .pillars, .landing .proof { grid-template-columns: minmax(0, 1fr); } .landing nav { display: none; } }
+.landing nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 6px; }
+.landing nav a { padding: 11px 20px; border: 1px solid #2c2c33; border-radius: 4px; color: #f5f5f5; font-size: 13px; font-weight: 500; text-decoration: none; letter-spacing: .01em; }
+.landing nav a:first-child { border-color: #f5f5f5; background: #f5f5f5; color: #000; }
+.landing nav a:hover { border-color: #8b8b93; }
+
+/* Calmer palette and row-style venue labels for the liquidity surface */
+.desk3 { --analyst: #8fb8e8; --quant: #b9a6e6; --risk: #e6c08a; --executor: #8fdcb0; --veto: #f26d85; }
+.desk3 .tag3.venue:not(.vault) { display: flex; align-items: baseline; gap: 8px; padding: 0; text-align: left; }
+.desk3 .tag3.venue:not(.vault) span { align-self: center; }
+.desk3 .tag3.venue:not(.vault) strong { font-size: 15px; }
+.desk3 .tag3.venue:not(.vault) img { width: 14px; height: 14px; }
+.desk3 .flag.live { background: #8fdcb0; } .desk3 .flag.back { background: #e6c08a; }
+.desk3 .chips button.go { border-color: #f5f5f5; background: #f5f5f5; }
