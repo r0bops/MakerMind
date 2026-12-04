@@ -16,16 +16,16 @@ The whole demo is one page. A dropdown in the header picks the mode:
 
 The layout is identical in all three modes. Only the data source changes, and the header names the event when a backtest is playing. The mode is also kept in the address (`/desk?mode=depeg`, `/desk?mode=hims`).
 
-The screen is a 3D space on the left and a chat rail on the right.
+The screen is a still 3D space on the left and a chat rail on the right. The header carries "Powered by Hedera".
 
 | Part | What it shows |
 |---|---|
-| **Agents** | Five glowing nodes overhead: Analyst, Quant, Risk Officer, You, Executor, plus a Data node. The one working swells and shows its reasoning. Particles travel between them on a hand-off, back in red on a veto, and to the Data node in gold for a payment. |
-| **Venues and vault** | SaucerSwap, Robinhood and Uniswap as columns of light on the floor, with their logos. Height is the capital on each. The vault is a core in front that grows as funds come back. Capital moving is a stream of particles between them; the venue being acted on pulses. |
-| **Market** | A wall of light behind: the price, with each venue's range as a slab in that venue's colour. In live mode it can switch to the payoff curve. |
+| **Market** | Candlesticks, green and red, with each venue's range as a band in that venue's colour and a line for every action. In live mode it can switch to the payoff curve. |
+| **Agents** | A mesh: Analyst, Quant, Risk Officer, You and Executor around a Hedera HCS node, with a Data service beside the Analyst. Every agent is linked to every other. When one speaks, its line to the listener lights, a dot travels along it, and a second dot goes to the Hedera node, because every message is recorded there. The speaker shows who it is addressing and what it said. Vetoes travel in red, payments in gold. The Executor reports back to everyone when it settles. |
+| **Capital** | A bar each for SaucerSwap, Robinhood, Uniswap and the vault, with logos and amounts. Capital moving is a stream of blocks from one bar to another. |
 | **Chat rail** | Every step, in the agents' colours. The owner types guardrails and approval rules here ("conservative", "ask me before hedges", "max 30% per action", "inject 3% volatility") and approves or rejects when asked. |
 
-The view sways slowly and can be dragged. The chat understands a fixed set of phrases; it is not a language model.
+The view does not move on its own; it can be dragged a little. The chat understands a fixed set of phrases; it is not a language model.
 
 ## 2. The walkthrough
 

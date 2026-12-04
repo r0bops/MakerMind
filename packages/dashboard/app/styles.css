@@ -234,24 +234,33 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .space canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .desk3 .wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
 
-.desk3 .tag3 { position: absolute; left: 0; top: 0; pointer-events: none; text-align: center; white-space: nowrap; will-change: transform; text-shadow: 0 0 8px #000, 0 0 2px #000; }
-.desk3 .tag3.agent { --tone: var(--dim); max-width: 230px; }
+.desk3 .tag3 { position: absolute; left: 0; top: 0; pointer-events: none; text-align: center; white-space: nowrap; will-change: transform; }
+.desk3 .tag3.agent { --tone: var(--dim); }
 .desk3 .tag3.analyst { --tone: var(--analyst); } .desk3 .tag3.quant { --tone: var(--quant); } .desk3 .tag3.risk { --tone: var(--risk); }
-.desk3 .tag3.owner { --tone: var(--owner); } .desk3 .tag3.executor { --tone: var(--executor); } .desk3 .tag3.data { --tone: #8fe3ff; }
-.desk3 .tag3.agent b { display: block; color: var(--tone); font-size: 12px; letter-spacing: .02em; opacity: .75; }
-.desk3 .tag3.agent.on b { opacity: 1; font-size: 13px; }
-.desk3 .tag3.agent small { display: block; opacity: .7; }
-.desk3 .tag3.agent p { margin: 4px 0 0; padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent); border-radius: 9px; background: rgb(0 0 0 / 72%);
-  color: #fff; font-size: 11px; line-height: 1.35; white-space: normal; width: max-content; max-width: 230px; text-align: left; backdrop-filter: blur(6px); }
-.desk3 .tag3.venue { display: grid; justify-items: center; gap: 1px; transition: opacity .3s; }
-.desk3 .tag3.venue span { display: inline-flex; align-items: center; gap: 7px; }
-.desk3 .tag3.venue img { width: 20px; height: 20px; object-fit: contain; }
-.desk3 .tag3.venue b { font-size: 12px; }
-.desk3 .tag3.venue strong { font-size: 20px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--venue, #fff); }
-.desk3 .tag3.venue.empty { opacity: .4; }
-.desk3 .tag3.venue.on strong { text-shadow: 0 0 14px var(--venue, #fff); }
-.desk3 .tag3.vault { --venue: #fff; }
-.desk3 .tag3.head { transform-origin: left; margin-left: 46px; margin-top: -8px; padding: 2px 7px; border-radius: 5px; background: #f5f5f5; color: #000; font-weight: 750; font-size: 11px; text-shadow: none; font-variant-numeric: tabular-nums; }
+.desk3 .tag3.owner { --tone: var(--owner); } .desk3 .tag3.executor { --tone: var(--executor); } .desk3 .tag3.data { --tone: #8fe3ff; } .desk3 .tag3.hub { --tone: #f5f5f5; }
+.desk3 .tag3.agent b { display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--tone); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.desk3 .tag3.agent b img { width: 12px; height: 12px; }
+.desk3 .tag3.agent small { display: block; font-size: 9.5px; color: #6f6f78; }
+.desk3 .tag3.agent.on small { display: none; }
+.desk3 .tag3.data.on small { display: block; color: #ffd66b; }
+.desk3 .tag3.agent p { margin: 5px 0 0; padding: 7px 10px; border: 1px solid #2c2c33; border-left: 2px solid var(--tone); border-radius: 4px; background: rgb(6 6 8 / 94%);
+  color: #f0f0f3; font-size: 11px; line-height: 1.4; white-space: normal; width: max-content; max-width: 250px; text-align: left; position: relative; z-index: 3; }
+.desk3 .tag3.risk p, .desk3 .tag3.quant p { transform: translateX(-38%); max-width: 215px; }
+.desk3 .tag3.owner p, .desk3 .tag3.analyst p { transform: translateX(-12%); }
+.desk3 .tag3.agent p i { display: block; margin-bottom: 2px; color: var(--tone); font-size: 9.5px; font-style: normal; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.desk3 .tag3.venue { display: grid; justify-items: center; gap: 0; padding-top: 4px; transition: opacity .3s; }
+.desk3 .tag3.venue span { display: inline-flex; align-items: center; gap: 6px; }
+.desk3 .tag3.venue img { width: 16px; height: 16px; object-fit: contain; }
+.desk3 .tag3.venue b { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.desk3 .tag3.venue strong { font-size: 19px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: #fff; }
+.desk3 .tag3.venue.on strong { color: var(--venue, #fff); }
+.desk3 .tag3.venue small { font-size: 9.5px; color: #6f6f78; }
+.desk3 .tag3.venue.empty { opacity: .45; }
+.desk3 .tag3.axis { color: #5d5d66; font-size: 10px; font-variant-numeric: tabular-nums; }
+.desk3 .tag3.head { margin-left: 6px; padding: 2px 6px; border-radius: 3px; background: #f5f5f5; color: #000; font-weight: 750; font-size: 11px; font-variant-numeric: tabular-nums; z-index: 2; }
+.desk3 .powered { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; color: var(--dim); font-size: 11px; white-space: nowrap; }
+.desk3 .powered img { width: 18px; height: 18px; }
+.desk3 .powered b { color: #fff; font-size: 13px; letter-spacing: .01em; }
 
 .desk3 .hud { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 16px; padding: 14px 18px; pointer-events: none; }
 .desk3 .hud > * { pointer-events: auto; }

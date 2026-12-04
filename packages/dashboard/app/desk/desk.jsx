@@ -12,11 +12,11 @@ const MODES = {
   hims: { short: 'HIMS squeeze', title: 'HIMS weekend squeeze', sub: '29 Aug – 1 Sep 2026 · recorded data, simulated fills', tag: 'BACKTEST', venue: 'robinhood', chain: 'Robinhood Chain · recorded pool', digits: 2 },
 };
 const AGENTS = [
-  { id: 'Analyst', label: 'Analyst', role: 'reads the market, buys data', tone: 'analyst' },
-  { id: 'Quant', label: 'Quant', role: 'scores every action against holding', tone: 'quant' },
-  { id: 'Risk Officer', label: 'Risk Officer', role: 'checks the guardrail, can veto', tone: 'risk' },
-  { id: 'Owner', label: 'You', role: 'approve, or let the guardrail approve', tone: 'owner' },
-  { id: 'Executor', label: 'Executor', role: 'moves the capital', tone: 'executor' },
+  { id: 'Analyst', label: 'Analyst', role: 'market and data', tone: 'analyst' },
+  { id: 'Quant', label: 'Quant', role: 'scores actions', tone: 'quant' },
+  { id: 'Risk Officer', label: 'Risk Officer', role: 'guardrail, veto', tone: 'risk' },
+  { id: 'Owner', label: 'You', role: 'owner', tone: 'owner' },
+  { id: 'Executor', label: 'Executor', role: 'moves capital', tone: 'executor' },
 ];
 const TONE = Object.fromEntries(AGENTS.map(({ id, tone }) => [id, tone]));
 const money = (value, digits = 0) => value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -24,7 +24,9 @@ const pct = (value, digits = 1) => `${(value * 100).toFixed(digits)}%`;
 const clock = (at) => new Date(at).toISOString().slice(11, 19);
 const stamp = (at) => new Date(at).toISOString().slice(5, 16).replace('T', ' ');
 
-// What each event says in the chat, and which arrow it lights.
+const REPORT = { from: 'Executor', to: 'all', kind: 'info' };
+
+// What each event says in the chat, and which line it lights.
 function read(event) {
   const { type, payload, actor } = event;
   const say = (text, flow, extra = {}) => ({ text, flow, ...extra });
@@ -42,9 +44,9 @@ function read(event) {
   if (type === 'approval.auto') return say('Inside the guardrail. Approved automatically.', { from: 'Owner', to: 'Executor', kind: 'info' });
   if (type === 'approval.owner') return say(payload.approved ? 'Approved.' : 'Rejected.', payload.approved ? { from: 'Owner', to: 'Executor', kind: 'info' } : null);
   if (type === 'position.changed') return say(payload.change === 'reduce' ? `Withdrew ${payload.removed} from every venue to the vault` : payload.change === 'redeploy' ? 'Redeployed idle funds from the vault'
-    : `${payload.venue}: range now ${payload.range[0].toFixed(2)} – ${payload.range[1].toFixed(2)}`, null, { capital: { venues: payload.venues, direction: payload.direction ?? 'range' } });
-  if (type === 'venue.transfer') return say(`Bridge ${payload.status === 'IN_TRANSIT' ? 'sent' : 'delivered'}: ${payload.amount} mUSD, ${payload.venue}, via ${payload.via}`, null, { capital: { venues: payload.venues, direction: 'bridge' } });
-  if (type === 'hedge.updated') return say(`Hedge settled. Stock share ${payload.beforePct}% → ${payload.afterPct}%. ${payload.route}.`, null, { capital: { venues: ['vault'], direction: 'hedge' } });
+    : `${payload.venue}: range now ${payload.range[0].toFixed(2)} – ${payload.range[1].toFixed(2)}`, REPORT, { capital: { venues: payload.venues, direction: payload.direction ?? 'range' } });
+  if (type === 'venue.transfer') return say(`Bridge ${payload.status === 'IN_TRANSIT' ? 'sent' : 'delivered'}: ${payload.amount} mUSD, ${payload.venue}, via ${payload.via}`, REPORT, { capital: { venues: payload.venues, direction: 'bridge' } });
+  if (type === 'hedge.updated') return say(`Hedge settled. Stock share ${payload.beforePct}% → ${payload.afterPct}%. ${payload.route}.`, REPORT, { capital: { venues: ['vault'], direction: 'hedge' } });
   return actor === 'Executor' || type.startsWith('agent.') ? null : say(payload.text ?? type, null);
 }
 
@@ -188,7 +190,7 @@ function useLive(enabled) {
   const totals = summary(shown);
   const econ = economics(shown, hourlyVol);
   const now = Date.now();
-  const from = now - 25 * 60_000;
+  const from = now - 135 * 60_000;
   const price = [...market.closes.filter(([time]) => time >= from && time < (ticks[0]?.[0] ?? now)), ...ticks];
   const bands = history.flatMap((entry, index) => entry.desk.venues.filter((venue) => positionValue(venue.position, entry.desk.price) > 1).map((venue) => (
     { from: entry.at, to: history[index + 1]?.at ?? now + 60_000, lower: venue.position.lower, upper: venue.position.upper, color: VENUE_COLOR[venue.id], venue: venue.id })));
@@ -196,7 +198,7 @@ function useLive(enabled) {
   return {
     ready: true, send, messages, active, latest, flow, capital, pending, running, dial, hourlyVol, econ, market, shown,
     setDial, setRunning, decide,
-    chart: { lines: [{ id: 'price', data: price, color: '#f5f5f5', width: 1.8 }], bands, markers: markers.filter(({ x }) => x >= from), extent: { x: [from, now + 60_000] }, format: (value) => value.toFixed(2) },
+    chart: { lines: [{ id: 'price', data: price, color: '#f5f5f5', width: 1.8 }], bands, markers: markers.filter(({ x }) => x >= from), extent: { x: [from, now + 3 * 60_000] }, format: (value) => value.toFixed(2) },
     venues: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price);
       return { ...venue, value, range: `±${pct(halfWidthOf(venue.position), 2)} · flow ${pct(venue.flowShare, 0)}` }; }),
     vault: totals.idle, total: totals.value, baseShare: totals.baseShare, band: guardrail.baseBand,
@@ -232,7 +234,7 @@ function useBacktest(mode) {
       const at = Date.parse(event.at);
       if (event.analyst) {
         proposals.set(event.analyst.id, event.analyst);
-        rows.push({ id: `${order}a`, at, actor: 'Analyst', text: event.analyst.reason, flow: { from: 'Data', to: 'Analyst', kind: 'info', label: 'signal' } });
+        rows.push({ id: `${order}a`, at, actor: 'Analyst', text: event.analyst.reason, flow: { from: 'Analyst', to: 'Quant', kind: 'info' } });
         rows.push({ id: `${order}r`, at: at + 1, actor: 'Risk Officer', veto: event.risk.verdict === 'VETO', text: `${event.risk.verdict === 'VETO' ? 'Veto' : 'Approved'}. ${event.risk.reason}`,
           flow: event.risk.verdict === 'VETO' ? { from: 'Risk Officer', to: 'Analyst', kind: 'veto' } : { from: 'Risk Officer', to: 'Owner', kind: 'info' } });
         continue;
@@ -272,7 +274,7 @@ function useBacktest(mode) {
     messages: [{ id: 'intro', actor: 'Desk', time: '', text: `${config.title}: ${run.market}. Four portfolios start with ${money(run.initialCapital)}. Press Play.` },
       ...rows.map((row) => ({ ...row, time: stamp(row.at) })),
       ...(done ? [{ id: 'result', actor: 'Desk', time: stamp(end), text: `Result, lowest point / final value. MakerMind ${money(result.makerMind.worst.value)} / ${money(result.makerMind.final.value)} · static LP ${money(result.static.worst.value)} / ${money(result.static.final.value)} · rule-based LP ${money(result.rule.worst.value)} / ${money(result.rule.final.value)} · hold ${money(result.hold.worst.value)} / ${money(result.hold.final.value)}.` }] : [])],
-    active: fresh ? last.actor : null, flow: fresh ? last.flow ?? (last.actor === 'Executor' ? { from: 'Owner', to: 'Executor', kind: 'info' } : null) : null, capital: fresh ? last.capital ?? null : null,
+    active: fresh ? last.actor : null, flow: fresh ? last.flow ?? (last.actor === 'Executor' ? REPORT : null) : null, capital: fresh ? last.capital ?? null : null,
     latest: { ...Object.fromEntries(AGENTS.map((agent) => [agent.id, rows.findLast(({ actor }) => actor === agent.id)?.text])),
       Quant: `MakerMind ${money(value)} · hold ${money(point[3])} · static LP ${money(point[4])} · rule-based ${money(point[5])}`, Owner: 'Auto-approve inside the guardrail (recorded run)' },
     chart: { lines: [{ id: 'pool', data: seen.map((row) => [row[0], row[2]]), color: '#f5f5f5', width: 1.8 }, { id: 'ref', data: seen.map((row) => [row[0], row[1]]), color: '#6b7280', width: 1, dot: false }],
@@ -301,27 +303,32 @@ export default function Desk() {
   const payoff = mode === 'live' && live.ready && tab === 'payoff';
   const curve = payoff ? payoffCurve(live.shown) : null;
   const chart = curve ? { lines: [{ id: 'desk', data: curve.map((row) => [row.price, row.desk]), color: '#4ade80' }, { id: 'hold', data: curve.map((row) => [row.price, row.hold]), color: '#8b8b93' }],
-    bands: [], markers: [{ x: live.shown.price, color: '#f5f5f5' }] } : view.chart;
+    bands: [], markers: [{ x: live.shown.price, color: '#f5f5f5' }], kind: 'lines', format: (value) => money(value) } : view.chart;
   const head = !view.ready ? '' : payoff ? 'the desk at each price' : mode === 'live' ? `NVDA ${live.market.price.toFixed(2)}` : view.headLabel;
 
   return <main className="desk3">
     <section className="world">
       {view.ready ? <Scene view={{ ...view, chart }}>
-        {AGENTS.map((agent) => <div key={agent.id} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${view.active === agent.id || (view.pending && agent.id === 'Owner') ? ' on' : ''}`}>
-          <b>{agent.label}</b>{(view.active === agent.id || (view.pending && agent.id === 'Owner')) && view.latest[agent.id] ? <p>{view.latest[agent.id]}</p> : null}</div>)}
-        <div data-anchor="agent:Data" className={'tag3 agent data' + (view.flow && (view.flow.from === 'Data' || view.flow.to === 'Data') ? ' on' : '')}><b>Data</b>
-          {view.flow && (view.flow.from === 'Data' || view.flow.to === 'Data') ? <p>{view.flow.kind === 'pay' ? `paid ${view.flow.label} · x402` : view.flow.label}</p> : <small>x402</small>}</div>
-        {view.venues.map((venue) => <div key={venue.id} data-anchor={`venue:${venue.id}`} className={`tag3 venue${venue.value < 1 ? ' empty' : ''}${view.capital?.venues?.includes(venue.id) ? ' on' : ''}`} style={{ '--venue': VENUE_COLOR[venue.id] }}>
+        {AGENTS.map((agent) => { const speaking = view.active === agent.id || (view.pending && agent.id === 'Owner'); const to = view.flow?.from === agent.id ? view.flow.to : null;
+          return <div key={agent.id} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
+            <b>{agent.label}</b><small>{agent.role}</small>
+            {speaking && view.latest[agent.id] && <p>{to && <i>to {to === 'all' ? 'everyone' : to === 'Owner' ? 'you' : to}</i>}{view.latest[agent.id]}</p>}</div>; })}
+        <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>message record</small></div>
+        <div data-anchor="agent:Data" className={'tag3 agent data' + (view.flow && (view.flow.from === 'Data' || view.flow.to === 'Data') ? ' on' : '')}><b>Data service</b>
+          <small>{view.flow && (view.flow.from === 'Data' || view.flow.to === 'Data') ? (view.flow.kind === 'pay' ? `paid ${view.flow.label} · x402` : `reading ${view.flow.label}`) : 'paid per reading · x402'}</small></div>
+        {view.venues.map((venue) => <div key={venue.id} data-anchor={`venue:${venue.id}`} data-align="above" className={`tag3 venue${venue.value < 1 ? ' empty' : ''}${view.capital?.venues?.includes(venue.id) ? ' on' : ''}`} style={{ '--venue': VENUE_COLOR[venue.id] }}>
           <span><img src={venue.logo} alt="" /><b>{venue.name}</b></span><strong>{money(venue.value)}</strong><small>{venue.value < 1 ? (venue.idleNote ?? 'nothing deployed') : venue.range}</small></div>)}
-        <div data-anchor="venue:vault" className={'tag3 venue vault' + (view.capital && (view.capital.venues.includes('vault') || ['toVault', 'fromVault'].includes(view.capital.direction)) ? ' on' : '')}>
+        <div data-anchor="venue:vault" data-align="above" className={'tag3 venue vault' + (view.capital && (view.capital.venues.includes('vault') || ['toVault', 'fromVault'].includes(view.capital.direction)) ? ' on' : '')}>
           <span><b>Vault</b></span><strong>{money(view.vault)}</strong><small>idle · total {money(view.total)}</small></div>
-        <div data-anchor="head" className="tag3 head">{head}</div>
+        {[0, 1, 2, 3, 4].map((step) => <div key={step} data-anchor={`axis:${step}`} data-axis={step} data-align="left" className="tag3 axis" />)}
+        <div data-anchor="head" data-align="left" className="tag3 head">{head}</div>
       </Scene> : <p className="wait">{mode === 'live' ? 'Reading the live price…' : 'Loading the recorded run…'}</p>}
 
       <header className="hud top">
         <a href="/" className="logo" aria-label="MakerMind"><span><i /><i /><i /></span>MakerMind</a>
         <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{item.short}</button>)}</nav>
         <div className="event"><span className={'flag ' + (mode === 'live' ? 'live' : 'back')}>{config.tag}</span><b>{config.title}</b><small>{config.sub}</small></div>
+        <span className="powered">Powered by <img src="/logos/hedera.svg" alt="" /><b>Hedera</b></span>
       </header>
 
       {view.ready && <footer className="hud bottom">

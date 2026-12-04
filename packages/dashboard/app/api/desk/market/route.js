@@ -19,7 +19,7 @@ export async function GET() {
     let variance = perMinute(1);
     for (let index = 2; index < sampled.length; index += 1) variance = 0.94 * variance + 0.06 * perMinute(index);
     cached = { at: Date.now(), body: { source: 'NVDA/USDG 0.05% pool on Robinhood Chain (GeckoTerminal)', live: true,
-      price: rows.at(-1)[1], at: rows.at(-1)[0], hourlyVol: Math.sqrt(variance * 60), closes: rows.slice(-60) } };
+      price: rows.at(-1)[1], at: rows.at(-1)[0], hourlyVol: Math.sqrt(variance * 60), closes: rows.slice(-150) } };
     return Response.json(cached.body);
   } catch (error) {
     if (cached.body) return Response.json({ ...cached.body, stale: true });
