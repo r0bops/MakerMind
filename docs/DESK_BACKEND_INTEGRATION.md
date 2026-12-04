@@ -83,6 +83,8 @@ npx playwright install chromium
 npm test --prefix packages/dashboard
 ```
 
+If the Google Fonts endpoint is unavailable while building offline, Next accepts a local CSS map through `NEXT_FONT_GOOGLE_MOCKED_RESPONSES`; the verification run used that only for the local build. The checked-in code and CI build command are unchanged.
+
 PostgreSQL integrations use a disposable database:
 
 ```sh
