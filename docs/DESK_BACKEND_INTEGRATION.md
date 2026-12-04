@@ -1,6 +1,6 @@
 # Verified desk integration
 
-This document describes the integration added on `feat/desk-backend-integration` for roadmap #48. It covers the verified testnet view, the owner lifecycle and the budgeted venue-shift view. It labels every result with its evidence class.
+This document describes the integration added on `feat/desk-backend-integration` for roadmap #48 and PR #49. It covers the verified testnet view, the owner lifecycle and the budgeted venue-shift view. It labels every result with its evidence class.
 
 ## What changed
 
