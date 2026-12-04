@@ -1,0 +1,71 @@
+import { randomUUID } from 'node:crypto';
+import { Pool } from 'pg';
+import { transaction } from './postgres.mjs';
+
+const schema = `
+CREATE TABLE IF NOT EXISTS worker_activity (
+    id uuid PRIMARY KEY,
+    actor text NOT NULL CHECK (actor IN ('Analyst', 'Quant engine', 'Risk Officer', 'Executor')),
+    decision_id text NOT NULL,
+    source text NOT NULL CHECK (source IN ('hedera-testnet', 'local-model-replay')),
+    task text NOT NULL,
+    started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    expires_at timestamptz NOT NULL DEFAULT clock_timestamp() + interval '3 minutes',
+    finished_at timestamptz,
+    outcome text CHECK (outcome IN ('COMPLETED', 'FAILED'))
+);
+CREATE INDEX IF NOT EXISTS worker_activity_latest ON worker_activity(started_at DESC);
+`;
+const connect = (connectionString) => new Pool({ connectionString, max: 2, connectionTimeoutMillis: 2000,
+  statement_timeout: 3000, allowExitOnIdle: true });
+let writerPool;
+let schemaReady;
+
+export async function withWorkerActivity({ actor, decisionId, source = 'hedera-testnet', task }, work) {
+  const connectionString = process.env.MAKERMIND_WORKER_ACTIVITY_DATABASE_URL;
+  if (!connectionString) return work();
+
+  writerPool ??= connect(connectionString);
+  const id = randomUUID();
+  try {
+    schemaReady ??= transaction(writerPool, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('makermind-worker-activity'))");
+      await client.query(schema);
+    });
+    await schemaReady;
+    await writerPool.query('INSERT INTO worker_activity(id, actor, decision_id, source, task) VALUES($1,$2,$3,$4,$5)',
+      [id, actor, decisionId, source, task]);
+  } catch {
+    schemaReady = undefined;
+    console.error('Worker activity could not be recorded.');
+    return work();
+  }
+
+  let outcome = 'FAILED';
+  try {
+    const result = await work();
+    outcome = 'COMPLETED';
+    return result;
+  } finally {
+    try {
+      await writerPool.query('UPDATE worker_activity SET finished_at=clock_timestamp(), outcome=$2 WHERE id=$1', [id, outcome]);
+    } catch {
+      console.error('Worker completion could not be recorded.');
+    }
+  }
+}
+
+export function openWorkerActivityReader(connectionString) {
+  const pool = connect(connectionString);
+  return async () => {
+    const { rows } = await pool.query(`
+      SELECT id, actor, decision_id, source, task, started_at,
+        CASE WHEN finished_at <= expires_at THEN finished_at WHEN expires_at <= now() THEN expires_at END AS ended_at,
+        CASE WHEN finished_at <= expires_at THEN outcome WHEN expires_at <= now() THEN 'ACTIVITY_EXPIRED' END AS outcome
+      FROM (
+        SELECT * FROM worker_activity
+        ORDER BY (finished_at IS NULL AND expires_at > now()) DESC, started_at DESC LIMIT 100
+      ) AS recent ORDER BY started_at ASC`);
+    return rows;
+  };
+}

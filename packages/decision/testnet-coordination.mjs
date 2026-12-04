@@ -3,6 +3,7 @@ import { AccountCreateTransaction, Client, Hbar, KeyList, PrivateKey, TopicCreat
   TopicMessageSubmitTransaction, TransactionReceiptQuery } from '@hiero-ledger/sdk';
 import { actionReference, checkCoordinatedAction, readCoordination } from './coordination.mjs';
 import { canonical } from './trail.mjs';
+import { withWorkerActivity } from './worker-activity.mjs';
 
 const FEE = new Hbar(2);
 const TTL = 3600;
@@ -93,14 +94,15 @@ async function main(prefix) {
     if (canonical(plan.coordination) !== canonical(coordination)) throw new Error('Plan belongs to a different connection');
     const proposal = { type: 'PROPOSAL', action: actionReference(plan), expiresAt: plan.terms.deadline,
       reduceBps: 6000, scenario: 'weekend-shock', units: plan.terms.liquidity };
-    const proposalSequence = await submit(prefix, 'proposal', analyst, topic,
-      { op: 'message', operator_id: analystId, data: canonical(proposal) }, 'hcs-10:op:6:3');
-    const maxReductionBps = 3000;
-    const approved = proposal.reduceBps <= maxReductionBps;
-    const verdict = { type: 'RISK_VERDICT', action: proposal.action, expiresAt: proposal.expiresAt, proposalSequence,
-      status: approved ? 'APPROVE' : 'VETO', reason: approved ? 'WITHIN_MANDATE' : 'MANDATE_SIZE_LIMIT', maxReductionBps };
-    const verdictSequence = await submit(prefix, 'verdict', risk, topic,
-      { op: 'message', operator_id: riskId, data: canonical(verdict) }, 'hcs-10:op:6:3');
+    const proposalSequence = await withWorkerActivity({ actor: 'Analyst', decisionId: proposal.action, task: 'publishing the proposal' },
+      () => submit(prefix, 'proposal', analyst, topic, { op: 'message', operator_id: analystId, data: canonical(proposal) }, 'hcs-10:op:6:3'));
+    const verdictSequence = await withWorkerActivity({ actor: 'Risk Officer', decisionId: proposal.action, task: 'checking the mandate' }, async () => {
+      const maxReductionBps = 3000;
+      const approved = proposal.reduceBps <= maxReductionBps;
+      const verdict = { type: 'RISK_VERDICT', action: proposal.action, expiresAt: proposal.expiresAt, proposalSequence,
+        status: approved ? 'APPROVE' : 'VETO', reason: approved ? 'WITHIN_MANDATE' : 'MANDATE_SIZE_LIMIT', maxReductionBps };
+      return submit(prefix, 'verdict', risk, topic, { op: 'message', operator_id: riskId, data: canonical(verdict) }, 'hcs-10:op:6:3');
+    });
 
     const proof = await readCoordination(plan);
     if (!proof.verdict) throw new Error('Mirror Node has not indexed the verdict. Run again with the same journal.');

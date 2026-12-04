@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { historicalBacktest } from './historical-backtest.mjs';
 import { evaluateSignals } from './market-signals.mjs';
 import { MINUTE, loadRecordedMarkets } from './recorded-market.mjs';
+import { withWorkerActivity } from './worker-activity.mjs';
 
 const analystPrompt = `You are MakerMind's Analyst for an offline LP replay. Select one listed candidate ID using only this snapshot. Prefer reducing LP exposure when a leading imbalance or an adverse fee/LVR ratio makes it unattractive. A spot hedge can sell only idle base inventory. Consider fees, inventory and price before proposing a recenter. HOLD when the evidence is inconclusive or you cannot improve on holding. State one reason grounded in the snapshot.`;
 const riskPrompt = `You are MakerMind's Risk Officer for an offline LP replay. Judge the Analyst's exact candidate independently using only this snapshot. APPROVE a HOLD, or an action justified by observed risk and allowed by the mandate. VETO a recenter with an active imbalance warning or above the buy ceiling while minting is closed. VETO an unnecessary trade, a sale with no idle base, or a new risk action with a stale reference. State one reason grounded in the snapshot.`;
@@ -93,15 +94,19 @@ async function capture(endpoint, markets) {
     const recording = { event, settings, responseSource: `Recorded local model completions (${model})`, actions: [] };
     const market = markets[event];
     for (const { at } of actions) {
-      const snapshot = snapshotAt(market, recording, Date.parse(at));
+      const id = `${event}/${at}`;
+      const source = 'local-model-replay';
+      const snapshot = await withWorkerActivity({ actor: 'Quant engine', decisionId: id, source, task: 'calculating the market snapshot' },
+        () => snapshotAt(market, recording, Date.parse(at)));
       const candidates = candidateMenu(settings, snapshot);
-      const analysis = await ask(endpoint, model, analystPrompt, { snapshot, candidates }, 'candidate', Object.keys(candidates));
+      const analysis = await withWorkerActivity({ actor: 'Analyst', decisionId: id, source, task: 'evaluating candidates' },
+        () => ask(endpoint, model, analystPrompt, { snapshot, candidates }, 'candidate', Object.keys(candidates)));
       const terms = candidates[analysis.parsed.candidate];
-      const assessment = await ask(endpoint, model, riskPrompt, { snapshot, proposal: analysis.parsed, terms }, 'verdict', ['APPROVE', 'VETO']);
+      const assessment = await withWorkerActivity({ actor: 'Risk Officer', decisionId: id, source, task: 'reviewing the proposal' },
+        () => ask(endpoint, model, riskPrompt, { snapshot, proposal: analysis.parsed, terms }, 'verdict', ['APPROVE', 'VETO']));
       const veto = fixedVeto(snapshot, terms);
       checkpoints.push({ event, at, snapshot, candidates, analystResponse: analysis.raw, riskResponse: assessment.raw, policyVeto: veto });
       if (terms) {
-        const id = `${event}/${at}`;
         const guard = terms.type === 'HEDGE' ? { minFill: snapshot.mark * 0.997 } : {};
         recording.actions.push({ at, analyst: { id, terms, guard, reason: analysis.parsed.reason },
           risk: { proposal: id, verdict: veto ? 'VETO' : assessment.parsed.verdict, reason: veto ?? assessment.parsed.reason } });

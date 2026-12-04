@@ -16,12 +16,12 @@ import { validatePriceMark } from './price-mark.mjs';
 import { buildHedgeReplayPlan } from './testnet-hedge.mjs';
 import { evaluateSignals } from './market-signals.mjs';
 import { loadRecordedMarkets } from './recorded-market.mjs';
+import { SIGNAL_BUYER as BUYER, SIGNAL_MERCHANT as MERCHANT, validateSignalTransfer } from './signal-receipt.mjs';
 import { canonical } from './trail.mjs';
+import { withWorkerActivity } from './worker-activity.mjs';
 
 const NETWORK = 'hedera:testnet';
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
-const BUYER = '0.0.11720934';
-const MERCHANT = '0.0.11720073';
 const PRICE = '2500000';
 const DEFAULT_FACILITATOR = 'https://x402.org/facilitator';
 const ORIGIN = 'http://127.0.0.1:4027';
@@ -57,13 +57,7 @@ async function verifiedPayment(id, missingIsExpected = false) {
     if (!missingIsExpected) await pause(900);
   }
   if (missingIsExpected && !result) return null;
-  const payment = result?.transactions?.find(({ transaction_id: transactionId, result }) => transactionId === native && result === 'SUCCESS');
-  assert(payment?.name === 'CRYPTOTRANSFER', 'Payment remains unconfirmed or failed at consensus');
-  const transferred = (account) => payment.transfers.filter((row) => row.account === account).reduce((sum, row) => sum + row.amount, 0);
-  assert(transferred(BUYER) === -Number(PRICE) && transferred(MERCHANT) === Number(PRICE),
-    'Public receipt does not show the exact buyer debit and seller credit');
-  return { transaction: native, timestamp: payment.consensus_timestamp, amount: PRICE,
-    networkFeeTinybars: String(payment.charged_tx_fee), feePayer: native.split('-')[0] };
+  return validateSignalTransfer(result, { transaction: native, buyer: BUYER, merchant: MERCHANT, amount: PRICE });
 }
 
 const response = (res, status, body, headers) => {
@@ -222,7 +216,8 @@ async function run(path, product) {
     const initial = await readSignalBudget(pool, BUYER);
     const sign = (required) => { signatures++; return http.createPaymentPayload(required); };
     const [firstResource, nextResource] = product.resources.keys();
-    const first = await purchase(pool, http, firstResource, sign);
+    const first = await withWorkerActivity({ actor: 'Analyst', decisionId: product.id ?? 'x402-signal-purchase',
+      task: 'buying a market signal' }, () => purchase(pool, http, firstResource, sign));
     const beforeNext = signatures;
     const second = await purchase(pool, http, nextResource, sign);
     const final = await readSignalBudget(pool, BUYER);

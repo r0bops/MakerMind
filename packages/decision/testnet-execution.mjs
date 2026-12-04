@@ -5,7 +5,8 @@ import { Client, ContractExecuteTransaction, Hbar, PrivateKey, TopicMessageSubmi
 import { AbiCoder, Interface, getAddress, keccak256 } from 'ethers';
 import { replayDecision } from './replay.mjs';
 import { canonical, sha256, signRecord, TRAIL_ORDER, verifyTrail } from './trail.mjs';
-import { checkCoordinatedAction, readCoordination } from './coordination.mjs';
+import { actionReference, checkCoordinatedAction, readCoordination } from './coordination.mjs';
+import { withWorkerActivity } from './worker-activity.mjs';
 
 const abi = new Interface([
   'function approveReduction(uint256 nonce,(uint256 serial,uint128 liquidity,uint256 amount0Min,uint256 amount1Min,uint256 deadline) terms)',
@@ -135,16 +136,18 @@ async function evidenceFromMirror(topic, sequences) {
   }));
 }
 
-async function run(mode, planPath) {
+async function run(mode, planPath, suppliedPlan) {
   bounded(['submit', 'reconcile', 'verify', 'inspect'].includes(mode) && planPath,
     'Use testnet-execution.mjs submit|reconcile|verify <local-plan.json>');
-  const plan = read(planPath);
+  const plan = suppliedPlan ?? read(planPath);
   const fixtureName = plan.fixtureName ?? 'saucerswap-replay.json';
   bounded(/^[a-z0-9-]+\.json$/.test(fixtureName), 'Invalid replay fixture name');
   const fixture = read(new URL(`./fixtures/${fixtureName}`, import.meta.url));
   const scenario = fixture.scenarios.find((item) => item.id === plan.scenario);
   bounded(scenario, 'Unknown replay scenario');
-  const decision = replayDecision(fixture, scenario);
+  const evaluate = () => replayDecision(fixture, scenario);
+  const decision = mode === 'submit' ? await withWorkerActivity({ actor: 'Quant engine', decisionId: actionReference(plan),
+    task: 'scoring liquidity alternatives' }, evaluate) : evaluate();
   const selected = decision.alternatives.find((item) => item.id === decision.decision);
   bounded(decision.verdict.valid && selected.removedLiquidity > 0n, 'Replay did not select an actionable reduction');
   validatePlan(plan, fixture, selected);
@@ -303,7 +306,11 @@ export const inspectTestnetReduction = (planPath) => run('inspect', planPath);
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , mode, planPath] = process.argv;
   try {
-    const result = await run(mode, planPath);
+    const write = ['submit', 'reconcile'].includes(mode) && planPath;
+    const plan = write ? read(planPath) : null;
+    const result = write ? await withWorkerActivity({ actor: 'Executor', decisionId: actionReference(plan),
+      task: mode === 'submit' ? 'submitting the approved reduction' : 'reconciling the reduction receipt' },
+    () => run(mode, planPath, plan)) : await run(mode, planPath);
     if (result) console.log(canonical(result));
   } catch (error) {
     console.error(error.status?.toString() ?? error.message);
