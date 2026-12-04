@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   decision:
@@ -36,6 +36,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
@@ -50,6 +51,7 @@ jobs:
           MAKERMIND_WORKER_ACTIVITY_DATABASE_URL: postgresql://makermind:makermind-test@127.0.0.1:5432/makermind_test
         run: |
           npm run test:budget --prefix packages/decision
+          npm run test:decisions --prefix packages/decision
           node --test packages/decision/test/worker-activity.integration.mjs
 
   contracts:
@@ -93,3 +95,40 @@ jobs:
           npm test
           npm run test:native
           npm run test:desk
+          npm run test:activity
+
+  deploy:
+    name: Deploy main to the VPS
+    needs: [decision, contracts, dashboard]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {}
+    environment:
+      name: vps
+      url: http://5.222.77.173
+    concurrency:
+      group: makermind-vps
+      cancel-in-progress: false
+    steps:
+      - name: Deploy the verified revision
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
+          umask 077
+          printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/makermind-deploy-key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/makermind-known-hosts"
+          ssh -T -i "$RUNNER_TEMP/makermind-deploy-key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/makermind-known-hosts" \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+            root@5.222.77.173 "deploy $GITHUB_SHA"
+      - name: Check the public desk and revision
+        run: |
+          curl --fail --silent --show-error --retry 3 --max-time 15 -o /dev/null http://5.222.77.173/desk
+          revision=$(curl --fail --silent --show-error --retry 3 --max-time 15 http://5.222.77.173/deployment-revision)
+          test "$revision" = "$GITHUB_SHA"

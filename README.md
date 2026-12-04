@@ -29,6 +29,10 @@ npm run dev --prefix packages/dashboard
 
 Open the local address printed by Next.js. The dashboard reads Hedera testnet balances and decision records. HashPack pairing uses `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`. The browser wallet option uses an injected Hedera testnet EVM provider. Owner actions require the wallet that controls the displayed vault. [Dashboard setup and test receipts](docs/OWNER_DASHBOARD.md)
 
+The desk also shows the live funded testnet positions. **Funded USDG/TSLA** is Uniswap v4 NFT `1103185` on Robinhood Chain testnet; **Funded SaucerSwap** is SaucerSwap V2 NFT serial `493` in vault `0.0.11721019` on Hedera testnet; **Funded desk** is the combined live total. The views stay separate from the NVDA/ETH selector and from simulated totals. [Funded desk report](docs/FUNDED_DESK_REPORT.md) · [Robinhood detail](docs/DESK_POSITION_REPORT.md)
+
+The header now switches between **Verified testnet** and **Simulation**. Verified mode starts no simulated pass, shows the owner-scoped activity stream, shared exposure budget, venue shift and owner/vault readback, and keeps every source and observation time on screen. Recorded depeg and HIMS modes are unchanged. [Integration notes](docs/DESK_BACKEND_INTEGRATION.md)
+
 ## Verify the testnet demo
 
 These read-only checks fetch public Hedera data and use no private keys.
@@ -43,6 +47,31 @@ node packages/decision/testnet-signal-purchase.mjs verify packages/decision/fixt
 
 The first check verifies 20 published price checkpoints, both owner approvals, the HCS-10 verdicts, and both settled exits. The second checks the exact spot swap and vault inventory. The third checks the native HBAR payment and reproduces the hedge decision with the purchased reference. [x402 evidence](docs/X402_SIGNAL.md)
 
+The funded Robinhood position has its own reproducible public read. It reconciles the mint receipt, reproduces block `161016101` and prints a current snapshot:
+
+```sh
+MAKERMIND_RHC_RPC_URL=https://robinhood-testnet.drpc.org \
+  node packages/decision/reproduce-robinhood-position.mjs
+```
+
+The public RPC serves the current position; a historical-state provider is needed for the opening-block read. [Funded position report](docs/DESK_POSITION_REPORT.md)
+
+The Quant's scoring code has one fingerprint and one reproduce command. The desk, the worker and the verification fixture all import `packages/decision/quant-scoring.mjs`:
+
+```sh
+npm run verify:scoring --prefix packages/decision
+```
+
+The command fails if the recorded source hash changes or the recorded scores do not reproduce. [Scoring notes](docs/DESK_BACKEND_INTEGRATION.md#scoring-42)
+
+The funded desk report reads both live testnet venues and prints their native and combined totals:
+
+```sh
+node packages/decision/reproduce-funded-desk.mjs
+```
+
+[Funded desk report](docs/FUNDED_DESK_REPORT.md)
+
 ## How a decision gets to the vault
 
 1. The decision worker validates a reference mark, evaluates feasible actions and costs, and compares each outcome with holding.
@@ -50,13 +79,15 @@ The first check verifies 20 published price checkpoints, both owner approvals, t
 3. The owner approves one exact action in `MandateVault`. The executor submits it once, then reconciles the recorded transaction against the position and token balances.
 4. The owner can revoke the executor and recover assets. A Hedera HIP-1215 callback puts the vault in withdraw-only mode when the heartbeat goes stale.
 
-The Foundry package contains the Solidity vault and its tests. The decision package contains the scoring, audit and replay tools. PostgreSQL supports concurrent exposure reservations and the paid-signal budget. The Next.js dashboard reads live vault state and HCS records. [Vault architecture](docs/TESTNET_FIXTURE.md) · [Shared budget](docs/EXPOSURE_BUDGET.md)
+The Foundry package contains the Solidity vault and its tests. The decision package contains the scoring, audit, decision-ledger and restricted-executor tools. PostgreSQL supports concurrent exposure reservations and the paid-signal budget. The Next.js dashboard reads live vault state and HCS records. The owner approves exact reduction terms with `approveReduction`; the dashboard never holds the executor key. [Vault architecture](docs/TESTNET_FIXTURE.md) · [Shared budget](docs/EXPOSURE_BUDGET.md) · [Owner lifecycle](docs/DESK_BACKEND_INTEGRATION.md#owner-lifecycle-25-47)
 
 The demo's main venue is SaucerSwap V2 on Hedera testnet. The V3 study uses public market observations, and the Uniswap check uses a third-party Robinhood Chain testnet position. The Aqua0 policy is a local mock. [V3 market study](docs/ORDERBOOK_ECONOMICS.md) · [Uniswap venue evidence](docs/UNISWAP_VENUE_CHECK.md) · [Aqua0 mock](docs/JIT_POLICY.md)
 
 ## Dependencies
 
 The planned Scaffold HBAR template release is pending. This branch uses Foundry and the SaucerSwap contracts, the Hiero SDK, ethers, the x402 Hedera packages, PostgreSQL and node-postgres, plus Next.js, React, and WalletConnect for the owner dashboard. The price fixture cites recorded Kraken trades. [Technical stack](docs/TECH_STACK.md) · [Trade fixture](packages/decision/fixtures/usdc-depeg-kraken-2023-03.json)
+
+The repository includes Uniswap’s MIT-licensed liquidity-planner skill at `.agents/skills/liquidity-planner/`. [Upstream revision](https://github.com/Uniswap/uniswap-ai/tree/989dbafd07009769826f8692fe09b2cb2f686a24)
 
 ## Project references
 

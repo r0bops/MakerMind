@@ -591,3 +591,147 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .chartcard .ranges .quote.out, .desk3 .chartcard .ranges .quote.out b { color: #f26d85; }
 .desk3 .focus-chart .chartcard .ranges.quoted li { grid-template-columns: 160px minmax(60px, 1fr) 220px 70px 110px; }
 .desk3 .asset { padding: 5px 10px; border: 1px solid #2c2c33; border-radius: 8px; background: #0c0c0f; color: #f5f5f5; font-family: var(--font-display), sans-serif; font-size: 15px; font-weight: 500; cursor: pointer; }
+
+/* The funded Robinhood testnet position is its own report, never an asset-selector balance. */
+.desk3 .positioncard { max-height: calc(100vh - 154px); overflow-y: auto; background: #08080a; box-shadow: 0 18px 50px #000c; scrollbar-width: thin; scrollbar-color: #303038 transparent; }
+.desk3 .positioncard figcaption { align-items: center; flex-wrap: wrap; }
+.desk3 .positioncard figcaption b { white-space: normal; }
+.desk3 .position-badge { margin-left: auto; padding: 3px 8px; border-radius: 999px; background: #222229; color: #d6d6db; font-size: 10px; font-style: normal; font-weight: 700; letter-spacing: .06em; }
+.desk3 .position-badge.good { background: #3ddc9722; color: #3ddc97; }
+.desk3 .position-badge.warn { background: #ffb45422; color: #ffb454; }
+.desk3 .position-badge.bad { background: #f26d8522; color: #f26d85; }
+.desk3 .position-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 9px; color: #8b8b93; font-size: 10.5px; }
+.desk3 .position-meta b { color: #f5f5f5; font-weight: 600; }
+.desk3 .position-meta .good { color: #3ddc97; }
+.desk3 .position-meta .warn { color: #ffb454; }
+.desk3 .position-meta .bad { color: #f26d85; }
+.desk3 .position-cache { margin: 0 0 8px; padding: 7px 9px; border: 1px solid #4a3c22; border-radius: 7px; background: #1b160c; color: #ffcf85; font-size: 10.5px; line-height: 1.45; }
+.desk3 .position-alert { margin: 4px 0 9px; padding: 9px 10px; border: 1px solid #4d2731; border-radius: 8px; background: #1c0d11; color: #ffb1b1; font-size: 11px; line-height: 1.5; }
+.desk3 .position-alert b { color: #ff8a9d; }
+.desk3 .position-alert p { margin-top: 4px; }
+.desk3 .position-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 10px; }
+.desk3 .position-grid > div { min-width: 0; padding: 8px 10px; border: 1px solid #202027; border-radius: 8px; background: #0a0a0d; }
+.desk3 .position-grid span { display: block; color: #8b8b93; font-size: 9.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.desk3 .position-grid b { display: block; overflow: hidden; margin-top: 2px; color: #f5f5f5; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.desk3 .position-grid b.gain { color: #3ddc97; } .desk3 .position-grid b.loss { color: #f26d85; }
+.desk3 .position-grid small { display: block; overflow: hidden; margin-top: 2px; color: #6f6f78; font-size: 9.5px; line-height: 1.35; text-overflow: ellipsis; }
+.desk3 .position-amounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin: 0 0 10px; padding: 9px 0 0; border-top: 1px solid #1c1c21; }
+.desk3 .position-amounts div { min-width: 0; }
+.desk3 .position-amounts dt { color: #6f6f78; font-size: 9.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.desk3 .position-amounts dd { margin: 2px 0 0; color: #d6d6db; font-size: 11px; font-variant-numeric: tabular-nums; }
+.desk3 .position-amounts dd span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk3 .position-amounts dd small { display: block; color: #8b8b93; font-size: 10px; }
+.desk3 .position-costs { padding-top: 8px; border-top: 1px solid #1c1c21; color: #8b8b93; font-size: 10.5px; line-height: 1.5; }
+.desk3 .position-costs b { color: #d6d6db; }
+.desk3 .position-note { margin-top: 4px; color: #6f6f78; }
+.desk3 .position-raw { margin-top: 8px; color: #8b8b93; font-size: 10px; }
+.desk3 .position-raw summary { cursor: pointer; color: #b9b9c0; font-weight: 600; }
+.desk3 .position-raw dl { display: grid; gap: 4px; margin: 7px 0 0; }
+.desk3 .position-raw div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 8px; }
+.desk3 .position-raw dt { color: #6f6f78; }
+.desk3 .position-raw dd { overflow: hidden; margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; }
+.desk3 .position-links { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 9px; padding-top: 8px; border-top: 1px solid #1c1c21; }
+.desk3 .position-links a { color: #b9b9c0; font-size: 10.5px; font-weight: 600; text-decoration: none; }
+.desk3 .position-links a:hover { color: #fff; text-decoration: underline; }
+.desk3 .position-wait { padding: 18px 0; color: #8b8b93; font-size: 12px; }
+.desk3 .funded-stat { padding: 0; border: 0; background: none; color: #d6d6db; font-size: 11px; text-align: left; white-space: nowrap; }
+.desk3 .funded-stat b { color: #fff; }
+.desk3 .funded-stat.good b { color: #3ddc97; } .desk3 .funded-stat.bad b { color: #f26d85; }
+.desk3 button.funded-stat { display: inline-flex; align-items: center; gap: .35em; cursor: pointer; }
+.desk3 button.funded-stat:hover { color: #fff; }
+@media (max-width: 900px) {
+  .desk3 .positioncard { max-height: none; }
+  .desk3 .position-grid, .desk3 .position-amounts { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Verified testnet view: explicit source, evidence and owner controls. */
+.desk3 .modes.source { margin-left: 4px; }
+.desk3 .modes.source button { font-size: 10px; }
+.desk3 .flag.verified { background: #2a3b2f; color: #8ff0aa; }
+.desk3 .verified-tabs { flex-wrap: wrap; }
+.desk3 .verified-card { max-height: calc(100vh - 154px); overflow-y: auto; background: #08080a; box-shadow: 0 18px 50px #000c; scrollbar-width: thin; scrollbar-color: #303038 transparent; }
+.desk3 .verified-card figcaption { align-items: center; flex-wrap: wrap; }
+.desk3 .verified-source { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 2px 0 8px; color: #8b8b93; font-size: 10.5px; }
+.desk3 .verified-source b { color: #f5f5f5; font-weight: 600; }
+.desk3 .verified-spend { margin: 6px 0 10px; padding: 8px 10px; border: 1px solid #202027; border-radius: 8px; background: #0a0a0d; color: #d6d6db; font-size: 11px; }
+.desk3 .verified-spend small { display: block; margin-top: 3px; color: #8b8b93; }
+.desk3 .verified-traces { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.desk3 .verified-traces > li { padding: 9px 10px; border: 1px solid #202027; border-radius: 8px; background: #0a0a0d; }
+.desk3 .verified-traces h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0; color: #f5f5f5; font-size: 11px; }
+.desk3 .verified-traces h3 time { color: #6f6f78; font-size: 9.5px; font-weight: 400; }
+.desk3 .verified-traces > li > p { margin: 4px 0 6px; color: #8b8b93; font-size: 10px; }
+.desk3 .verified-traces ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.desk3 .verified-traces ol li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding-top: 4px; border-top: 1px solid #17171c; color: #b9b9c0; font-size: 10px; line-height: 1.4; }
+.desk3 .verified-traces ol li.veto { color: #ff9cad; }
+.desk3 .verified-traces ol li time { color: #6f6f78; font-size: 9px; white-space: nowrap; }
+.desk3 .verified-traces ol li a, .desk3 .verified-traces > li > a { grid-column: 1 / -1; color: #b9b9c0; font-size: 9.5px; font-weight: 600; text-decoration: none; }
+.desk3 .verified-traces ol li a:hover, .desk3 .verified-traces > li > a:hover { color: #fff; text-decoration: underline; }
+.desk3 .verified-table { overflow-x: auto; margin-top: 8px; }
+.desk3 .verified-table table { width: 100%; border-collapse: collapse; color: #b9b9c0; font-size: 10px; }
+.desk3 .verified-table caption { padding-bottom: 4px; color: #8b8b93; text-align: left; }
+.desk3 .verified-table th, .desk3 .verified-table td { padding: 5px 7px; border-bottom: 1px solid #1c1c21; text-align: left; white-space: nowrap; }
+.desk3 .verified-table th { color: #6f6f78; font-weight: 600; }
+.desk3 .verified-empty { padding: 10px; border: 1px solid #202027; border-radius: 8px; color: #b9b9c0; font-size: 10.5px; line-height: 1.5; }
+.desk3 .verified-empty p { margin-top: 4px; color: #8b8b93; }
+.desk3 .message-ref { display: flex; flex-wrap: wrap; gap: 3px 8px; margin-top: 3px; color: #6f6f78; font-size: 9px; }
+.desk3 .message-ref a { color: #b9b9c0; text-decoration: none; }
+.desk3 .message-ref a:hover { color: #fff; text-decoration: underline; }
+.desk3 .decision-list { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.desk3 .decision-row { padding: 9px 10px; border: 1px solid #202027; border-radius: 8px; background: #0a0a0d; }
+.desk3 .decision-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.desk3 .decision-head b { color: #f5f5f5; font-size: 11px; }
+.desk3 .decision-row > p { margin: 4px 0 6px; color: #b9b9c0; font-size: 10px; }
+.desk3 .decision-row dl { display: grid; gap: 3px; margin: 0; }
+.desk3 .decision-row dl div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 6px; color: #b9b9c0; font-size: 9.5px; }
+.desk3 .decision-row dt { color: #6f6f78; }
+.desk3 .decision-row dd { overflow: hidden; margin: 0; text-overflow: ellipsis; }
+.desk3 .decision-terms { display: grid; gap: 4px; margin: 8px 0; padding: 0; }
+.desk3 .decision-terms div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
+.desk3 .decision-terms dt { color: #6f6f78; font-size: 10px; }
+.desk3 .decision-terms dd { overflow-wrap: anywhere; margin: 0; color: #d6d6db; font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.desk3 .decision-approval .dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.desk3 .draft-note { margin-top: 8px; color: #8b8b93; font-size: 10.5px; }
+@media (max-width: 900px) {
+  .desk3 .verified-card { max-height: none; }
+  .desk3 .verified-traces ol li { grid-template-columns: minmax(0, 1fr); }
+  .desk3 .decision-row dl div, .desk3 .decision-terms div { grid-template-columns: minmax(0, 1fr); }
+}
+/* The verified report can be tall; keep the footer controls above its scroll area. */
+.desk3 .hud.bottom { z-index: 8; }
+.desk3 .hud.top { z-index: 4; }
+.desk3 .chartdock { z-index: 3; }
+/* Keep the verified header on one line at laptop widths. The source switch is
+   deliberately explicit, so the long subtitle yields before the controls do. */
+.desk3 .hud.top { gap: 11px; }
+.desk3 .event { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.desk3 .event .asset { max-width: 150px; }
+.desk3 .modes.source { flex: none; }
+.desk3 .modes.source button { padding: 4px 8px; font-size: 10px; }
+@media (max-width: 1600px) {
+  .desk3 .event small { display: none; }
+  .desk3 .powered { margin-left: 0; }
+  .desk3 .setup { font-size: 11px; }
+}
+/* At laptop widths the verified header needs a second line for the asset and
+   source description; the report starts below it so nothing is clipped. */
+.desk3 .event { flex: 0 1 auto; }
+.desk3 .event .asset, .desk3 .event .flag { flex: none; }
+@media (max-width: 1520px) {
+  .desk3.verified-mode .hud.top { flex-wrap: wrap; row-gap: 7px; }
+  .desk3.verified-mode .event { flex: 1 1 100%; order: 10; }
+  .desk3.verified-mode .chartdock { top: 108px; }
+}
+
+/* Funded SaucerSwap and the live desk total. */
+.desk3 .modes.small { flex-wrap: wrap; max-width: 560px; }
+.desk3 .desk-venues { display: grid; gap: 7px; margin: 2px 0 10px; }
+.desk3 .desk-venue { padding: 8px 10px; border: 1px solid #202027; border-radius: 8px; background: #0a0a0d; }
+.desk3 .desk-venue-head { display: flex; align-items: center; gap: 8px; }
+.desk3 .desk-venue-head b { color: #f5f5f5; font-size: 11.5px; }
+.desk3 .desk-venue-head .position-badge { padding: 2px 6px; font-size: 8.5px; }
+.desk3 .desk-venue-body { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 4px; color: #6f6f78; font-size: 10px; }
+.desk3 .desk-venue-body b { color: #d6d6db; font-weight: 600; font-variant-numeric: tabular-nums; }
+.desk3 .desk-venue-body b.gain { color: #3ddc97; } .desk3 .desk-venue-body b.loss { color: #f26d85; }
+.desk3 .desk-total-grid { margin-bottom: 10px; }
+.desk3 .position-raw ul { display: grid; gap: 4px; margin: 7px 0 0; padding-left: 16px; }
+.desk3 .position-raw li { line-height: 1.4; }

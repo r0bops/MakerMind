@@ -1,6 +1,6 @@
 import { tokenUnits, validatePriceMark } from './price-mark.mjs';
 import { positionAmounts } from './pool-price.mjs';
-import { scoreAgainstHolding } from './holding-score.mjs';
+import { scoreAgainstHolding } from './quant-scoring.mjs';
 
 const Q96 = 1n << 96n;
 const BASIS_POINTS = 10_000n;

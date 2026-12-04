@@ -1,11 +1,25 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Transaction } from 'ethers';
 import { tokenUnits } from './price-mark.mjs';
 import { transaction } from './postgres.mjs';
 import { bridgePlanHash, verifyBridgeTransfer } from './layerzero-bridge.mjs';
 
-const schema = readFileSync(new URL('./migrations/001-exposure-budget.sql', import.meta.url), 'utf8');
-const bridgeSchema = readFileSync(new URL('./migrations/003-bridge-exposure.sql', import.meta.url), 'utf8');
+// Resolve next to this package both when the decision tests run from the
+// package and when Next bundles this module from packages/dashboard.
+function migration(name) {
+  const candidates = [
+    join(process.cwd(), 'migrations', name),
+    join(process.cwd(), '..', 'decision', 'migrations', name),
+    join(process.cwd(), 'packages', 'decision', 'migrations', name),
+    join(process.env.MAKERMIND_DECISION_ROOT ?? '', 'migrations', name),
+  ];
+  const found = candidates.find((path) => path && existsSync(path));
+  if (!found) throw new Error(`Decision migration ${name} was not found`);
+  return readFileSync(found, 'utf8');
+}
+const schema = migration('001-exposure-budget.sql');
+const bridgeSchema = migration('003-bridge-exposure.sql');
 const hashFormat = /^[a-f0-9]{64}$/;
 const kinds = ['position', 'order', 'quote', 'bridge'];
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
@@ -196,16 +210,18 @@ export function reconcileExposure(pool, request) {
   return reconcileConfirmed(pool, request);
 }
 
-export function reconcileVenueShiftExposure(pool, request, { sourceTx, tokenId }) {
+export function reconcileVenueShiftExposure(pool, request, { sourceTx, tokenId, hcs = null }) {
   const { id, transactionId: destinationTx, finalAmount: exposure, expectedTermsHash } = request;
   assert(/^0x[a-f0-9]{64}$/.test(sourceTx) && /^0x[a-f0-9]{64}$/.test(destinationTx) && hashFormat.test(expectedTermsHash) &&
     id === `robinhood-testnet:uniswap-v4:shift:${sourceTx}` && tokenUnits(tokenId, 'destination position ID') > 0n &&
     tokenUnits(exposure, 'venue shift exposure') > 0n, 'Invalid verified venue shift activity');
   return reconcileConfirmed(pool, request, undefined, async (client, entry) => {
     assert(entry.kind === 'position' && entry.venue === 'robinhood-testnet:uniswap-v4', 'Venue shift does not match a Uniswap position');
+    const payload = { sourceTx, destinationTx, exposure, tokenId };
+    if (hcs) payload.hcs = hcs;
     await client.query(`INSERT INTO venue_shift_activity(owner_id, action_id, payload)
       VALUES ($1, $2, $3) ON CONFLICT(owner_id, action_id) DO NOTHING`,
-    [request.owner, id, { sourceTx, destinationTx, exposure, tokenId }]);
+    [request.owner, id, payload]);
   });
 }
 
@@ -316,6 +332,34 @@ export async function readExposureBudget(pool, owner) {
   });
 }
 
+export async function readExposureLedger(pool, owner) {
+  return locked(pool, owner, async (client, mandate) => {
+    const { rows } = await client.query(`
+      SELECT action_id, venue, kind, original_amount, amount, state, valuation_id, terms_hash,
+        transaction_id, terminal_ref, terminal_sequence
+      FROM exposure_entry WHERE owner_id = $1 ORDER BY state, action_id
+    `, [owner]);
+    const entries = rows.map((row) => ({
+      id: row.action_id, venue: row.venue, kind: row.kind,
+      originalAmount: row.original_amount, amount: row.amount, state: row.state,
+      valuation: row.valuation_id, termsHash: row.terms_hash, transactionId: row.transaction_id,
+      terminalRef: row.terminal_ref, terminalSequence: row.terminal_sequence,
+    }));
+    const sum = (predicate) => entries.filter(predicate).reduce((total, entry) => total + BigInt(entry.amount), 0n);
+    const reserved = sum((entry) => ['reserved', 'signing', 'submitted'].includes(entry.state));
+    const settled = sum((entry) => entry.state === 'live');
+    const released = entries.filter((entry) => entry.terminalRef === 'unsigned').reduce((total, entry) => total + BigInt(entry.originalAmount), 0n);
+    const used = sum((entry) => BigInt(entry.amount) > 0n);
+    const available = BigInt(mandate.capacity) - used;
+    return {
+      owner, capacity: mandate.capacity, valuation: mandate.valuation_id, validUntil: mandate.valid_until,
+      used: used.toString(), available: (available > 0n ? available : 0n).toString(),
+      reserved: reserved.toString(), settled: settled.toString(), released: released.toString(),
+      entries, observedAt: new Date().toISOString(), source: 'owner-exposure-ledger',
+    };
+  });
+}
+
 export async function readExposureAction(pool, { owner, id }) {
   const entry = await findEntry(pool, owner, id);
   if (!entry) return null;
@@ -325,4 +369,25 @@ export async function readExposureAction(pool, { owner, id }) {
 export async function readVenueShiftSettlement(pool, { owner, id }) {
   const { rows: [settlement] } = await pool.query('SELECT payload FROM venue_shift_activity WHERE owner_id = $1 AND action_id = $2', [owner, id]);
   return settlement?.payload ?? null;
+}
+
+export function recordVenueShiftAudit(pool, { owner, id }, evidence) {
+  assert(evidence.verified === true && /^0\.0\.\d+$/.test(evidence.topic) &&
+    /^[1-9]\d*$/.test(evidence.sequence), 'A verified Hedera audit is required');
+  const publication = { topic: evidence.topic, sequence: evidence.sequence };
+  return transaction(pool, async (client) => {
+    const { rows: [row] } = await client.query(
+      'SELECT payload FROM venue_shift_activity WHERE owner_id=$1 AND action_id=$2 FOR UPDATE', [owner, id]);
+    const payload = row?.payload;
+    assert(payload?.sourceTx === evidence.sourceTx && payload.destinationTx === evidence.destinationTx &&
+      (payload.hcs?.evidenceHash ?? (await findEntry(client, owner, id))?.terminal_ref) === evidence.evidenceHash,
+      'Audit differs from the recorded venue shift');
+    if (payload.hcsPublication) {
+      assert(payload.hcsPublication.topic === publication.topic && payload.hcsPublication.sequence === publication.sequence,
+        'A different audit publication is already recorded');
+      return;
+    }
+    await client.query('UPDATE venue_shift_activity SET payload=$3 WHERE owner_id=$1 AND action_id=$2',
+      [owner, id, { ...payload, hcsPublication: publication }]);
+  });
 }

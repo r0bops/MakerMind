@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Scene, { VENUE_COLOR } from './scene';
 import { PayoffChart, PriceChart } from './chart';
+import { FundedDesk, FundedPosition, SaucerswapPosition, fundedDeskSummary, fundedSummary } from './position';
+import { ExposurePanel, ScoringPanel, ShiftPanel, SourceBadge, VaultPanel, VerifiedActivity } from './verified-panels';
+import { DecisionPanel } from './decision-panel';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
 import { applyRule, loadSetup, saveSetup } from '../../lib/intent';
 import { ASSETS, assetOf } from '../../lib/assets';
+import { dedupeActivity, eventMessage, paymentSpend, validActivityEvent } from '../../lib/activity';
 import {
   ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, payoffCurve, positionValue, runPass, summary,
 } from '../../lib/desk-engine';
@@ -15,6 +19,8 @@ const MODES = {
   depeg: { short: 'USDC depeg', title: 'USDC depeg', sub: '10–13 March 2023 · recorded data, simulated fills', tag: 'BACKTEST', venue: 'uniswap', chain: 'Ethereum · recorded pool', digits: 4 },
   hims: { short: 'HIMS squeeze', title: 'HIMS weekend squeeze', sub: '29 Aug – 1 Sep 2026 · recorded data, simulated fills', tag: 'BACKTEST', venue: 'robinhood', chain: 'Robinhood Chain · recorded pool', digits: 2 },
 };
+const VERIFIED_SOURCE = { short: 'Verified testnet', title: 'Verified testnet', sub: 'Public testnet reads · no simulated fills', tag: 'VERIFIED' };
+const SIMULATED_SOURCE = { short: 'Simulation', title: 'mNVDA / mUSD', sub: 'Live price · simulated fills', tag: 'SIMULATED' };
 const AGENTS = [
   { id: 'Analyst', label: 'Analyst', role: 'market and data', tone: 'analyst' },
   { id: 'Quant', label: 'Quant', role: 'scores actions', tone: 'quant' },
@@ -67,7 +73,9 @@ function Chat({ title, sub, messages, chips, onSend, placeholder }) {
   return <aside className="talk">
     <header><b>{title}</b><Info side="left">{sub}</Info></header>
     <ol ref={box}>{messages.map((message) => <li key={message.id} className={(TONE[message.actor] ?? 'sys') + (message.veto ? ' veto' : '') + (message.ask ? ' ask' : '') + (message.mine ? ' mine' : '')}>
-      <b>{message.actor === 'Owner' ? 'You' : message.actor}<time>{message.time}</time>{message.test && <em>TEST</em>}</b><p>{message.text}</p></li>)}</ol>
+      <b>{message.actor === 'Owner' ? 'You' : message.actor}<time title={message.at ?? undefined}>{message.time}</time>{message.test && <em>TEST</em>}</b><p>{message.text}</p>
+      {(message.decisionId || message.links?.length) && <small className="message-ref">{message.decisionId && <span>decision {message.decisionId.length > 28 ? `${message.decisionId.slice(0, 14)}…${message.decisionId.slice(-8)}` : message.decisionId}</span>}
+        {message.links?.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a>)}</small>}</li>)}</ol>
     <div className="chips">{chips.map((chip) => <button type="button" key={chip.label} className={chip.tone ?? ''} onClick={() => onSend(chip.send ?? chip.label)}>{chip.label}</button>)}</div>
     <form onSubmit={submit}>
       <input value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} aria-label="Message the desk" />
@@ -109,7 +117,15 @@ function useLive(enabled, assetId) {
   state.current = { desk, market, guardrail, approval, dial, chain };
 
   // A different asset is a different desk: drop everything read for the previous one.
-  useEffect(() => { setMarket(null); setDesk(null); setShown(null); setTicks([]); setChain(null); setHistory([]); setMarkers([]); queue.current = []; }, [asset.id]);
+  useEffect(() => { setMarket(null); setDesk(null); setShown(null); setTicks([]); setChain(null); setHistory([]); setMarkers([]);
+    setActive(null); setFlow(null); setCapital(null); setLatest({}); queue.current = []; }, [asset.id]);
+  // Switching to verified (or a backtest) disposes the simulation's timers, queue and
+  // in-flight animation state. It must not keep advancing a verified total.
+  useEffect(() => {
+    if (enabled) return;
+    queue.current = [];
+    setActive(null); setFlow(null); setCapital(null); setIdle(true); setRunning(false);
+  }, [enabled]);
   useEffect(() => {
     if (!enabled) return undefined;
     let stop = false;
@@ -161,7 +177,7 @@ function useLive(enabled, assetId) {
     };
     const step = () => { timer = setTimeout(step, reveal()); };
     timer = setTimeout(step, 400);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); queue.current = []; };
   }, [enabled, say]);
 
   useEffect(() => {
@@ -233,6 +249,162 @@ function useLive(enabled, assetId) {
     chips: pending ? [{ label: 'Approve', tone: 'go' }, { label: 'Reject', tone: 'stop' }]
       : [{ label: running ? 'Pause' : 'Start', tone: running ? '' : 'go' }, { label: approval.mode === 'auto' ? 'Ask me before hedges' : 'Auto-approve' },
         { label: guardrail.label === 'Conservative' ? 'Balanced' : 'Conservative' }, dial == null ? { label: 'Inject 3% volatility' } : { label: 'Live volatility', send: 'volatility live' }],
+  };
+}
+
+// ---------------------------------------------------------------- verified testnet
+
+// The verified view is deliberately separate from the simulated desk. It never
+// starts runPass, never creates a fill, and never lets a queued animation touch
+// the position total. Its only inputs are public reads and the backend stream.
+function useVerified(enabled, assetId) {
+  const [snapshot, setSnapshot] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [messages, setMessages] = useState([{ id: 'verified-hello', actor: 'Desk', time: '', text: 'Verified testnet view. Public reads only; no simulated fill advances this capital.' }]);
+  const [active, setActive] = useState(null);
+  const [flow, setFlow] = useState(null);
+  const [latest, setLatest] = useState({});
+  const [paused, setPaused] = useState(false);
+  const [error, setError] = useState(null);
+  const [connection, setConnection] = useState('connecting');
+  const [liveStatus, setLiveStatus] = useState(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const queue = useRef([]);
+  const seen = useRef(new Set());
+  const spend = useRef(0);
+  const cap = useRef(null);
+
+  useEffect(() => {
+    if (!enabled) { setSnapshot(null); return undefined; }
+    let stop = false;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const response = await fetch(`/api/desk/verified?asset=${assetId}`, { signal: controller.signal, cache: 'no-store' });
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(body?.error ?? body?.reason ?? `Verified snapshot returned HTTP ${response.status}`);
+        if (stop) return;
+        setSnapshot(body);
+        setError(null);
+      } catch (reason) {
+        if (!stop && reason.name !== 'AbortError') setError(reason.message);
+      }
+    };
+    load();
+    const timer = setInterval(load, 30_000);
+    return () => { stop = true; controller.abort(); clearInterval(timer); };
+  }, [enabled, assetId, refreshKey]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    queue.current = [];
+    seen.current = new Set();
+    spend.current = 0;
+    cap.current = null;
+    setEvents([]);
+    setMessages([{ id: 'verified-hello', actor: 'Desk', time: '', text: 'Verified testnet view. Public reads only; no simulated fill advances this capital.' }]);
+    setActive(null);
+    setFlow(null);
+    setLatest({});
+    setPaused(false);
+    setConnection('connecting');
+    setLiveStatus(null);
+    setError(null);
+  }, [enabled, assetId]);
+
+  const owner = snapshot?.owner ?? null;
+  const vault = snapshot?.vault ?? null;
+  useEffect(() => {
+    if (!enabled || !owner) return undefined;
+    const query = new URLSearchParams({ mode: 'live', owner });
+    if (vault) query.set('vault', vault);
+    const stream = new EventSource(`/api/events?${query}`);
+    const onEvent = (message) => {
+      try {
+        const event = JSON.parse(message.data);
+        if (!validActivityEvent(event) || seen.current.has(event.id)) return;
+        seen.current.add(event.id);
+        setEvents((current) => dedupeActivity([...current, event]).slice(-300));
+        if (event.type === 'payment.settled') spend.current += Number(event.payload.amount) || 0;
+        queue.current.push(event);
+      } catch { /* Ignore malformed frames. */ }
+    };
+    const onStatus = (message) => {
+      try {
+        const status = JSON.parse(message.data);
+        setLiveStatus(status);
+        if (status.budget) cap.current = status.budget.limit;
+        if (status.owner && status.owner !== owner) {
+          // A stream for another owner is never mixed into this view.
+          stream.close();
+        }
+      } catch { /* Ignore malformed status. */ }
+    };
+    stream.addEventListener('market-event', onEvent);
+    stream.addEventListener('stream-status', onStatus);
+    stream.onopen = () => setConnection('connected');
+    stream.onerror = () => setConnection('reconnecting');
+    return () => {
+      stream.removeEventListener('market-event', onEvent);
+      stream.removeEventListener('stream-status', onStatus);
+      stream.close();
+      queue.current = [];
+    };
+  }, [enabled, owner, vault]);
+
+  useEffect(() => {
+    if (!enabled || paused) return undefined;
+    const timer = setInterval(() => {
+      const event = queue.current.shift();
+      if (!event) { setActive(null); setFlow(null); return; }
+      const line = eventMessage(event, { spend: spend.current, cap: cap.current });
+      const actor = event.actor === 'Quant engine' ? 'Quant' : event.actor;
+      setActive(actor);
+      setLatest((current) => ({ ...current, [actor]: line.text }));
+      setFlow(line.flow);
+      setMessages((current) => [...current, { id: event.id, actor, time: clock(event.at), at: event.at,
+        text: line.text, links: line.links, decisionId: event.decisionId, veto: line.veto, ask: line.ask }].slice(-200));
+    }, 650);
+    return () => clearInterval(timer);
+  }, [enabled, paused]);
+
+  const send = (raw) => {
+    const text = raw.toLowerCase();
+    const reply = (message) => setMessages((current) => [...current, { id: `${Date.now()}-${current.length}`, actor: 'Desk', time: clock(Date.now()), text: message }].slice(-200));
+    setMessages((current) => [...current, { id: `${Date.now()}-${current.length}`, actor: 'Owner', time: clock(Date.now()), text: raw, mine: true }].slice(-200));
+    if (/^(pause|stop)\b/.test(text)) { setPaused(true); return reply('Visual playback paused. This does not revoke execution on the vault; use the Vault controls for that.'); }
+    if (/^(resume|play)\b/.test(text)) { setPaused(false); return reply('Visual playback resumed.'); }
+    if (/refresh|reload/.test(text)) { setRefreshKey((value) => value + 1); return reply('Refreshing the verified snapshot. Existing receipts keep their original timestamps.'); }
+    if (/revoke|withdraw|vault/.test(text)) return reply('Vault execution and withdrawal are owner-signed actions on the Vault page. Pausing this playback cannot move or revoke capital.');
+    return reply('The verified view reads public testnet state. Try "pause" (playback), "resume", "refresh", or open the Vault controls.');
+  };
+
+  if (!enabled) return { ready: false, send, messages, events };
+  const position = snapshot?.position ?? null;
+  const funded = fundedSummary(position);
+  const total = position?.valuation?.formatted?.lpTotal == null ? 0 : Number(position.valuation.formatted.lpTotal);
+  const range = position?.position ? `${position.position.tickLower} → ${position.position.tickUpper}` : 'position read unavailable';
+  const source = snapshot?.source ?? {};
+  const observedAt = source.chain?.observedAt ?? snapshot?.observedAt ?? null;
+  const status = position?.status === 'unavailable' || !position ? 'read unavailable'
+    : position.status === 'cached' || position.stale ? 'cached snapshot'
+      : position.status === 'empty' ? 'no liquidity' : 'verified position';
+  const venue = { id: 'robinhood', name: 'Robinhood', chain: 'Robinhood Chain testnet', logo: '/logos/robinhood.svg',
+    value: total, valueText: position?.valuation?.formatted?.lpTotal == null ? 'read unavailable' : `${position.valuation.formatted.lpTotal} USDG`,
+    range: position ? `${status} · ${range}` : 'read unavailable', idleNote: status };
+  const hubMessages = liveStatus?.events ?? events.length;
+  const note = `VERIFIED TESTNET · owner ${snapshot?.owner ?? 'not read'} · vault ${snapshot?.vault ?? 'not read'} · ${status} · observed ${observedAt ? stamp(observedAt) : 'unavailable'} · source ${source.chain?.source ?? 'unavailable'}`;
+  return {
+    ready: true, verified: true, send, messages, active, latest, flow, capital: null, pending: null, running: false, dial: null,
+    hourlyVol: null, econ: null, market: null, chain: snapshot?.chain ?? null, priceAge: null, spent: spend.current, budget: cap.current,
+    setDial: () => {}, setRunning: () => {}, decide: () => {},
+    position, funded, snapshot, events, paused, setPaused, connection, error, liveStatus, total, note,
+    headLabel: position?.valuation?.formatted?.lpTotal ? `${position.valuation.formatted.lpTotal} USDG` : 'read unavailable',
+    venues: [venue], vault: 0, source, observedAt, status, hubMessages,
+    exposure: snapshot?.exposure ?? (error ? { status: 'unavailable', reason: error, source: 'owner-exposure-ledger' } : null),
+    shifts: snapshot?.shifts ?? (error ? { status: 'unavailable', reason: error, source: 'venue-settlement-journal', shifts: [] } : null),
+    scoring: snapshot?.scoring ?? (error ? { status: 'unavailable', reason: error, source: 'quant-scoring' } : null),
+    vaultState: snapshot?.vaultState ?? (error ? { live: false, error } : null), chart: null, chips: [{ label: paused ? 'Resume playback' : 'Pause playback', send: paused ? 'resume' : 'pause' }, { label: 'Refresh verified read', send: 'refresh' }],
   };
 }
 
@@ -321,44 +493,75 @@ function useBacktest(mode) {
 
 export default function Desk() {
   const [mode, setModeState] = useState('live');
+  const [source, setSourceState] = useState('simulated');
   const [tab, setTab] = useState('price');
+  const [vtab, setVtab] = useState('position');
   const [focus, setFocus] = useState(null);     // null shows all three; 'chart', 'venues' or 'agents' fills the space
   useEffect(() => { const onKey = (event) => { if (event.key === 'Escape') setFocus(null); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
-  useEffect(() => { const wanted = new URLSearchParams(window.location.search).get('mode'); if (MODES[wanted]) setModeState(wanted); }, []);
-  const setMode = (next) => { setModeState(next); window.history.replaceState(null, '', next === 'live' ? '/desk' : `/desk?mode=${next}`); };
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const wantedMode = params.get('mode');
+    const wantedSource = params.get('source');
+    if (wantedMode === 'verified') {
+      setModeState('live'); setSourceState('verified');
+      window.history.replaceState(null, '', '/desk?mode=live&source=verified');
+    } else {
+      if (MODES[wantedMode]) setModeState(wantedMode);
+      if (wantedSource === 'verified' || wantedSource === 'simulated') setSourceState(wantedSource);
+    }
+  }, []);
+  const deskUrl = (nextMode = mode, nextSource = source) => nextMode === 'live'
+    ? (nextSource === 'verified' ? '/desk?mode=live&source=verified' : '/desk')
+    : `/desk?mode=${nextMode}`;
+  const setMode = (next) => { setModeState(next); window.history.replaceState(null, '', deskUrl(next, source)); };
+  const setSource = (next) => { setSourceState(next); window.history.replaceState(null, '', deskUrl(mode, next)); };
   const [assetId, setAssetId] = useState('nvda');
   useEffect(() => { const wanted = new URLSearchParams(window.location.search).get('asset') ?? loadSetup()?.asset; if (ASSETS[wanted]) setAssetId(wanted); }, []);
   // Changing asset restarts the desk on that asset's own price.
-  const chooseAsset = (next) => { saveSetup({ ...(loadSetup() ?? {}), asset: next }); window.location.href = `/desk?asset=${next}`; };
-  const live = useLive(mode === 'live', assetId);
+  const chooseAsset = (next) => { saveSetup({ ...(loadSetup() ?? {}), asset: next }); window.location.href = `${deskUrl(mode, source)}${deskUrl(mode, source).includes('?') ? '&' : '?'}asset=${next}`; };
+  const live = useLive(mode === 'live' && source === 'simulated', assetId);
+  const verified = useVerified(mode === 'live' && source === 'verified', assetId);
   const back = useBacktest(mode);
-  const view = mode === 'live' ? live : back;
-  const config = MODES[mode];
-  const payoff = mode === 'live' && live.ready && tab === 'payoff';
+  const view = mode === 'live' ? (source === 'verified' ? verified : live) : back;
+  const baseConfig = MODES[mode];
+  const config = mode === 'live' ? { ...baseConfig, ...(source === 'verified' ? VERIFIED_SOURCE : SIMULATED_SOURCE) } : baseConfig;
+  const payoff = mode === 'live' && source === 'simulated' && live.ready && tab === 'payoff';
+  const positionTab = mode === 'live' && source === 'simulated' && live.ready && tab === 'position';
+  const saucerswapTab = mode === 'live' && source === 'simulated' && live.ready && tab === 'saucerswap';
+  const deskTab = mode === 'live' && source === 'simulated' && live.ready && tab === 'desk';
+  const funded = mode === 'live' && live.ready ? fundedSummary(live.chain?.robinhoodPosition) : null;
+  const fundedDesk = mode === 'live' && live.ready ? fundedDeskSummary(live.chain?.fundedDesk) : null;
   const deployed = payoff ? live.shown.venues.filter((venue) => positionValue(venue.position, live.shown.price) > 1) : [];
   const paying = view.flow?.kind === 'pay' || view.flow?.kind === 'data';
 
-  return <main className={`desk3 ${fonts}`}>
+  return <main className={`desk3 ${fonts}${view.verified ? ' verified-mode' : ''}`}>
     <section className={'world' + (focus ? ` focus focus-${focus}` : '')}>
       {view.ready ? <Scene view={view} focus={focus === 'chart' ? null : focus}>
         {AGENTS.map((agent) => { const speaking = view.active === agent.id || (view.pending && agent.id === 'Owner'); const to = view.flow?.from === agent.id ? view.flow.to : null;
           return <div key={agent.id} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
             <b>{agent.label}</b><small>{agent.role}</small>
             {speaking && view.latest[agent.id] && <p>{to && <i>to {to === 'all' ? 'everyone' : to === 'Owner' ? 'you' : to}</i>}{view.latest[agent.id]}</p>}</div>; })}
-        <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>{mode === 'live' && live.chain?.messages ? `${live.chain.messages.count + (live.chain.decisions?.count ?? 0)} messages on testnet` : 'message record'}</small></div>
+        <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>{view.verified ? `${view.hubMessages ?? 0} verified events` : mode === 'live' && live.chain?.messages ? `${live.chain.messages.count + (live.chain.decisions?.count ?? 0)} messages on testnet` : 'message record'}</small></div>
         <div data-anchor="agent:Data" className={'tag3 agent data' + (paying ? ' on' : '')}><b>Data service</b>
-          <small>{paying ? (view.flow.kind === 'pay' ? `x402 · paying ${view.flow.amount} ℏ` : 'x402 · paid, reading delivered') : mode === 'live' ? `x402 · ${live.spent.toFixed(3)} of ${live.budget} ℏ spent` : 'x402 · paid per reading'}</small></div>
-        {view.venues.map((venue) => <div key={venue.id} data-anchor={`venue:${venue.id}`} data-align="above" className={`tag3 venue${venue.value < 1 ? ' empty' : ''}${view.capital?.venues?.includes(venue.id) ? ' on' : ''}`} style={{ '--venue': VENUE_COLOR[venue.id] }}>
-          <span><img src={venue.logo} alt="" /><b>{venue.name}</b></span><strong>{money(venue.value)}</strong><small>{venue.value < 1 ? (venue.idleNote ?? 'nothing deployed') : venue.range}</small></div>)}
+          <small>{paying ? (view.flow.kind === 'pay' ? `x402 · paying ${view.flow.amount} ℏ` : 'x402 · paid, reading delivered')
+            : view.verified ? `x402 · ${Number(view.spent ?? 0).toFixed(4)}${view.budget ? ` of ${view.budget}` : ''} ℏ verified`
+              : mode === 'live' ? `x402 · ${live.spent.toFixed(3)} of ${live.budget} ℏ spent` : 'x402 · paid per reading'}</small></div>
+        {view.venues.map((venue) => <div key={venue.id} data-anchor={`venue:${venue.id}`} data-align="above" className={`tag3 venue${venue.value < 1 && !view.verified ? ' empty' : ''}${view.capital?.venues?.includes(venue.id) ? ' on' : ''}`} style={{ '--venue': VENUE_COLOR[venue.id] }}>
+          <span><img src={venue.logo} alt="" /><b>{venue.name}</b></span><strong>{venue.valueText ?? money(venue.value)}</strong><small>{venue.value < 1 && !view.verified ? (venue.idleNote ?? 'nothing deployed') : venue.range}</small></div>)}
         <div data-anchor="venue:vault" data-align="above" className={'tag3 venue vault' + (view.capital && (view.capital.venues.includes('vault') || ['toVault', 'fromVault'].includes(view.capital.direction)) ? ' on' : '')}>
-          <span><b>Vault</b></span><strong>{money(view.vault)}</strong><small>idle · total {money(view.total)}</small></div>
-      </Scene> : <p className="wait">{mode === 'live' ? 'Reading the live price… The price source limits requests; this can take up to a minute.' : 'Loading the recorded run…'}</p>}
+          <span><b>Vault</b></span><strong>{view.verified ? 'read-only' : money(view.vault)}</strong><small>{view.verified ? `no verified idle custody · total ${view.headLabel}` : `idle · total ${money(view.total)}`}</small></div>
+      </Scene> : <p className="wait">{mode === 'live' ? (source === 'verified' ? 'Reading the verified testnet position and owner-scoped ledger…' : 'Reading the live price… The price source limits requests; this can take up to a minute.') : 'Loading the recorded run…'}</p>}
 
       <header className="hud top">
         <Logo size={24} />
         <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
-        <div className="event"><span className={'flag ' + (mode === 'live' ? 'live' : 'rec')}>{config.tag}</span>{mode === 'live' ? <select className="asset" value={assetId} onChange={(event) => chooseAsset(event.target.value)} aria-label="Asset">{Object.values(ASSETS).map((item) => <option key={item.id} value={item.id}>{item.pair}</option>)}</select> : <b>{config.title}</b>}<small>{config.sub}</small></div>
+        {mode === 'live' && <div className="modes small source" role="group" aria-label="Desk source">
+          <button type="button" data-testid="source-verified" title="Verified testnet" className={source === 'verified' ? 'on' : ''} onClick={() => setSource('verified')}>Verified</button>
+          <button type="button" data-testid="source-simulated" title="Simulation" className={source === 'simulated' ? 'on' : ''} onClick={() => setSource('simulated')}>Simulated</button>
+        </div>}
+        <div className="event"><span className={'flag ' + (mode === 'live' && source === 'simulated' ? 'live' : mode === 'live' ? 'verified' : 'rec')}>{config.tag}</span>{mode === 'live' ? <select className="asset" value={assetId} onChange={(event) => chooseAsset(event.target.value)} aria-label="Asset">{Object.values(ASSETS).map((item) => <option key={item.id} value={item.id}>{item.pair}</option>)}</select> : <b>{config.title}</b>}<small>{config.sub}</small></div>
         <a className="setup" href="/onboard">Setup</a>
+        <a className="setup" href="/vault">Vault</a>
         <PoweredByHedera />
       </header>
 
@@ -368,21 +571,61 @@ export default function Desk() {
       </>}
       {view.ready && focus && <button type="button" className="backdrop" onClick={() => setFocus(null)} aria-label="Back to the full desk" />}
       {view.ready && focus && <button type="button" className="back" onClick={() => setFocus(null)}>← Back</button>}
-      {view.ready && <div className="chartdock" onClick={(event) => { if (!focus && !event.target.closest('button, .mm-info, input')) setFocus('chart'); }}>
-        {mode === 'live' && <div className="modes small"><button type="button" className={tab === 'price' ? 'on' : ''} onClick={() => setTab('price')}>Price and ranges</button>
-          <button type="button" className={tab === 'payoff' ? 'on' : ''} onClick={() => setTab('payoff')}>Payoff</button></div>}
-        {payoff ? <PayoffChart curve={payoffCurve(live.shown)} price={live.shown.price} lower={deployed.length ? Math.min(...deployed.map(({ position }) => position.lower)) : 0}
-          upper={deployed.length ? Math.max(...deployed.map(({ position }) => position.upper)) : 0} breakEven={live.econ.breakEven} hourlyVol={live.hourlyVol} fees={live.econ.fees} loss={live.econ.lvr} /> : <PriceChart {...view.chart} />}
+      {view.ready && <div className="chartdock" onClick={(event) => { if (!focus && !view.verified && !['position', 'saucerswap', 'desk'].includes(tab) && !event.target.closest('button, .mm-info, input, a')) setFocus('chart'); }}>
+        {mode === 'live' && source === 'simulated' && <div className="modes small"><button type="button" className={tab === 'price' ? 'on' : ''} onClick={() => setTab('price')}>Price and ranges</button>
+          <button type="button" className={tab === 'payoff' ? 'on' : ''} onClick={() => setTab('payoff')}>Payoff</button>
+          <button type="button" className={tab === 'position' ? 'on' : ''} onClick={() => setTab('position')} data-testid="funded-tab">Funded USDG/TSLA</button>
+          <button type="button" className={tab === 'saucerswap' ? 'on' : ''} onClick={() => setTab('saucerswap')} data-testid="saucerswap-tab">Funded SaucerSwap</button>
+          <button type="button" className={tab === 'desk' ? 'on' : ''} onClick={() => setTab('desk')} data-testid="funded-desk-tab">Funded desk</button></div>}
+        {view.verified && <div className="modes small verified-tabs" role="tablist" aria-label="Verified testnet evidence">
+          <button type="button" role="tab" aria-selected={vtab === 'position'} className={vtab === 'position' ? 'on' : ''} onClick={() => setVtab('position')} data-testid="verified-tab-position">Position</button>
+          <button type="button" role="tab" aria-selected={vtab === 'saucerswap'} className={vtab === 'saucerswap' ? 'on' : ''} onClick={() => setVtab('saucerswap')}>SaucerSwap</button>
+          <button type="button" role="tab" aria-selected={vtab === 'desk'} className={vtab === 'desk' ? 'on' : ''} onClick={() => setVtab('desk')}>Funded desk</button>
+          <button type="button" role="tab" aria-selected={vtab === 'activity'} className={vtab === 'saucerswap' ? <SaucerswapPosition position={view.chain?.saucerswapPosition} error={view.error} />
+          : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} />
+          : vtab === 'activity' ? 'on' : ''} onClick={() => setVtab('activity')} data-testid="verified-tab-activity">Activity</button>
+          <button type="button" role="tab" aria-selected={vtab === 'exposure'} className={vtab === 'exposure' ? 'on' : ''} onClick={() => setVtab('exposure')} data-testid="verified-tab-exposure">Exposure</button>
+          <button type="button" role="tab" aria-selected={vtab === 'shift'} className={vtab === 'shift' ? 'on' : ''} onClick={() => setVtab('shift')} data-testid="verified-tab-shift">Venue shift</button>
+          <button type="button" role="tab" aria-selected={vtab === 'vault'} className={vtab === 'vault' ? 'on' : ''} onClick={() => setVtab('vault')} data-testid="verified-tab-vault">Owner / vault</button>
+          <button type="button" role="tab" aria-selected={vtab === 'decision'} className={vtab === 'decision' ? 'on' : ''} onClick={() => setVtab('decision')} data-testid="verified-tab-decision">Decision</button>
+          <button type="button" role="tab" aria-selected={vtab === 'code'} className={vtab === 'code' ? 'on' : ''} onClick={() => setVtab('code')} data-testid="verified-tab-code">Quant code</button>
+        </div>}
+        {view.verified ? (vtab === 'saucerswap' ? <SaucerswapPosition position={view.chain?.saucerswapPosition} error={view.error} />
+          : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} />
+          : vtab === 'activity' ? <VerifiedActivity events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
+          : vtab === 'exposure' ? <ExposurePanel exposure={view.exposure} />
+            : vtab === 'shift' ? <ShiftPanel shifts={view.shifts} />
+              : vtab === 'vault' ? <VaultPanel vault={view.vaultState ? { ...view.vaultState, error: view.vaultState?.live ? null : view.snapshot?.source?.vault?.error } : null} draft={loadSetup()} />
+                : vtab === 'decision' ? <DecisionPanel owner={view.snapshot?.owner} vault={view.snapshot?.vault} />
+                  : vtab === 'code' ? <ScoringPanel scoring={view.scoring} />
+                    : <FundedPosition position={view.position} error={view.error} />)
+          : positionTab ? <FundedPosition position={live.chain?.robinhoodPosition} />
+            : saucerswapTab ? <SaucerswapPosition position={live.chain?.saucerswapPosition} />
+              : deskTab ? <FundedDesk desk={live.chain?.fundedDesk} />
+                : payoff ? <PayoffChart curve={payoffCurve(live.shown)} price={live.shown.price} lower={deployed.length ? Math.min(...deployed.map(({ position }) => position.lower)) : 0}
+              upper={deployed.length ? Math.max(...deployed.map(({ position }) => position.upper)) : 0} breakEven={live.econ.breakEven} hourlyVol={live.hourlyVol} fees={live.econ.fees} loss={live.econ.lvr} />
+              : <PriceChart {...view.chart} />}
       </div>}
 
       {view.ready && <footer className="hud bottom">
-        {mode === 'live' ? <>
+        {view.verified ? <>
+          <span className="stat live"><i className="livedot" aria-hidden="true" />Verified testnet <b>{view.position?.network?.name ?? 'Robinhood Chain'}</b> · {view.position?.asOf?.block ? `block ${view.position.asOf.block}` : 'position read unavailable'} · observed {view.observedAt ? stamp(view.observedAt) : 'unavailable'}</span>
+          <span className={'stat ' + (view.status === 'verified position' ? '' : 'loss')}>Owner <b>{view.snapshot?.owner ?? 'not read'}</b> · vault <b>{view.snapshot?.vault ?? 'not read'}</b> · <SourceBadge descriptor={view.source?.chain} label={view.status} /></span>
+          <button type="button" className="play" onClick={() => view.setPaused(!view.paused)} data-testid="playback-toggle">{view.paused ? 'Resume playback' : 'Pause playback'}</button>
+          <a className="stat" href="/vault">Vault controls · revoke execution ↗</a>
+        </> : mode === 'live' ? <>
           <label className={'dial' + (live.dial != null ? ' test' : '')}>Volatility <b>{pct(live.hourlyVol, 2)}</b> an hour{live.dial != null && <em>TEST</em>}
             <span className="slider"><input type="range" min="0" max="100" step="0.5" value={toDial(live.hourlyVol)} onChange={(event) => live.setDial(fromDial(Number(event.target.value)))} aria-label="Inject hourly volatility" />
               <i style={{ left: `${Math.min(100, Math.max(0, toDial(Math.max(live.econ.breakEven, DIAL_MIN))))}%` }} title={`Break-even ${pct(live.econ.breakEven, 2)}`} /></span>
             {live.dial != null && <button type="button" onClick={() => live.setDial(null)}>live</button>}</label>
           {live.chain?.pool && <span className="stat live"><i className="livedot" aria-hidden="true" />{assetOf(assetId).symbol} <b>{live.market.price.toFixed(2)}</b> · last trade {live.priceAge < 1 ? 'under a minute' : `${live.priceAge} min`} ago · pool volume 1h <b>${money(live.chain.pool.volume1h)}</b></span>}
           <span className="stat">Fees <b>{money(live.econ.fees, 1)}</b>/h · expected loss <b className="loss">{money(live.econ.lvr, 1)}</b>/h · break-even {pct(live.econ.breakEven, 2)}</span>
+          <button type="button" className={'stat funded-stat ' + (funded?.tone ?? '')} onClick={() => setTab('position')} data-testid="funded-summary" title="Open the funded USDG/TSLA testnet report">
+            <i className="livedot" aria-hidden="true" />{funded?.text ?? 'Funded USDG/TSLA · reading position'}
+          </button>
+          <button type="button" className={'stat funded-stat ' + (fundedDesk?.tone ?? '')} onClick={() => setTab('desk')} data-testid="funded-desk-summary" title="Open the live funded desk total">
+            <i className="livedot" aria-hidden="true" />{fundedDesk?.text ?? 'Funded desk · reading live positions'}
+          </button>
         </> : <>
           <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>
           <input className="scrub" type="range" min="0" max={back.length - 1} value={back.index} onChange={(event) => back.setIndex(Number(event.target.value))} aria-label="Timeline" />
@@ -391,8 +634,8 @@ export default function Desk() {
         <Info side="up">{view.note}</Info>
       </footer>}
     </section>
-    <Chat title="MakerMind desk" sub={mode === 'live' ? 'Type a guardrail or an approval rule, for example: "conservative", "ask me before hedges", "max 30% per action", "inject 3% volatility", "pause". The desk understands a fixed set of phrases.' : 'A recorded run. The agents replay the decisions they made on this event. Type play, pause or 2×.'}
+    <Chat title="MakerMind desk" sub={view.verified ? 'Verified testnet view: the position, activity, exposure and venue shift come from public reads. Playback can pause; only the owner can revoke execution on the vault.' : mode === 'live' ? 'Type a guardrail or an approval rule, for example: "conservative", "ask me before hedges", "max 30% per action", "inject 3% volatility", "pause". The desk understands a fixed set of phrases.' : 'A recorded run. The agents replay the decisions they made on this event. Type play, pause or 2×.'}
       messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send ?? (() => {})}
-      placeholder={mode === 'live' ? (view.pending ? 'Approve or reject…' : 'Tell the desk what to do…') : 'play · pause · 2×'} />
+      placeholder={view.verified ? 'pause · resume · refresh · vault' : mode === 'live' ? (view.pending ? 'Approve or reject…' : 'Tell the desk what to do…') : 'play · pause · 2×'} />
   </main>;
 }
