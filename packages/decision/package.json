@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "test:budget": "node --test test/exposure-budget.integration.mjs test/signal-budget.integration.mjs test/bridge-exposure.integration.mjs",
+    "test:budget": "node --test test/exposure-budget.integration.mjs test/signal-budget.integration.mjs test/bridge-exposure.integration.mjs test/saucerswap-post-only.integration.mjs",
     "replay": "node replay.mjs"
   },
   "dependencies": {

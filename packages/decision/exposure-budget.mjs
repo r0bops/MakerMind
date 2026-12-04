@@ -255,3 +255,9 @@ export async function readExposureBudget(pool, owner) {
       exposures: rows };
   });
 }
+
+export async function readExposureAction(pool, { owner, id }) {
+  const entry = await findEntry(pool, owner, id);
+  if (!entry) return null;
+  return { state: entry.state, venue: entry.venue, termsHash: entry.terms_hash, transactionId: entry.transaction_id };
+}
