@@ -11,7 +11,7 @@ export default function Home() {
       <Logo size={40} />
       <p className="line">Plug-and-play agentic market making for independent liquidity providers and bootstrapped DeFi protocols.</p>
       <ul className="venues">{VENUES.map(([name, logo]) => <li key={name}><img src={logo} alt="" />{name}</li>)}</ul>
-      <nav><a className="primary" href="/desk">Open your desk</a><a href="https://github.com/r0bops/MakerMind#readme">Scaffold HBAR template</a></nav>
+      <nav><a className="primary" href="/onboard">Open your desk</a><a href="https://github.com/r0bops/MakerMind#readme">Scaffold HBAR template</a></nav>
     </section>
   </main>;
 }

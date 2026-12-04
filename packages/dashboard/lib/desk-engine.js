@@ -119,11 +119,14 @@ export const VENUES = [
   { id: 'uniswap', name: 'Uniswap', chain: 'Sepolia', logo: '/logos/uniswap.svg', share: 0.20, flowShare: 0.20 },
 ];
 
-export function createDesk({ price, capital = 10_000, halfWidth = 0.03, totalFlow = 150_000 }) {
-  const venues = VENUES.map((venue) => {
+export function createDesk({ price, capital = 10_000, halfWidth = 0.03, totalFlow = capital * 15, shares = null }) {
+  // `shares` picks the venues: { saucerswap: 0.5, robinhood: 0.5 } leaves Uniswap unused.
+  const chosen = shares ? VENUES.map((venue) => ({ ...venue, share: shares[venue.id] ?? 0, flowShare: shares[venue.id] ?? 0 })) : VENUES;
+  const reference = liquidityFor(capital * 0.2, price * (1 - halfWidth), price * (1 + halfWidth), price);
+  const venues = chosen.map((venue) => {
     const lower = price * (1 - halfWidth), upper = price * (1 + halfWidth);
     const liquidity = liquidityFor(capital * venue.share, lower, upper, price);
-    return { ...venue, flow: totalFlow * venue.flowShare, otherLiquidity: liquidity * 49, position: { liquidity, lower, upper } };
+    return { ...venue, flow: totalFlow * venue.flowShare, otherLiquidity: Math.max(liquidity, reference) * 49, position: { liquidity, lower, upper } };
   });
   const start = venues.reduce((sum, { position }) => {
     const held = amounts(position.liquidity, position.lower, position.upper, price);
@@ -244,7 +247,7 @@ function candidates(desk, hourlyVol, guardrail) {
       const route = routeCosts(trade, hourlyVol, { urgent });
       const cost = route.routes.find(({ id }) => id === route.chosen).cost;
       list.push({ type: 'hedge', sell, size: trade, targetShare: wanted, route, urgent,
-        label: `${sell ? 'Sell' : 'Buy'} ${trade.toFixed(0)} of the stock token to hold ${Math.round(wanted * 100)}%`,
+        label: `${sell ? 'Sell' : 'Buy'} ${trade.toFixed(0)} of the asset to hold ${Math.round(wanted * 100)}%`,
         score: (unwind ? Math.max(bestNet, 1) : trade * hourlyVol * (urgent ? 1 : 0.5)) - cost - NETWORK_COST });
     }
   }
@@ -260,6 +263,7 @@ function review(action, desk, guardrail) {
   }
   if (action.type === 'shift') {
     const to = desk.venues.find(({ id }) => id === action.to);
+    if (desk.outOfSync?.[to.id]) return { status: 'VETO', reason: `${to.name}'s price is out of line with the other venues (${desk.outOfSync[to.id]}). No new liquidity goes there.` };
     if (to.share + action.share > guardrail.maxVenueShare + 1e-9) {
       return { status: 'VETO', reason: `That would put more than ${Math.round(guardrail.maxVenueShare * 100)}% on one venue.` };
     }
@@ -281,8 +285,9 @@ export const needsOwner = (action, approval) => action.type !== 'keep'
  * One pass: Analyst reads and buys data, Quant scores, Risk Officer reviews, then either the
  * Executor acts or the action waits for the owner. Returns the next desk and the events to show.
  */
-export function runPass(desk, { price, liveVol, dialVol = null, guardrail, approval, flowShares, elapsedHours = 0, at }) {
+export function runPass(desk, { price, liveVol, dialVol = null, guardrail, approval, flowShares, elapsedHours = 0, at, outOfSync = {} }) {
   const next = structuredClone(desk);
+  next.outOfSync = outOfSync;   // venues whose own price disagrees with the others: no new liquidity goes there
   next.pass += 1; next.price = price;
   if (flowShares) next.venues.forEach((venue, index) => { venue.flowShare = flowShares[index]; venue.flow = next.totalFlow * flowShares[index]; });
   const id = `pass-${next.pass}`;
@@ -366,7 +371,9 @@ export function execute(desk, action, { id, at, events, injected = false }) {
   } else if (action.type === 'redeploy') {
     const value = next.idle.base * price + next.idle.quote;
     next.idle = { base: 0, quote: 0 };
-    for (const venue of next.venues) { rebuild(venue, positionValue(venue.position, price) + value * venue.flowShare, action.halfWidth); charge(NETWORK_COST); }
+    const open = next.venues.filter((venue) => !next.outOfSync?.[venue.id] && venue.flowShare > 0);
+    const weight = open.reduce((sum, venue) => sum + venue.flowShare, 0) || 1;
+    for (const venue of next.venues) { rebuild(venue, positionValue(venue.position, price) + (open.includes(venue) ? value * venue.flowShare / weight : 0), action.halfWidth); charge(NETWORK_COST); }
     reshare();
     emit('position.changed', { venue: 'All venues', venues: next.venues.map((venue) => venue.id), direction: 'fromVault', change: 'redeploy', from: 'vault' });
   } else if (action.type === 'shift') {
