@@ -2,6 +2,8 @@
 
 What the video and the dashboard show, how each part is made real, and the order to build it in. This document is the source of truth for the demo. Where the PRD's older effort table disagrees, this wins.
 
+The order of the demo and the screen layout are in [DEMO_FLOW.md](DEMO_FLOW.md), which replaces section 11 below.
+
 Facts below were checked on 4 December 2026. Anything marked *(verify)* has not been confirmed first-hand.
 
 ## 1. What it shows
