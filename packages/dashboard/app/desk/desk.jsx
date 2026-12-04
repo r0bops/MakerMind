@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Scene, { VENUE_COLOR } from './scene';
 import { PayoffChart, PriceChart } from './chart';
-import { Logo, PoweredByHedera, fonts } from '../brand';
+import { Info, Logo, PoweredByHedera, fonts } from '../brand';
 import {
   ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, payoffCurve, positionValue, runPass, summary,
 } from '../../lib/desk-engine';
@@ -63,7 +63,7 @@ function Chat({ title, sub, messages, chips, onSend, placeholder }) {
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [messages.length]);
   const submit = (event) => { event.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(''); } };
   return <aside className="talk">
-    <header><b>{title}</b><small>{sub}</small></header>
+    <header><b>{title}</b><Info side="left">{sub}</Info></header>
     <ol ref={box}>{messages.map((message) => <li key={message.id} className={(TONE[message.actor] ?? 'sys') + (message.veto ? ' veto' : '') + (message.ask ? ' ask' : '') + (message.mine ? ' mine' : '')}>
       <b>{message.actor === 'Owner' ? 'You' : message.actor}<time>{message.time}</time>{message.test && <em>TEST</em>}</b><p>{message.text}</p></li>)}</ol>
     <div className="chips">{chips.map((chip) => <button type="button" key={chip.label} className={chip.tone ?? ''} onClick={() => onSend(chip.send ?? chip.label)}>{chip.label}</button>)}</div>
@@ -89,7 +89,7 @@ function useLive(enabled) {
   const [approval, setApproval] = useState({ mode: 'auto', ask: [] });
   const [running, setRunning] = useState(false);
   const [dial, setDial] = useState(null);
-  const [messages, setMessages] = useState([{ id: 'hello', actor: 'Desk', time: '', text: 'Tell me the guardrail and how you want to approve, then press Start. Try: "conservative", "ask me before hedges", "max 30% per action", "inject 3% volatility".' }]);
+  const [messages, setMessages] = useState([{ id: 'hello', actor: 'Desk', time: '', text: 'Set a guardrail and an approval rule, then press Start.' }]);
   const [active, setActive] = useState(null);
   const [latest, setLatest] = useState({});
   const [flow, setFlow] = useState(null);
@@ -352,16 +352,16 @@ export default function Desk() {
             <span className="slider"><input type="range" min="0" max="100" step="0.5" value={toDial(live.hourlyVol)} onChange={(event) => live.setDial(fromDial(Number(event.target.value)))} aria-label="Inject hourly volatility" />
               <i style={{ left: `${Math.min(100, Math.max(0, toDial(Math.max(live.econ.breakEven, DIAL_MIN))))}%` }} title={`Break-even ${pct(live.econ.breakEven, 2)}`} /></span>
             {live.dial != null && <button type="button" onClick={() => live.setDial(null)}>live</button>}</label>
-          <span className="stat">fees <b>{money(live.econ.fees, 1)}</b>/h · expected loss <b className="loss">{money(live.econ.lvr, 1)}</b>/h · break-even {pct(live.econ.breakEven, 2)}</span>
+          <span className="stat">Fees <b>{money(live.econ.fees, 1)}</b>/h · expected loss <b className="loss">{money(live.econ.lvr, 1)}</b>/h · break-even {pct(live.econ.breakEven, 2)}</span>
         </> : <>
           <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>
           <input className="scrub" type="range" min="0" max={back.length - 1} value={back.index} onChange={(event) => back.setIndex(Number(event.target.value))} aria-label="Timeline" />
           <time>{stamp(back.now)} UTC</time>
         </>}
-        <span className="note">{view.note}</span>
+        <Info side="up">{view.note}</Info>
       </footer>}
     </section>
-    <Chat title="MakerMind desk" sub={mode === 'live' ? 'Set guardrails, approve actions, inject volatility' : 'Recorded run. The agents replay their decisions.'}
+    <Chat title="MakerMind desk" sub={mode === 'live' ? 'Type a guardrail or an approval rule, for example: "conservative", "ask me before hedges", "max 30% per action", "inject 3% volatility", "pause". The desk understands a fixed set of phrases.' : 'A recorded run. The agents replay the decisions they made on this event. Type play, pause or 2×.'}
       messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send ?? (() => {})}
       placeholder={mode === 'live' ? (view.pending ? 'Approve or reject…' : 'Tell the desk what to do…') : 'play · pause · 2×'} />
   </main>;

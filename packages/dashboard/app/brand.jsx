@@ -21,3 +21,8 @@ export function Logo({ size = 22, href = '/' }) {
 export function PoweredByHedera() {
   return <span className="mm-powered">Powered by <img src="/logos/hedera.svg" alt="" /><b>Hedera</b></span>;
 }
+
+// Explanations live behind an information mark, not on the screen.
+export function Info({ children, side = 'right' }) {
+  return <span className={`mm-info ${side}`} tabIndex={0} role="note" aria-label="More information"><i>i</i><span>{children}</span></span>;
+}

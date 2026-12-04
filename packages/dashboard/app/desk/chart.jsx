@@ -1,5 +1,7 @@
 'use client';
 
+import { Info } from '../brand';
+
 // Two charts for the desk. Both say in words what they show.
 const W = 560, H = 205, LEFT = 8, RIGHT = 150, TOP = 10, BOTTOM = 22;
 const UP = '#3ddc97', DOWN = '#f26d85';
@@ -35,7 +37,7 @@ export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain,
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((step) => low + (high - low) * step);
 
   return <figure className="chartcard">
-    <figcaption><b>{title}</b><span>{subtitle}</span></figcaption>
+    <figcaption><b>{title}</b><Info>{subtitle}</Info></figcaption>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
       {ticks.map((tick) => <g key={tick}><line x1={LEFT} x2={plotRight} y1={y(tick)} y2={y(tick)} className="grid" /><text x={plotRight + 6} y={y(tick) + 3} className="axis">{tick.toFixed(digits)}</text></g>)}
       {active.map((range) => <g key={range.id} className="range">
@@ -78,8 +80,9 @@ export function PayoffChart({ curve, price, lower, upper, breakEven, hourlyVol }
   const here = curve.reduce((best, row) => Math.abs(row.price - price) < Math.abs(best.price - price) ? row : best);
   const paying = hourlyVol <= breakEven;
   return <figure className="chartcard">
-    <figcaption><b>What the desk is worth if the price moves</b>
-      <span>Providing liquidity is like selling an option. Fees are the premium. The shaded gap is what a move costs against simply holding.</span></figcaption>
+    <figcaption><b>Payoff: the desk against holding</b>
+      <Info>Providing liquidity is like selling an option. Fees are the premium. The shaded gap is what a move costs against simply holding. Volatility {(hourlyVol * 100).toFixed(2)}% an hour is {paying ? 'below' : 'above'} break-even {(breakEven * 100).toFixed(2)}%, so fees {paying ? 'cover' : 'do not cover'} the expected cost.</Info>
+      <em className={paying ? 'good' : 'bad'}>{paying ? 'Fees cover the risk' : 'Fees do not cover the risk'}</em></figcaption>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Payoff of the liquidity position against holding">
       {[0, 0.5, 1].map((step) => { const value = low + (high - low) * step; return <g key={step}><line x1={LEFT} x2={right} y1={y(value)} y2={y(value)} className="grid" />
         <text x={right + 6} y={y(value) + 3} className="axis">{Math.round(value).toLocaleString('en-US')}</text></g>; })}
@@ -91,7 +94,6 @@ export function PayoffChart({ curve, price, lower, upper, breakEven, hourlyVol }
       <g className="now"><line x1={x(price)} x2={x(price)} y1={TOP} y2={H - BOTTOM} /><circle cx={x(price)} cy={y(here.desk)} r="4" /><text x={x(price) + 6} y={H - BOTTOM - 6}>price now</text></g>
       {[xs[0], price, xs[1]].map((value, index) => <text key={index} x={x(value)} y={H - 6} textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'} className="axis">{value.toFixed(2)}</text>)}
     </svg>
-    <p className="key"><span><i style={{ background: '#3ddc97' }} />the desk (liquidity plus vault)</span><span><i className="dashed" />just holding the tokens</span><span><i style={{ background: '#f26d85', opacity: 0.5 }} />cost of a move</span>
-      <span className={paying ? 'good' : 'bad'}>Volatility {(hourlyVol * 100).toFixed(2)}% an hour is {paying ? 'below' : 'above'} break-even {(breakEven * 100).toFixed(2)}%: fees {paying ? 'cover' : 'do not cover'} the expected cost.</span></p>
+    <p className="key"><span><i style={{ background: '#3ddc97' }} />the desk</span><span><i className="dashed" />holding</span><span><i style={{ background: '#f26d85', opacity: 0.5 }} />cost of a move</span></p>
   </figure>;
 }
