@@ -546,3 +546,7 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard .agents b { color: var(--tone); }
 .onboard .agents li > div > span { display: block; max-width: 46ch; }
 .onboard .agents em { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.onboard .limits-edit > p { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.onboard .limits-edit > p b { color: #f5f5f5; font-weight: 500; }
+.onboard .limits-edit > p button { padding: 4px 12px; border: 1px solid #34343c; border-radius: 999px; background: none; color: #d6d6db; font: inherit; font-size: 12px; cursor: pointer; }
+.onboard .agents em a { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
