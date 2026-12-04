@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Scene, { VENUE_COLOR } from './scene';
 import {
   ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, payoffCurve, positionValue, runPass, summary,
 } from '../../lib/desk-engine';
@@ -18,7 +19,6 @@ const AGENTS = [
   { id: 'Executor', label: 'Executor', role: 'moves the capital', tone: 'executor' },
 ];
 const TONE = Object.fromEntries(AGENTS.map(({ id, tone }) => [id, tone]));
-const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3' };
 const money = (value, digits = 0) => value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const pct = (value, digits = 1) => `${(value * 100).toFixed(digits)}%`;
 const clock = (at) => new Date(at).toISOString().slice(11, 19);
@@ -48,93 +48,21 @@ function read(event) {
   return actor === 'Executor' || type.startsWith('agent.') ? null : say(payload.text ?? type, null);
 }
 
-function useSize() {
-  const ref = useRef(null);
-  const [size, setSize] = useState({ width: 600, height: 300 });
-  useLayoutEffect(() => {
-    if (!ref.current) return undefined;
-    const observer = new ResizeObserver(([entry]) => setSize({ width: Math.max(200, entry.contentRect.width), height: Math.max(120, entry.contentRect.height) }));
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, size];
-}
-
-function Chart({ lines, bands = [], markers = [], extent, format }) {
-  const [ref, { width, height }] = useSize();
-  const points = lines.flatMap(({ data }) => data);
-  const xs = extent?.x ?? [Math.min(...points.map(([x]) => x)), Math.max(...points.map(([x]) => x))];
-  const values = points.map(([, y]) => y).concat(bands.flatMap(({ lower, upper }) => [lower, upper]), extent?.y ?? []);
-  let y0 = Math.min(...values), y1 = Math.max(...values);
-  const pad = (y1 - y0 || 1) * 0.08; y0 -= pad; y1 += pad;
-  const px = (x) => 6 + (x - xs[0]) / (xs[1] - xs[0] || 1) * (width - 62);
-  const py = (y) => 8 + (1 - (y - y0) / (y1 - y0)) * (height - 16);
-  return <div className="chart" ref={ref}>{points.length > 1 && <svg width={width} height={height}>
-    {[0, 0.25, 0.5, 0.75, 1].map((step) => { const value = y0 + (y1 - y0) * step; return <g key={step}>
-      <line x1="6" x2={width - 56} y1={py(value)} y2={py(value)} className="grid" /><text x={width - 50} y={py(value) + 3} className="axis">{format(value)}</text></g>; })}
-    {bands.map((band, index) => { const left = px(Math.max(band.from, xs[0])), right = px(Math.min(band.to, xs[1])); if (right <= left) return null;
-      return <g key={index}><rect x={left} width={right - left} y={py(band.upper)} height={Math.max(1, py(band.lower) - py(band.upper))} fill={band.color} opacity={band.opacity ?? 0.07} />
-        <line x1={left} x2={right} y1={py(band.upper)} y2={py(band.upper)} stroke={band.color} strokeWidth="1.2" opacity=".85" />
-        <line x1={left} x2={right} y1={py(band.lower)} y2={py(band.lower)} stroke={band.color} strokeWidth="1.2" opacity=".85" /></g>; })}
-    {lines.map(({ id, data, color, width: stroke = 1.6, dash }) => <polyline key={id} fill="none" stroke={color} strokeWidth={stroke} strokeDasharray={dash} strokeLinejoin="round"
-      points={data.map(([x, y]) => `${px(x).toFixed(1)},${py(y).toFixed(1)}`).join(' ')} />)}
-    {markers.map((marker, index) => <g key={index} className="marker"><line x1={px(marker.x)} x2={px(marker.x)} y1="8" y2={height - 8} stroke={marker.color} />
-      <text x={px(marker.x) + 4} y={14 + (index % 3) * 11} fill={marker.color}>{marker.label}</text></g>)}
-    {lines[0]?.data.length > 0 && lines[0].dot !== false && <circle cx={px(lines[0].data.at(-1)[0])} cy={py(lines[0].data.at(-1)[1])} r="3.5" fill={lines[0].color} className="pulse" />}
-  </svg>}</div>;
-}
-
-function Agents({ active, latest, flow, pending }) {
-  const index = (id) => AGENTS.findIndex((agent) => agent.id === id);
-  return <div className="agents">
-    {AGENTS.map((agent, row) => {
-      const down = flow && index(flow.from) === row && index(flow.to) === row + 1;
-      const up = flow && flow.kind === 'veto' && row < index(flow.from) && row >= index(flow.to);
-      const data = flow && (flow.from === 'Data' || flow.to === 'Data') && agent.id === 'Analyst';
-      return <div key={agent.id} className={`agent ${agent.tone}${active === agent.id ? ' on' : ''}${pending && agent.id === 'Owner' ? ' waiting' : ''}`}>
-        <span className="node">{agent.label[0]}</span>
-        {row < AGENTS.length - 1 && <span className={'rail' + (down ? ' down' : '') + (up ? ' up' : '')}><i /></span>}
-        <div><b>{agent.label}</b><small>{agent.role}</small><p>{latest[agent.id] ?? '—'}</p></div>
-        {agent.id === 'Analyst' && <span className={'feed' + (data ? ` ${flow.kind}` : '')}>
-          <em>{data ? (flow.kind === 'pay' ? `${flow.label} →` : `← ${flow.label}`) : 'x402'}</em><span className="wire"><i /></span><b>Data</b></span>}
-      </div>;
-    })}
-  </div>;
-}
-
-function Capital({ venues, vault, total, capital, baseShare, band, note, hideMix }) {
-  const acting = (id) => capital?.venues?.includes(id);
-  return <div className="capital">
-    <div className="venues">{venues.map((venue) => <div key={venue.id} className={`venue${acting(venue.id) ? ' acting' : ''}${venue.value < 1 ? ' empty' : ''}`} style={{ '--venue': VENUE_COLOR[venue.id] }}>
-      <header><img src={venue.logo} alt="" /><div><b>{venue.name}</b><small>{venue.chain}</small></div></header>
-      <strong>{money(venue.value)}</strong>
-      <div className="share"><span style={{ width: pct(total > 0 ? venue.value / total : 0) }} /></div>
-      <small>{venue.value < 1 ? (venue.idleNote ?? 'nothing deployed') : venue.range}</small>
-      <span className={'pipe' + (acting(venue.id) && capital.direction !== 'range' ? ` ${capital.direction}` : '')}><i /></span>
-    </div>)}</div>
-    <div className={'vault' + (acting('vault') || ['toVault', 'fromVault'].includes(capital?.direction) ? ' acting' : '')}>
-      <div><small>Vault · idle</small><strong>{money(vault)}</strong></div>
-      {!hideMix && <div className="mix"><small>Stock-token share {pct(baseShare, 0)}</small><div className="band"><span style={{ left: pct(band[0], 0), width: pct(band[1] - band[0], 0) }} /><i style={{ left: pct(Math.min(1, baseShare)) }} /></div></div>}
-      <div className="right"><small>Total</small><strong>{money(total)}</strong></div>
-    </div>
-    <p className="capital-note">{note}</p>
-  </div>;
-}
-
-function Chat({ messages, chips, onSend, placeholder }) {
+function Chat({ title, sub, messages, chips, onSend, placeholder }) {
   const [text, setText] = useState('');
   const box = useRef(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [messages.length]);
   const submit = (event) => { event.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(''); } };
-  return <section className="chat">
-    <ol ref={box}>{messages.map((message) => <li key={message.id} className={(TONE[message.actor] ?? 'sys') + (message.veto ? ' veto' : '') + (message.ask ? ' ask' : '')}>
-      <time>{message.time}</time><b>{message.actor === 'Owner' ? 'You' : message.actor}</b><span>{message.text}{message.test && <em> TEST</em>}</span></li>)}</ol>
+  return <aside className="talk">
+    <header><b>{title}</b><small>{sub}</small></header>
+    <ol ref={box}>{messages.map((message) => <li key={message.id} className={(TONE[message.actor] ?? 'sys') + (message.veto ? ' veto' : '') + (message.ask ? ' ask' : '') + (message.mine ? ' mine' : '')}>
+      <b>{message.actor === 'Owner' ? 'You' : message.actor}<time>{message.time}</time>{message.test && <em>TEST</em>}</b><p>{message.text}</p></li>)}</ol>
+    <div className="chips">{chips.map((chip) => <button type="button" key={chip.label} className={chip.tone ?? ''} onClick={() => onSend(chip.send ?? chip.label)}>{chip.label}</button>)}</div>
     <form onSubmit={submit}>
-      <div className="chips">{chips.map((chip) => <button type="button" key={chip.label} className={chip.tone ?? ''} onClick={() => onSend(chip.send ?? chip.label)}>{chip.label}</button>)}</div>
       <input value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} aria-label="Message the desk" />
-      <button type="submit" aria-label="Send">↵</button>
+      <button type="submit" aria-label="Send">↑</button>
     </form>
-  </section>;
+  </aside>;
 }
 
 // ---------------------------------------------------------------- live
@@ -229,7 +157,7 @@ function useLive(enabled) {
     const number = (pattern) => { const match = text.match(pattern); return match ? Number(match[1]) : null; };
     if (desk?.pending && /^(approve|yes|ok|go)/.test(text)) return decide(true);
     if (desk?.pending && /^(reject|no|deny)/.test(text)) return decide(false);
-    say('Owner', raw);
+    say('Owner', raw, { mine: true });
     if (/^(start|run|go)\b/.test(text)) { setRunning(true); return reply('Desk started.'); }
     if (/^(pause|stop)\b/.test(text)) { setRunning(false); return reply('Desk paused. Nothing moves until you start it again.'); }
     const preset = Object.keys(GUARDRAILS).find((id) => text.includes(id));
@@ -263,7 +191,7 @@ function useLive(enabled) {
   const from = now - 25 * 60_000;
   const price = [...market.closes.filter(([time]) => time >= from && time < (ticks[0]?.[0] ?? now)), ...ticks];
   const bands = history.flatMap((entry, index) => entry.desk.venues.filter((venue) => positionValue(venue.position, entry.desk.price) > 1).map((venue) => (
-    { from: entry.at, to: history[index + 1]?.at ?? now + 60_000, lower: venue.position.lower, upper: venue.position.upper, color: VENUE_COLOR[venue.id] })));
+    { from: entry.at, to: history[index + 1]?.at ?? now + 60_000, lower: venue.position.lower, upper: venue.position.upper, color: VENUE_COLOR[venue.id], venue: venue.id })));
   const pending = desk.pending && idle ? desk.pending : null;
   return {
     ready: true, send, messages, active, latest, flow, capital, pending, running, dial, hourlyVol, econ, market, shown,
@@ -333,7 +261,7 @@ function useBacktest(mode) {
   const done = index >= run.series.length - 1;
   const value = point[6];
   const bands = derived.steps.map((entry, order) => ({ from: entry.at, to: derived.steps[order + 1]?.at ?? end, lower: entry.range.lower, upper: entry.range.upper,
-    color: VENUE_COLOR[config.venue], opacity: 0.05 + 0.17 * entry.deployed })).filter((band) => band.from <= now && band.opacity > 0.06).map((band) => ({ ...band, to: Math.min(band.to, now) }));
+    color: VENUE_COLOR[config.venue], venue: config.venue, opacity: 0.05 + 0.17 * entry.deployed })).filter((band) => band.from <= now && band.opacity > 0.06).map((band) => ({ ...band, to: Math.min(band.to, now) }));
   const all = run.series.flatMap((row) => [row[1], row[2]]);
   const send = (raw) => { const text = raw.toLowerCase();
     if (/play|start|replay/.test(text)) { if (done) setIndex(0); setPlaying(true); } else if (/pause|stop/.test(text)) setPlaying(false);
@@ -352,6 +280,7 @@ function useBacktest(mode) {
       extent: { x: [start, end], y: [Math.min(...all), Math.max(...all)] }, format: (number) => number.toFixed(config.digits === 4 ? 3 : 1) },
     venues: VENUES.map((venue) => venue.id === config.venue ? { ...venue, chain: config.chain, value: value * step.deployed, range: `${step.range.lower.toFixed(config.digits)} – ${step.range.upper.toFixed(config.digits)}` }
       : { ...venue, value: 0, idleNote: 'not in this event' }),
+    headLabel: `${mode === 'depeg' ? 'USDC' : 'HIMS'} ${point[2].toFixed(config.digits)}`,
     vault: value * (1 - step.deployed), total: value, baseShare: 0.5, band: [0.2, 0.8], hideMix: true,
     note: `${run.market} · price ${point[1].toFixed(config.digits)} · hold ${money(point[3])} · static LP ${money(point[4])} · rule-based LP ${money(point[5])}`,
     chips: [{ label: playing ? 'Pause' : done ? 'Replay' : 'Play', tone: playing ? '' : 'go' }, { label: '1×' }, { label: '2×' }, { label: '4×' }],
@@ -369,43 +298,51 @@ export default function Desk() {
   const back = useBacktest(mode);
   const view = mode === 'live' ? live : back;
   const config = MODES[mode];
-  const curve = mode === 'live' && live.ready && tab === 'payoff' ? payoffCurve(live.shown) : null;
+  const payoff = mode === 'live' && live.ready && tab === 'payoff';
+  const curve = payoff ? payoffCurve(live.shown) : null;
+  const chart = curve ? { lines: [{ id: 'desk', data: curve.map((row) => [row.price, row.desk]), color: '#4ade80' }, { id: 'hold', data: curve.map((row) => [row.price, row.hold]), color: '#8b8b93' }],
+    bands: [], markers: [{ x: live.shown.price, color: '#f5f5f5' }] } : view.chart;
+  const head = !view.ready ? '' : payoff ? 'the desk at each price' : mode === 'live' ? `NVDA ${live.market.price.toFixed(2)}` : view.headLabel;
 
-  return <main className="desk">
-    <header className="bar">
-      <a href="/" className="logo" aria-label="MakerMind"><span><i /><i /><i /></span>MakerMind</a>
-      <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{item.short}</button>)}</nav>
-      <div className="event"><span className={'tag ' + (mode === 'live' ? 'live' : 'back')}>{config.tag}</span><b>{config.title}</b><small>{config.sub}</small></div>
-      {mode !== 'live' && back.ready && <div className="scrub"><input type="range" min="0" max={back.length - 1} value={back.index} onChange={(event) => back.setIndex(Number(event.target.value))} aria-label="Timeline" /><time>{stamp(back.now)} UTC</time></div>}
-      {mode === 'live' && live.ready && <div className="scrub"><time>NVDA {live.market.price.toFixed(2)}</time></div>}
-    </header>
+  return <main className="desk3">
+    <section className="world">
+      {view.ready ? <Scene view={{ ...view, chart }}>
+        {AGENTS.map((agent) => <div key={agent.id} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${view.active === agent.id || (view.pending && agent.id === 'Owner') ? ' on' : ''}`}>
+          <b>{agent.label}</b>{(view.active === agent.id || (view.pending && agent.id === 'Owner')) && view.latest[agent.id] ? <p>{view.latest[agent.id]}</p> : null}</div>)}
+        <div data-anchor="agent:Data" className={'tag3 agent data' + (view.flow && (view.flow.from === 'Data' || view.flow.to === 'Data') ? ' on' : '')}><b>Data</b>
+          {view.flow && (view.flow.from === 'Data' || view.flow.to === 'Data') ? <p>{view.flow.kind === 'pay' ? `paid ${view.flow.label} · x402` : view.flow.label}</p> : <small>x402</small>}</div>
+        {view.venues.map((venue) => <div key={venue.id} data-anchor={`venue:${venue.id}`} className={`tag3 venue${venue.value < 1 ? ' empty' : ''}${view.capital?.venues?.includes(venue.id) ? ' on' : ''}`} style={{ '--venue': VENUE_COLOR[venue.id] }}>
+          <span><img src={venue.logo} alt="" /><b>{venue.name}</b></span><strong>{money(venue.value)}</strong><small>{venue.value < 1 ? (venue.idleNote ?? 'nothing deployed') : venue.range}</small></div>)}
+        <div data-anchor="venue:vault" className={'tag3 venue vault' + (view.capital && (view.capital.venues.includes('vault') || ['toVault', 'fromVault'].includes(view.capital.direction)) ? ' on' : '')}>
+          <span><b>Vault</b></span><strong>{money(view.vault)}</strong><small>idle · total {money(view.total)}</small></div>
+        <div data-anchor="head" className="tag3 head">{head}</div>
+      </Scene> : <p className="wait">{mode === 'live' ? 'Reading the live price…' : 'Loading the recorded run…'}</p>}
 
-    {!view.ready ? <p className="wait">{mode === 'live' ? 'Reading the live price…' : 'Loading the recorded run…'}</p> : <>
-      <section className="stage">
-        <div className="panel chart-panel">
-          <div className="panel-head">
-            {mode === 'live' ? <div className="tabs"><button type="button" className={tab === 'price' ? 'on' : ''} onClick={() => setTab('price')}>Price and ranges</button>
-              <button type="button" className={tab === 'payoff' ? 'on' : ''} onClick={() => setTab('payoff')}>Payoff</button></div> : <div className="tabs"><button type="button" className="on">Price and range</button></div>}
-            {mode === 'live' && <div className={'dial' + (live.dial != null ? ' test' : '')}>
-              <span>fees <b>{money(live.econ.fees, 1)}</b>/h</span><span>expected loss <b className="loss">{money(live.econ.lvr, 1)}</b>/h</span>
-              <label>σ <b>{pct(live.hourlyVol, 2)}</b>{live.dial != null && <em>TEST</em>}
-                <span className="slider"><input type="range" min="0" max="100" step="0.5" value={toDial(live.hourlyVol)} onChange={(event) => live.setDial(fromDial(Number(event.target.value)))} aria-label="Inject hourly volatility" />
-                  <i style={{ left: `${Math.min(100, Math.max(0, toDial(Math.max(live.econ.breakEven, DIAL_MIN))))}%` }} title={`Break-even ${pct(live.econ.breakEven, 2)}`} /></span></label>
-              {live.dial != null && <button type="button" onClick={() => live.setDial(null)}>live</button>}
-            </div>}
-          </div>
-          {curve ? <Chart lines={[{ id: 'desk', data: curve.map((row) => [row.price, row.desk]), color: '#4ade80', width: 2.2, dot: false }, { id: 'hold', data: curve.map((row) => [row.price, row.hold]), color: '#6b7280', dash: '4 4', dot: false }]}
-            markers={[{ x: live.shown.price, label: 'now', color: '#f5f5f5' }]} format={(value) => money(value)} /> : <Chart {...view.chart} />}
-          <p className="legend">{curve ? <><span><i style={{ background: '#4ade80' }} />the desk at each price</span><span><i style={{ background: '#6b7280' }} />holding the tokens</span><span>Providing liquidity is like selling an option: fees are the premium, movement is the cost.</span></>
-            : <><span><i style={{ background: '#f5f5f5' }} />price</span>{VENUES.filter((venue) => mode === 'live' || venue.id === config.venue).map((venue) => <span key={venue.id}><i className="block" style={{ background: VENUE_COLOR[venue.id] }} />{venue.name} range</span>)}</>}</p>
-        </div>
-        <div className="side">
-          <div className="panel"><Agents active={view.active} latest={view.latest} flow={view.flow} pending={view.pending} /></div>
-          <div className="panel"><Capital venues={view.venues} vault={view.vault} total={view.total} capital={view.capital} baseShare={view.baseShare} band={view.band} note={view.note} hideMix={view.hideMix} /></div>
-        </div>
-      </section>
-      <Chat messages={view.messages} chips={view.chips} onSend={view.send}
-        placeholder={mode === 'live' ? (view.pending ? 'Approve or reject…' : 'Set a guardrail or an approval rule…') : 'play · pause · 2×'} />
-    </>}
+      <header className="hud top">
+        <a href="/" className="logo" aria-label="MakerMind"><span><i /><i /><i /></span>MakerMind</a>
+        <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{item.short}</button>)}</nav>
+        <div className="event"><span className={'flag ' + (mode === 'live' ? 'live' : 'back')}>{config.tag}</span><b>{config.title}</b><small>{config.sub}</small></div>
+      </header>
+
+      {view.ready && <footer className="hud bottom">
+        {mode === 'live' ? <>
+          <div className="modes"><button type="button" className={tab === 'price' ? 'on' : ''} onClick={() => setTab('price')}>Price and ranges</button>
+            <button type="button" className={tab === 'payoff' ? 'on' : ''} onClick={() => setTab('payoff')}>Payoff</button></div>
+          <label className={'dial' + (live.dial != null ? ' test' : '')}>Volatility <b>{pct(live.hourlyVol, 2)}</b> an hour{live.dial != null && <em>TEST</em>}
+            <span className="slider"><input type="range" min="0" max="100" step="0.5" value={toDial(live.hourlyVol)} onChange={(event) => live.setDial(fromDial(Number(event.target.value)))} aria-label="Inject hourly volatility" />
+              <i style={{ left: `${Math.min(100, Math.max(0, toDial(Math.max(live.econ.breakEven, DIAL_MIN))))}%` }} title={`Break-even ${pct(live.econ.breakEven, 2)}`} /></span>
+            {live.dial != null && <button type="button" onClick={() => live.setDial(null)}>live</button>}</label>
+          <span className="stat">fees <b>{money(live.econ.fees, 1)}</b>/h · expected loss <b className="loss">{money(live.econ.lvr, 1)}</b>/h · break-even {pct(live.econ.breakEven, 2)}</span>
+        </> : <>
+          <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>
+          <input className="scrub" type="range" min="0" max={back.length - 1} value={back.index} onChange={(event) => back.setIndex(Number(event.target.value))} aria-label="Timeline" />
+          <time>{stamp(back.now)} UTC</time>
+        </>}
+        <span className="note">{view.note}</span>
+      </footer>}
+    </section>
+    <Chat title="MakerMind desk" sub={mode === 'live' ? 'Set guardrails, approve actions, inject volatility' : 'Recorded run. The agents replay their decisions.'}
+      messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send ?? (() => {})}
+      placeholder={mode === 'live' ? (view.pending ? 'Approve or reject…' : 'Tell the desk what to do…') : 'play · pause · 2×'} />
   </main>;
 }

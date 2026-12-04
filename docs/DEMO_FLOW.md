@@ -16,16 +16,16 @@ The whole demo is one page. A dropdown in the header picks the mode:
 
 The layout is identical in all three modes. Only the data source changes, and the header names the event when a backtest is playing. The mode is also kept in the address (`/desk?mode=depeg`, `/desk?mode=hims`).
 
-One black screen, no scrolling, four parts:
+The screen is a 3D space on the left and a chat rail on the right.
 
-| Part | Where | What it shows |
-|---|---|---|
-| **Chart** | Left | Price, with each venue's range drawn in that venue's colour and a marker for every action. Live mode has a second tab for the payoff curve, and the volatility slider sits in the chart header. |
-| **Agents** | Top right | Analyst, Quant, Risk Officer, You, Executor, each in its own colour with its current reasoning. A dot travels down the line when one hands to the next, back up in red on a veto, and sideways to the Data node for a payment (gold) or a reading (blue). |
-| **Capital** | Bottom right | SaucerSwap, Robinhood and Uniswap with their logos, how much is on each, and the vault. The venue where an action is happening glows, and a dot shows capital moving to or from the vault. |
-| **Chat** | Bottom | Every step in the agents' own colours. The owner types guardrails and approval rules here ("conservative", "ask me before hedges", "max 30% per action", "inject 3% volatility") and approves or rejects when asked. |
+| Part | What it shows |
+|---|---|
+| **Agents** | Five glowing nodes overhead: Analyst, Quant, Risk Officer, You, Executor, plus a Data node. The one working swells and shows its reasoning. Particles travel between them on a hand-off, back in red on a veto, and to the Data node in gold for a payment. |
+| **Venues and vault** | SaucerSwap, Robinhood and Uniswap as columns of light on the floor, with their logos. Height is the capital on each. The vault is a core in front that grows as funds come back. Capital moving is a stream of particles between them; the venue being acted on pulses. |
+| **Market** | A wall of light behind: the price, with each venue's range as a slab in that venue's colour. In live mode it can switch to the payoff curve. |
+| **Chat rail** | Every step, in the agents' colours. The owner types guardrails and approval rules here ("conservative", "ask me before hedges", "max 30% per action", "inject 3% volatility") and approves or rejects when asked. |
 
-The chat understands a fixed set of phrases; it is not a language model.
+The view sways slowly and can be dragged. The chat understands a fixed set of phrases; it is not a language model.
 
 ## 2. The walkthrough
 

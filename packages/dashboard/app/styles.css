@@ -223,142 +223,89 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
   .shadow-inputs, .shadow-results { padding: 14px; }
 }
 
-/* Demo desk: one black screen */
-.desk { position: fixed; inset: 0; display: grid; grid-template-rows: 46px minmax(0, 1fr) 156px; gap: 8px; padding: 8px 10px 10px; background: #000; color: #f5f5f5;
-  font-family: Inter, "Avenir Next", "Segoe UI", sans-serif; font-size: 12px; --line: #1c1c1f; --dim: #8b8b93; --panel: #08080a;
+/* Demo desk: a 3D space with a chat rail */
+.desk3 { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 372px; background: #000; color: #f5f5f5;
+  font-family: Inter, "Avenir Next", "Segoe UI", sans-serif; font-size: 12px; --line: #1c1c1f; --dim: #8b8b93;
   --analyst: #5aa9ff; --quant: #b08cff; --risk: #ffb454; --owner: #f5f5f5; --executor: #4ade80; --veto: #ff5d5d; }
-.desk button, .desk input { font: inherit; color: inherit; }
-.desk small { color: var(--dim); font-size: 10px; }
-.desk .wait { grid-row: 2 / 4; display: grid; place-items: center; color: var(--dim); }
-.desk .bar { display: flex; align-items: center; gap: 16px; padding: 0 6px; min-width: 0; }
-.desk .logo { display: inline-flex; align-items: center; gap: 9px; color: #fff; font-weight: 750; font-size: 14px; text-decoration: none; letter-spacing: -.02em; }
-.desk .logo span { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; gap: 2px; border-radius: 7px; background: #c4edb6; }
-.desk .logo i { width: 2px; height: 11px; border-radius: 2px; background: #0d3027; transform: rotate(24deg); }
-.desk .logo i:nth-child(2) { height: 15px; }
-.desk .modes { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
-.desk .modes button, .desk .tabs button { padding: 5px 11px; border: 0; border-radius: 6px; background: none; color: var(--dim); font-weight: 600; }
-.desk .modes button.on, .desk .tabs button.on { background: #1d1d21; color: #fff; }
-.desk .modes, .desk .modes button { white-space: nowrap; flex: none; }
-.desk .event { display: flex; align-items: baseline; gap: 9px; min-width: 0; white-space: nowrap; }
-.desk .event b { font-size: 14px; }
-.desk .event small { overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
-.desk .tag { padding: 3px 7px; border-radius: 5px; background: none; font-size: 10px; font-weight: 800; letter-spacing: .08em; }
-.desk .tag.live { color: #000; background: var(--executor); }
-.desk .tag.back { color: #000; background: var(--risk); }
-.desk .scrub { display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; font-variant-numeric: tabular-nums; color: var(--dim); }
-.desk .scrub input { width: min(26vw, 380px); accent-color: var(--risk); }
-.desk .scrub time { color: #fff; font-weight: 650; white-space: nowrap; }
+.desk3 button, .desk3 input { font: inherit; color: inherit; }
+.desk3 small { color: var(--dim); font-size: 10px; }
+.desk3 .world { position: relative; min-width: 0; overflow: hidden; }
+.desk3 .space { position: absolute; inset: 0; }
+.desk3 .space canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.desk3 .wait { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); }
 
-.desk .stage { display: grid; grid-template-columns: minmax(0, 1fr) 500px; grid-template-rows: minmax(0, 1fr); gap: 8px; min-height: 0; overflow: hidden; }
-.desk .panel { min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.desk .chart-panel { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 8px 10px; }
-.desk .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.desk .tabs { display: inline-flex; gap: 2px; }
-.desk .dial { display: flex; align-items: center; gap: 14px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.desk .dial b { color: #fff; }
-.desk .dial b.loss { color: #ff8a65; }
-.desk .dial label { display: inline-flex; align-items: center; gap: 7px; }
-.desk .dial em { padding: 1px 5px; border-radius: 4px; background: var(--risk); color: #000; font-size: 9px; font-style: normal; font-weight: 800; }
-.desk .dial.test label b { color: var(--risk); }
-.desk .dial button { padding: 2px 8px; border: 1px solid var(--line); border-radius: 5px; background: none; color: var(--dim); }
-.desk .slider { position: relative; display: inline-block; width: 150px; height: 16px; }
-.desk .slider input { width: 100%; margin: 0; accent-color: #fff; }
-.desk .dial.test .slider input { accent-color: var(--risk); }
-.desk .slider i { position: absolute; top: -2px; width: 2px; height: 20px; background: #ff8a65; pointer-events: none; }
-.desk .chart { position: relative; min-height: 0; overflow: hidden; }
-.desk .chart svg { position: absolute; inset: 0; display: block; }
-.desk .chart .grid { stroke: #141417; }
-.desk .chart .axis { fill: #5d5d66; font-size: 10px; font-variant-numeric: tabular-nums; }
-.desk .chart .marker line { stroke-width: 1; stroke-dasharray: 2 4; opacity: .7; }
-.desk .chart .marker text { font-size: 10px; font-weight: 650; }
-.desk .chart .pulse { animation: desk-pulse 1.6s ease-in-out infinite; }
-.desk .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0; color: var(--dim); font-size: 10px; }
-.desk .legend span { display: inline-flex; align-items: center; gap: 6px; }
-.desk .legend i { width: 12px; height: 2px; border-radius: 1px; }
-.desk .legend i.block { height: 8px; opacity: .45; border-radius: 2px; }
+.desk3 .tag3 { position: absolute; left: 0; top: 0; pointer-events: none; text-align: center; white-space: nowrap; will-change: transform; text-shadow: 0 0 8px #000, 0 0 2px #000; }
+.desk3 .tag3.agent { --tone: var(--dim); max-width: 230px; }
+.desk3 .tag3.analyst { --tone: var(--analyst); } .desk3 .tag3.quant { --tone: var(--quant); } .desk3 .tag3.risk { --tone: var(--risk); }
+.desk3 .tag3.owner { --tone: var(--owner); } .desk3 .tag3.executor { --tone: var(--executor); } .desk3 .tag3.data { --tone: #8fe3ff; }
+.desk3 .tag3.agent b { display: block; color: var(--tone); font-size: 12px; letter-spacing: .02em; opacity: .75; }
+.desk3 .tag3.agent.on b { opacity: 1; font-size: 13px; }
+.desk3 .tag3.agent small { display: block; opacity: .7; }
+.desk3 .tag3.agent p { margin: 4px 0 0; padding: 6px 9px; border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent); border-radius: 9px; background: rgb(0 0 0 / 72%);
+  color: #fff; font-size: 11px; line-height: 1.35; white-space: normal; width: max-content; max-width: 230px; text-align: left; backdrop-filter: blur(6px); }
+.desk3 .tag3.venue { display: grid; justify-items: center; gap: 1px; transition: opacity .3s; }
+.desk3 .tag3.venue span { display: inline-flex; align-items: center; gap: 7px; }
+.desk3 .tag3.venue img { width: 20px; height: 20px; object-fit: contain; }
+.desk3 .tag3.venue b { font-size: 12px; }
+.desk3 .tag3.venue strong { font-size: 20px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--venue, #fff); }
+.desk3 .tag3.venue.empty { opacity: .4; }
+.desk3 .tag3.venue.on strong { text-shadow: 0 0 14px var(--venue, #fff); }
+.desk3 .tag3.vault { --venue: #fff; }
+.desk3 .tag3.head { transform-origin: left; margin-left: 46px; margin-top: -8px; padding: 2px 7px; border-radius: 5px; background: #f5f5f5; color: #000; font-weight: 750; font-size: 11px; text-shadow: none; font-variant-numeric: tabular-nums; }
 
-.desk .side { display: grid; grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr); gap: 8px; min-height: 0; }
-.desk .agents { display: grid; grid-template-rows: repeat(5, minmax(0, 1fr)); height: 100%; padding: 8px 12px; }
-.desk .agent { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start; min-height: 0; --tone: var(--dim); opacity: .62; transition: opacity .25s; }
-.desk .agent.analyst { --tone: var(--analyst); } .desk .agent.quant { --tone: var(--quant); } .desk .agent.risk { --tone: var(--risk); }
-.desk .agent.owner { --tone: var(--owner); } .desk .agent.executor { --tone: var(--executor); }
-.desk .agent.on, .desk .agent.waiting { opacity: 1; }
-.desk .agent .node { z-index: 1; display: grid; place-items: center; width: 24px; height: 24px; border: 1.5px solid var(--tone); border-radius: 50%; background: #000; color: var(--tone); font-size: 11px; font-weight: 800; transition: background .2s, box-shadow .2s; }
-.desk .agent.on .node { background: var(--tone); color: #000; box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 22%, transparent), 0 0 18px var(--tone); }
-.desk .agent.waiting .node { animation: desk-pulse 1s ease-in-out infinite; box-shadow: 0 0 0 4px color-mix(in srgb, var(--risk) 30%, transparent); border-color: var(--risk); color: var(--risk); }
-.desk .agent > div { min-width: 0; }
-.desk .agent b { color: var(--tone); font-size: 12px; }
-.desk .agent small { margin-left: 7px; }
-.desk .agent p { margin: 1px 0 0; overflow: hidden; color: #d6d6db; font-size: 11px; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
-.desk .agent.on p { color: #fff; }
-.desk .rail { position: absolute; left: 12px; top: 24px; bottom: 0; width: 1.5px; background: #222226; }
-.desk .rail i { position: absolute; left: -3px; width: 7.5px; height: 7.5px; border-radius: 50%; background: var(--tone); box-shadow: 0 0 10px var(--tone); opacity: 0; }
-.desk .rail.down { background: var(--tone); } .desk .rail.down i { animation: desk-down .7s linear infinite; }
-.desk .rail.up { background: var(--veto); } .desk .rail.up i { background: var(--veto); box-shadow: 0 0 10px var(--veto); animation: desk-up .7s linear infinite; }
-.desk .feed { position: absolute; right: 0; top: 0; display: inline-flex; align-items: center; gap: 7px; color: var(--dim); font-size: 10px; }
-.desk .feed em { font-style: normal; font-variant-numeric: tabular-nums; }
-.desk .feed b { padding: 3px 8px; border: 1px solid #2a2a30; border-radius: 6px; color: #8fe3ff; font-size: 10px; }
-.desk .wire { position: relative; width: 54px; height: 1.5px; background: #222226; }
-.desk .wire i { position: absolute; top: -3px; width: 7.5px; height: 7.5px; border-radius: 50%; opacity: 0; }
-.desk .feed.pay em { color: #ffd66b; font-weight: 700; } .desk .feed.pay .wire { background: #ffd66b; }
-.desk .feed.pay .wire i { background: #ffd66b; box-shadow: 0 0 10px #ffd66b; animation: desk-right .7s linear infinite; }
-.desk .feed.info em { color: #8fe3ff; font-weight: 700; } .desk .feed.info .wire { background: #8fe3ff; }
-.desk .feed.info .wire i { background: #8fe3ff; box-shadow: 0 0 10px #8fe3ff; animation: desk-left .7s linear infinite; }
+.desk3 .hud { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 16px; padding: 14px 18px; pointer-events: none; }
+.desk3 .hud > * { pointer-events: auto; }
+.desk3 .hud.top { top: 0; background: linear-gradient(#000, transparent); }
+.desk3 .hud.bottom { bottom: 0; flex-wrap: wrap; row-gap: 8px; background: linear-gradient(transparent, #000 70%); padding-top: 34px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.desk3 .logo { display: inline-flex; align-items: center; gap: 9px; color: #fff; font-weight: 750; font-size: 14px; text-decoration: none; letter-spacing: -.02em; }
+.desk3 .logo span { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; gap: 2px; border-radius: 7px; background: #c4edb6; }
+.desk3 .logo i { width: 2px; height: 11px; border-radius: 2px; background: #0d3027; transform: rotate(24deg); }
+.desk3 .logo i:nth-child(2) { height: 15px; }
+.desk3 .modes { display: inline-flex; flex: none; padding: 3px; border: 1px solid #26262b; border-radius: 9px; background: rgb(8 8 10 / 80%); backdrop-filter: blur(8px); }
+.desk3 .modes button { padding: 5px 11px; border: 0; border-radius: 6px; background: none; color: var(--dim); font-weight: 600; white-space: nowrap; }
+.desk3 .modes button.on { background: #f5f5f5; color: #000; }
+.desk3 .event { display: flex; align-items: baseline; gap: 9px; min-width: 0; white-space: nowrap; }
+.desk3 .event b { font-size: 15px; }
+.desk3 .event small { overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.desk3 .flag { padding: 3px 7px; border-radius: 5px; color: #000; font-size: 10px; font-weight: 800; letter-spacing: .08em; }
+.desk3 .flag.live { background: var(--executor); } .desk3 .flag.back { background: var(--risk); }
+.desk3 .dial { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.desk3 .dial b, .desk3 .stat b { color: #fff; }
+.desk3 .stat b.loss { color: #ff8a65; }
+.desk3 .dial.test b { color: var(--risk); }
+.desk3 .dial em { padding: 1px 5px; border-radius: 4px; background: var(--risk); color: #000; font-size: 9px; font-style: normal; font-weight: 800; }
+.desk3 .dial button, .desk3 .play { padding: 4px 12px; border: 1px solid #2a2a30; border-radius: 999px; background: rgb(8 8 10 / 80%); color: #fff; font-weight: 650; }
+.desk3 .slider { position: relative; display: inline-block; width: 190px; height: 16px; }
+.desk3 .slider input { width: 100%; margin: 0; accent-color: #fff; }
+.desk3 .dial.test .slider input { accent-color: var(--risk); }
+.desk3 .slider i { position: absolute; top: -2px; width: 2px; height: 20px; background: #ff8a65; pointer-events: none; }
+.desk3 .scrub { flex: 1; min-width: 160px; accent-color: var(--risk); }
+.desk3 .hud time { color: #fff; font-weight: 650; white-space: nowrap; }
+.desk3 .note { flex-basis: 100%; overflow: hidden; font-size: 10px; white-space: nowrap; text-overflow: ellipsis; }
 
-.desk .capital { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 0; height: 100%; padding: 8px 10px; }
-.desk .venues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-height: 0; }
-.desk .venue { position: relative; display: grid; align-content: start; gap: 4px; padding: 8px 9px 16px; border: 1px solid var(--line); border-radius: 10px; background: #0c0c0f; transition: border-color .2s, box-shadow .2s, opacity .2s; }
-.desk .venue header { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.desk .venue img { width: 22px; height: 22px; object-fit: contain; }
-.desk .venue header div { min-width: 0; line-height: 1.15; }
-.desk .venue header b { display: block; font-size: 12px; }
-.desk .venue header small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 9px; }
-.desk .venue strong, .desk .vault strong { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.desk .venue .share { height: 3px; border-radius: 2px; background: #1c1c20; overflow: hidden; }
-.desk .venue .share span { display: block; height: 100%; background: var(--venue); transition: width .6s ease; }
-.desk .venue.empty { opacity: .42; }
-.desk .venue.acting { opacity: 1; border-color: var(--venue); box-shadow: 0 0 0 1px var(--venue), 0 0 22px color-mix(in srgb, var(--venue) 45%, transparent); }
-.desk .pipe { position: absolute; left: 50%; bottom: -1px; width: 1.5px; height: 14px; background: #222226; }
-.desk .pipe i { position: absolute; left: -3px; width: 7.5px; height: 7.5px; border-radius: 50%; background: var(--venue); box-shadow: 0 0 10px var(--venue); opacity: 0; }
-.desk .pipe.toVault, .desk .pipe.fromVault, .desk .pipe.bridge { background: var(--venue); }
-.desk .pipe.toVault i { animation: desk-down .6s linear infinite; }
-.desk .pipe.fromVault i { animation: desk-up .6s linear infinite; }
-.desk .pipe.bridge i { animation: desk-pulse .6s linear infinite; opacity: 1; top: 3px; }
-.desk .vault { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: #0c0c0f; transition: border-color .2s, box-shadow .2s; }
-.desk .vault.acting { border-color: var(--executor); box-shadow: 0 0 0 1px var(--executor), 0 0 22px color-mix(in srgb, var(--executor) 40%, transparent); }
-.desk .vault small { display: block; }
-.desk .vault .right { text-align: right; }
-.desk .mix .band { position: relative; height: 4px; margin-top: 6px; border-radius: 2px; background: #1c1c20; }
-.desk .mix .band span { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: #3a3a42; }
-.desk .mix .band i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; transition: left .5s ease; }
-.desk .capital-note { margin: 6px 2px 0; overflow: hidden; color: var(--dim); font-size: 10px; white-space: nowrap; text-overflow: ellipsis; }
-
-.desk .chat { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
-.desk .chat ol { display: grid; align-content: start; gap: 1px; margin: 0; padding: 8px 12px 4px; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: #26262b transparent; }
-.desk .chat li { display: grid; grid-template-columns: 62px 86px minmax(0, 1fr); gap: 8px; padding: 2px 0; line-height: 1.4; --tone: var(--dim); }
-.desk .chat li.analyst { --tone: var(--analyst); } .desk .chat li.quant { --tone: var(--quant); } .desk .chat li.risk { --tone: var(--risk); }
-.desk .chat li.owner { --tone: var(--owner); } .desk .chat li.executor { --tone: var(--executor); }
-.desk .chat time { color: #55555e; font-size: 10px; font-variant-numeric: tabular-nums; }
-.desk .chat li b { color: var(--tone); font-weight: 650; }
-.desk .chat li span { color: #d6d6db; }
-.desk .chat li.veto span { color: var(--veto); }
-.desk .chat li.ask span { color: var(--risk); font-weight: 650; }
-.desk .chat li.owner span { color: #fff; }
-.desk .chat li em { margin-left: 4px; padding: 0 4px; border-radius: 3px; background: var(--risk); color: #000; font-size: 9px; font-style: normal; font-weight: 800; }
-.desk .chat form { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-top: 1px solid var(--line); }
-.desk .chips { display: flex; gap: 6px; }
-.desk .chips button { padding: 6px 11px; border: 1px solid #2a2a30; border-radius: 999px; background: none; color: #d6d6db; white-space: nowrap; font-weight: 600; }
-.desk .chips button:hover { border-color: #55555e; color: #fff; }
-.desk .chips button.go { border-color: var(--executor); background: var(--executor); color: #000; }
-.desk .chips button.stop { border-color: var(--veto); color: var(--veto); }
-.desk .chat input { flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid #2a2a30; border-radius: 999px; background: #000; outline: none; }
-.desk .chat input:focus { border-color: #55555e; }
-.desk .chat input::placeholder { color: #55555e; }
-.desk .chat form > button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #f5f5f5; color: #000; font-weight: 800; }
-@keyframes desk-pulse { 50% { opacity: .35; } }
-@keyframes desk-down { from { top: -4px; opacity: 1; } to { top: calc(100% - 4px); opacity: 1; } }
-@keyframes desk-up { from { top: calc(100% - 4px); opacity: 1; } to { top: -4px; opacity: 1; } }
-@keyframes desk-right { from { left: -4px; opacity: 1; } to { left: calc(100% - 4px); opacity: 1; } }
-@keyframes desk-left { from { left: calc(100% - 4px); opacity: 1; } to { left: -4px; opacity: 1; } }
-@media (max-width: 1000px) { .desk .stage { grid-template-columns: minmax(0, 1fr); } .desk { position: static; grid-template-rows: auto; } .desk .event small { display: none; } }
-@media (prefers-reduced-motion: reduce) { .desk * { animation: none !important; } }
+.desk3 .talk { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-height: 0; border-left: 1px solid var(--line); background: #060608; }
+.desk3 .talk header { display: grid; gap: 2px; padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+.desk3 .talk header b { font-size: 14px; }
+.desk3 .talk ol { display: grid; align-content: start; gap: 10px; margin: 0; padding: 14px 14px 8px; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: #26262b transparent; }
+.desk3 .talk li { --tone: var(--dim); padding-left: 10px; border-left: 2px solid var(--tone); }
+.desk3 .talk li.analyst { --tone: var(--analyst); } .desk3 .talk li.quant { --tone: var(--quant); } .desk3 .talk li.risk { --tone: var(--risk); }
+.desk3 .talk li.owner { --tone: var(--owner); } .desk3 .talk li.executor { --tone: var(--executor); }
+.desk3 .talk li b { display: flex; align-items: baseline; gap: 8px; color: var(--tone); font-size: 11px; font-weight: 700; }
+.desk3 .talk li time { color: #55555e; font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.desk3 .talk li em { padding: 0 4px; border-radius: 3px; background: var(--risk); color: #000; font-size: 9px; font-style: normal; font-weight: 800; }
+.desk3 .talk li p { margin: 2px 0 0; color: #d6d6db; font-size: 12px; line-height: 1.45; }
+.desk3 .talk li.veto { --tone: var(--veto); } .desk3 .talk li.veto p { color: #ffb1b1; }
+.desk3 .talk li.ask p { color: var(--risk); font-weight: 650; }
+.desk3 .talk li.mine { justify-self: end; max-width: 85%; padding: 7px 11px; border: 0; border-radius: 13px 13px 3px 13px; background: #1d1d21; }
+.desk3 .talk li.mine b { display: none; } .desk3 .talk li.mine p { margin: 0; color: #fff; }
+.desk3 .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; }
+.desk3 .chips button { padding: 6px 11px; border: 1px solid #2a2a30; border-radius: 999px; background: none; color: #d6d6db; white-space: nowrap; font-weight: 600; font-size: 11px; }
+.desk3 .chips button:hover { border-color: #55555e; color: #fff; }
+.desk3 .chips button.go { border-color: var(--executor); background: var(--executor); color: #000; }
+.desk3 .chips button.stop { border-color: var(--veto); color: var(--veto); }
+.desk3 .talk form { display: flex; gap: 8px; padding: 4px 14px 16px; }
+.desk3 .talk input { flex: 1; min-width: 0; padding: 10px 14px; border: 1px solid #2a2a30; border-radius: 999px; background: #000; outline: none; }
+.desk3 .talk input:focus { border-color: #6a6a74; }
+.desk3 .talk input::placeholder { color: #55555e; }
+.desk3 .talk form button { width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: #f5f5f5; color: #000; font-weight: 800; }
+@media (max-width: 900px) { .desk3 { grid-template-columns: minmax(0, 1fr); grid-template-rows: 58vh 42vh; } .desk3 .event small { display: none; } }
