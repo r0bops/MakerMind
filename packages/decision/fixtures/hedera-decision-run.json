@@ -1,0 +1,20 @@
+{
+  "network": "hedera:testnet",
+  "scenario": "weekend-shock",
+  "snapshotBlock": 43897784,
+  "vault": "0.0.11720797",
+  "topic": "0.0.11720113",
+  "owner": "0.0.11720073",
+  "executor": "0.0.11719995",
+  "manager": "0.0.1308184",
+  "nft": "0.0.1310436",
+  "nonce": "4",
+  "terms": {
+    "serial": "488",
+    "liquidity": "101512499",
+    "amount0Min": "2984999",
+    "amount1Min": "2984999",
+    "deadline": 1796343257
+  },
+  "approvalTx": "0.0.11720073@1796342999.177836069"
+}

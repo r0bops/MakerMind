@@ -1,0 +1,51 @@
+{
+  "id": "saucerswap-v2-usdc-tstock-v1",
+  "sourceMode": "replay",
+  "network": "hedera:testnet",
+  "pool": "0.0.11720262",
+  "pair": {
+    "token0": { "id": "0.0.429274", "symbol": "USDC", "decimals": 6 },
+    "token1": { "id": "0.0.11720127", "symbol": "tSTOCK", "decimals": 6 }
+  },
+  "position": {
+    "snapshotBlock": 43897784,
+    "serial": "488",
+    "liquidity": "169187499",
+    "ticks": [-600, 600],
+    "sqrtPriceX96": "79228162514264337593543950336",
+    "sqrtPriceLowerX96": "76886731765546235930195592750",
+    "sqrtPriceUpperX96": "81640896826356156310682304526",
+    "idle": { "usdc": "0", "stock": "0" }
+  },
+  "pricePolicy": {
+    "source": "saucerswap-v2:0.0.11720262",
+    "decimals": 6,
+    "maxAgeSeconds": 60,
+    "maxDivergenceBps": 100
+  },
+  "mandate": { "maxReductionBps": 6000 },
+  "actions": [
+    { "id": "keep-position", "reduceBps": 0, "gasUsdcBaseUnits": "0", "otherCostUsdcBaseUnits": "0" },
+    { "id": "reduce-30", "reduceBps": 3000, "gasUsdcBaseUnits": "12000", "otherCostUsdcBaseUnits": "0" },
+    { "id": "reduce-60", "reduceBps": 6000, "gasUsdcBaseUnits": "12000", "otherCostUsdcBaseUnits": "0" },
+    { "id": "reduce-90", "reduceBps": 9000, "gasUsdcBaseUnits": "12000", "otherCostUsdcBaseUnits": "0" }
+  ],
+  "scenarios": [
+    {
+      "id": "weekend-shock",
+      "decisionAt": 1796341658,
+      "horizonSeconds": 86400,
+      "mark": { "source": "saucerswap-v2:0.0.11720262", "snapshot": "block:43897784", "observedAt": 1796341628, "decimals": 6, "priceBaseUnits": "1000000" },
+      "reference": { "source": "fixture:synthetic-reference", "snapshot": "weekend-shock:v1", "observedAt": 1796341628, "decimals": 6, "priceBaseUnits": "1000000" },
+      "forecast": { "usdcPerStockBaseUnits": "1250000", "feesForFullPosition": { "usdc": "20000", "stock": "4000" } }
+    },
+    {
+      "id": "quiet-market",
+      "decisionAt": 1796341658,
+      "horizonSeconds": 86400,
+      "mark": { "source": "saucerswap-v2:0.0.11720262", "snapshot": "block:43897784", "observedAt": 1796341628, "decimals": 6, "priceBaseUnits": "1000000" },
+      "reference": { "source": "fixture:synthetic-reference", "snapshot": "quiet-market:v1", "observedAt": 1796341628, "decimals": 6, "priceBaseUnits": "1000000" },
+      "forecast": { "usdcPerStockBaseUnits": "1002000", "feesForFullPosition": { "usdc": "0", "stock": "0" } }
+    }
+  ]
+}

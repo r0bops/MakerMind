@@ -1,0 +1,238 @@
+import { readFileSync } from 'node:fs';
+import { tokenUnits } from './price-mark.mjs';
+import { transaction } from './postgres.mjs';
+import { bridgePlanHash, verifyBridgeTransfer } from './layerzero-bridge.mjs';
+
+const schema = readFileSync(new URL('./migrations/001-exposure-budget.sql', import.meta.url), 'utf8');
+const bridgeSchema = readFileSync(new URL('./migrations/003-bridge-exposure.sql', import.meta.url), 'utf8');
+const hashFormat = /^[a-f0-9]{64}$/;
+const kinds = ['position', 'order', 'quote', 'bridge'];
+const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+async function locked(pool, owner, operation) {
+  return transaction(pool, async (client) => {
+    const { rows: [mandate] } = await client.query(`
+      SELECT *, valid_until > clock_timestamp() AS fresh
+      FROM exposure_mandate WHERE owner_id = $1 FOR UPDATE
+    `, [owner]);
+    assert(mandate, 'Unknown owner exposure mandate');
+    return operation(client, mandate);
+  });
+}
+
+function validateEntry({ id, venue, kind, amount }) {
+  assert(typeof id === 'string' && id.length && typeof venue === 'string' && venue.length &&
+    kinds.includes(kind) && tokenUnits(amount, 'exposure amount') > 0n, 'Invalid exposure entry');
+}
+
+const findEntry = async (client, owner, id) => (await client.query(
+  'SELECT * FROM exposure_entry WHERE owner_id = $1 AND action_id = $2', [owner, id],
+)).rows[0];
+const usedAmount = async (client, owner) => (await client.query(
+  'SELECT COALESCE(SUM(amount), 0)::text AS used FROM exposure_entry WHERE owner_id = $1', [owner],
+)).rows[0].used;
+
+export async function prepareExposureStorage(pool) {
+  await transaction(pool, async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('makermind-exposure-storage'))");
+    await client.query(schema);
+    await client.query(bridgeSchema);
+  });
+}
+
+// The starting amounts are upper bounds in USD micro-units from the same validated valuation.
+export async function initializeBudget(pool, { owner, capacity, valuation, validUntil, observed }) {
+  assert(typeof owner === 'string' && owner.length && typeof valuation === 'string' && valuation.length &&
+    tokenUnits(capacity, 'exposure capacity') > 0n && Number.isFinite(Date.parse(validUntil)), 'Invalid exposure mandate');
+  observed.forEach(validateEntry);
+  await transaction(pool, async (client) => {
+    await client.query('INSERT INTO exposure_mandate(owner_id, capacity, valuation_id, valid_until) VALUES ($1, $2, $3, $4)',
+      [owner, capacity, valuation, validUntil]);
+    for (const { id, venue, kind, amount } of observed) {
+      await client.query(`
+        INSERT INTO exposure_entry(owner_id, action_id, venue, kind, original_amount, amount, state, valuation_id)
+        VALUES ($1, $2, $3, $4, $5, $5, 'live', $6)
+      `, [owner, id, venue, kind, amount, valuation]);
+    }
+  });
+}
+
+export async function reserveExposure(pool, { owner, valuation, termsHash, ...entry }) {
+  validateEntry(entry);
+  assert(hashFormat.test(termsHash), 'Reservation requires an exact terms hash');
+  return locked(pool, owner, (client, mandate) => reserveLocked(client, mandate, { owner, valuation, termsHash, ...entry }));
+}
+
+async function reserveLocked(client, mandate, { owner, valuation, termsHash, ...entry }) {
+  const { id, venue, kind } = entry;
+  const amount = BigInt(entry.amount);
+  const existing = await findEntry(client, owner, id);
+  if (existing) {
+    assert(existing.terms_hash === termsHash && existing.valuation_id === valuation && existing.venue === venue &&
+      existing.kind === kind && BigInt(existing.original_amount) === amount, 'Action ID was already bound to different terms');
+    if (existing.state === 'reserved' && !mandate.fresh) return { accepted: false, reason: 'INVALID_VALUATION' };
+    return { accepted: existing.state === 'reserved', state: existing.state };
+  }
+  if (!mandate.fresh || mandate.valuation_id !== valuation) return { accepted: false, reason: 'INVALID_VALUATION' };
+  const position = BigInt(await usedAmount(client, owner));
+  if (position + amount > BigInt(mandate.capacity)) return { accepted: false, reason: 'EXPOSURE_LIMIT' };
+  await client.query(`
+    INSERT INTO exposure_entry(owner_id, action_id, venue, kind, original_amount, amount, state, valuation_id, terms_hash)
+    VALUES ($1, $2, $3, $4, $5, $5, 'reserved', $6, $7)
+  `, [owner, id, venue, kind, amount.toString(), valuation, termsHash]);
+  return { accepted: true, state: 'reserved' };
+}
+
+export async function reserveAfterVerifiedReduction(pool, { owner, valuation, source, destination }) {
+  const before = tokenUnits(source.beforeAmount, 'source position exposure');
+  const after = tokenUnits(source.afterAmount, 'remaining source exposure');
+  const checkpoint = tokenUnits(source.sequence, 'Hedera consensus checkpoint');
+  validateEntry(destination);
+  assert(before > after && checkpoint > 0n && hashFormat.test(destination.termsHash) && /^0x[a-f0-9]{64}$/.test(source.evidence) &&
+    destination.kind === 'position' && source.venue !== destination.venue && source.id !== destination.id, 'Invalid venue shift');
+  return locked(pool, owner, async (client, mandate) => {
+    if (mandate.valuation_id !== valuation) return { accepted: false, reason: 'INVALID_VALUATION' };
+    const current = await findEntry(client, owner, source.id);
+    assert(current?.kind === 'position' && current.venue === source.venue && current.valuation_id === valuation,
+      'Reduction evidence does not match the source position');
+    if (current.terminal_ref === source.evidence) {
+      assert(BigInt(current.amount) === after && BigInt(current.terminal_sequence) === checkpoint, 'Source receipt was already reconciled');
+    } else {
+      assert(current.state === 'live' && BigInt(current.amount) === before &&
+        checkpoint > BigInt(current.terminal_sequence ?? 0), 'Source position changed after the shift was planned');
+      await client.query(`UPDATE exposure_entry SET amount = $3, state = $4, terminal_ref = $5, terminal_sequence = $6
+        WHERE owner_id = $1 AND action_id = $2`, [owner, source.id, after.toString(), after === 0n ? 'closed' : 'live', source.evidence, source.sequence]);
+    }
+    return reserveLocked(client, mandate, { owner, valuation, ...destination });
+  });
+}
+
+export function reserveBridgeExposure(pool, { owner, id, valuation, amount, plan }) {
+  return reserveExposure(pool, { owner, id, valuation, amount, kind: 'bridge',
+    venue: `layerzero:${plan.sourceEid}`, termsHash: bridgePlanHash(plan) });
+}
+
+export async function claimExposureSigning(pool, { owner, id, termsHash }) {
+  return locked(pool, owner, async (client, mandate) => {
+    if (!mandate.fresh || BigInt(await usedAmount(client, owner)) > BigInt(mandate.capacity)) return false;
+    const result = await client.query(`
+      UPDATE exposure_entry SET state = 'signing'
+      WHERE owner_id = $1 AND action_id = $2 AND state = 'reserved' AND terms_hash = $3 AND valuation_id = $4
+    `, [owner, id, termsHash, mandate.valuation_id]);
+    return result.rowCount === 1;
+  });
+}
+
+// Persist the exact transaction reference before broadcasting. A restarted worker reconciles this ID.
+export async function recordExposureSubmission(pool, { owner, id, transactionId }) {
+  assert(typeof transactionId === 'string' && transactionId.length, 'Transaction reference is required');
+  return locked(pool, owner, async (client) => {
+    const entry = await findEntry(client, owner, id);
+    if (entry?.state === 'submitted' && entry.transaction_id === transactionId) return;
+    assert(entry?.state === 'signing', 'Only claimed signing can attach a transaction reference');
+    await client.query("UPDATE exposure_entry SET state = 'submitted', transaction_id = $3 WHERE owner_id = $1 AND action_id = $2",
+      [owner, id, transactionId]);
+  });
+}
+
+export async function releaseUnsignedExposure(pool, { owner, id }) {
+  return locked(pool, owner, async (client) => {
+    const entry = await findEntry(client, owner, id);
+    if (entry?.state === 'closed' && entry.terminal_ref === 'unsigned') return true;
+    if (entry?.state !== 'reserved') return false;
+    await client.query("UPDATE exposure_entry SET state = 'closed', amount = 0, terminal_ref = 'unsigned' WHERE owner_id = $1 AND action_id = $2",
+      [owner, id]);
+    return true;
+  });
+}
+
+// Accept only final observations from a venue reconciler. Keep outstanding exposure reserved while execution is ambiguous.
+export function reconcileExposure(pool, request) {
+  return reconcileConfirmed(pool, request);
+}
+
+export async function reconcileBridgeExposure(pool, { owner, id, ...evidence }) {
+  const verified = await verifyBridgeTransfer(evidence);
+  const termsHash = bridgePlanHash(evidence.plan);
+  if (verified.state === 'in-transit') {
+    await locked(pool, owner, async (client) => {
+      const entry = await findEntry(client, owner, id);
+      assert(entry?.kind === 'bridge' && entry.state === 'submitted' && entry.transaction_id === verified.sourceHash &&
+        entry.terms_hash === termsHash, 'Bridge evidence does not match a submitted reservation');
+    });
+  } else {
+    await reconcileConfirmed(pool, { owner, id, transactionId: verified.sourceHash, finalAmount: '0', sequence: verified.sequence,
+      evidence: `layerzero:${verified.destinationHash ?? verified.sourceHash}:${verified.guid ?? 'reverted'}` }, termsHash);
+  }
+  return verified;
+}
+
+async function reconcileConfirmed(pool, { owner, id, transactionId, finalAmount, evidence, sequence, expectedTermsHash }, bridgeHash) {
+  const amount = tokenUnits(finalAmount, 'reconciled amount');
+  const checkpoint = tokenUnits(sequence, 'venue evidence sequence');
+  assert(typeof evidence === 'string' && evidence.length && evidence !== 'unsigned' && checkpoint > 0n,
+    'Terminal venue evidence is required');
+  return locked(pool, owner, async (client) => {
+    const entry = await findEntry(client, owner, id);
+    assert(entry && entry.transaction_id === (transactionId ?? null), 'Venue evidence does not match the tracked action');
+    if (expectedTermsHash !== undefined) {
+      assert(hashFormat.test(expectedTermsHash) && entry.terms_hash === expectedTermsHash, 'Venue evidence does not match the reserved terms');
+    }
+    if (entry.kind === 'bridge') {
+      assert(bridgeHash && bridgeHash === entry.terms_hash, 'Bridge exposure requires verified destination settlement or source revert');
+    } else {
+      assert(!bridgeHash, 'Bridge evidence cannot reconcile another exposure kind');
+    }
+    if (entry.terminal_ref === evidence) {
+      assert(BigInt(entry.amount) === amount && BigInt(entry.terminal_sequence) === checkpoint,
+        'Same evidence cannot settle to two amounts or sequences');
+      return;
+    }
+    assert(entry.state === 'submitted' || entry.state === 'live', 'Execution is still unconfirmed');
+    assert(entry.terminal_sequence === null || checkpoint > BigInt(entry.terminal_sequence), 'Older venue evidence cannot replace a newer balance');
+    // Record an overrun as observed so it reduces future headroom, even if an adapter violates its bounds.
+    await client.query(
+      'UPDATE exposure_entry SET state = $3, amount = $4, terminal_ref = $5, terminal_sequence = $6 WHERE owner_id = $1 AND action_id = $2',
+      [owner, id, amount === 0n ? 'closed' : 'live', finalAmount, evidence, sequence],
+    );
+  });
+}
+
+export async function renewExposureValuation(pool, { owner, previousValuation, valuation, validUntil, observed }) {
+  assert(typeof valuation === 'string' && valuation.length && valuation !== previousValuation &&
+    Number.isFinite(Date.parse(validUntil)), 'Invalid refreshed valuation');
+  observed.forEach(({ amount }) => assert(tokenUnits(amount, 'live exposure amount') > 0n, 'Report terminal positions before revaluation'));
+  return locked(pool, owner, async (client, mandate) => {
+    assert(mandate.valuation_id === previousValuation, 'The valuation was already replaced');
+    const { rows: entries } = await client.query("SELECT action_id, state, terminal_sequence FROM exposure_entry WHERE owner_id = $1 AND state <> 'closed'", [owner]);
+    assert(!entries.some(({ state }) => state === 'signing' || state === 'submitted'), 'Reconcile outstanding transactions before revaluation');
+    const live = entries.filter(({ state }) => state === 'live');
+    const byId = new Map(observed.map((entry) => [entry.id, entry]));
+    assert(byId.size === live.length && observed.length === live.length && live.every((entry) => {
+      const item = byId.get(entry.action_id);
+      return item && tokenUnits(item.sequence, 'valuation sequence') >= BigInt(entry.terminal_sequence ?? 0);
+    }), 'Refreshed valuation must cover all live exposure at current venue checkpoints');
+    await client.query("UPDATE exposure_entry SET state = 'closed', amount = 0, terminal_ref = 'unsigned' WHERE owner_id = $1 AND state = 'reserved'", [owner]);
+    for (const { id, amount, sequence, evidence } of observed) {
+      assert(typeof evidence === 'string' && evidence.length && evidence !== 'unsigned', 'Valuation evidence is required');
+      await client.query(
+        'UPDATE exposure_entry SET amount = $3, valuation_id = $4, terminal_ref = $5, terminal_sequence = $6 WHERE owner_id = $1 AND action_id = $2',
+        [owner, id, amount, valuation, evidence, sequence],
+      );
+    }
+    await client.query('UPDATE exposure_mandate SET valuation_id = $2, valid_until = $3 WHERE owner_id = $1', [owner, valuation, validUntil]);
+  });
+}
+
+export async function readExposureBudget(pool, owner) {
+  return locked(pool, owner, async (client, mandate) => {
+    const { rows } = await client.query(`
+      SELECT kind, state, SUM(amount)::text AS amount FROM exposure_entry
+      WHERE owner_id = $1 AND amount > 0 GROUP BY kind, state
+    `, [owner]);
+    const used = rows.reduce((sum, row) => sum + BigInt(row.amount), 0n);
+    const available = BigInt(mandate.capacity) - used;
+    return { capacity: mandate.capacity, used: used.toString(), available: (available > 0n ? available : 0n).toString(),
+      exposures: rows };
+  });
+}

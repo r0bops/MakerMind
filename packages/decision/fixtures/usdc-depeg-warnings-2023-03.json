@@ -1,0 +1,23 @@
+{
+  "marketFixture": "kraken-usdc-usd-march-2023-sampled-trades",
+  "source": {
+    "api": "https://api.kraken.com/0/public/Trades",
+    "pair": "USDCUSD",
+    "sampling": "First trade at or after each UTC time, using nanosecond trade cursors."
+  },
+  "points": [
+    { "sampleAfterUtc": "2023-03-11T03:20:00Z", "tradeAtUnixNs": "1678504804712168809", "priceUsdPerUsdc": "0.98500000", "tradeId": "6713875" },
+    { "sampleAfterUtc": "2023-03-11T03:30:00Z", "tradeAtUnixNs": "1678505401072363807", "priceUsdPerUsdc": "0.97820000", "tradeId": "6714326" },
+    { "sampleAfterUtc": "2023-03-11T03:40:00Z", "tradeAtUnixNs": "1678506000425271268", "priceUsdPerUsdc": "0.94360000", "tradeId": "6715180" }
+  ],
+  "policy": {
+    "liquidity": "1700000000",
+    "lowerPrice": "0.97000000",
+    "upperPrice": "1.03000000",
+    "assumedGasUsdPerExitMicro": "12000",
+    "warnings": [
+      { "atOrBelow": "0.99500000", "totalReductionBps": 3000 },
+      { "atOrBelow": "0.98500000", "totalReductionBps": 10000 }
+    ]
+  }
+}

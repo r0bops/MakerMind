@@ -1,0 +1,18 @@
+{
+  "after": {
+    "balanceTinybars": 290000000
+  },
+  "created": "0.0.10434865@1796349272.432854034",
+  "network": "hedera:testnet",
+  "receiver": "0.0.10434865",
+  "recoveryTinybars": 10000000,
+  "schedule": "0.0.11721822",
+  "scheduledTransaction": "0.0.10434865@1796349272.432854034?scheduled",
+  "signed": "0.0.10434865@1796349346.433677150",
+  "treasury": "0.0.11721820",
+  "waiting": {
+    "balanceTinybars": 300000000,
+    "executedAt": null,
+    "signers": 1
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "source": {
+    "api": "https://api.kraken.com/0/public/Trades",
+    "pair": "USDCUSD",
+    "sampling": "First trade after the selected timestamp, one sample every six hours in the held-out window."
+  },
+  "points": [
+    {
+      "sampleAfterUtc": "2023-03-15T00:00:00Z",
+      "tradeAtUnixNs": "1678838402421335994",
+      "priceUsdPerUsdc": "0.99960000",
+      "tradeId": "6988602"
+    },
+    {
+      "sampleAfterUtc": "2023-03-15T06:00:00Z",
+      "tradeAtUnixNs": "1678860045265462800",
+      "priceUsdPerUsdc": "0.99890000",
+      "tradeId": "6989693"
+    },
+    {
+      "sampleAfterUtc": "2023-03-15T12:00:00Z",
+      "tradeAtUnixNs": "1678881600015259390",
+      "priceUsdPerUsdc": "0.99930000",
+      "tradeId": "6996853"
+    },
+    {
+      "sampleAfterUtc": "2023-03-15T18:00:00Z",
+      "tradeAtUnixNs": "1678903214399508014",
+      "priceUsdPerUsdc": "0.99940000",
+      "tradeId": "7006234"
+    },
+    {
+      "sampleAfterUtc": "2023-03-16T00:00:00Z",
+      "tradeAtUnixNs": "1678924800399842783",
+      "priceUsdPerUsdc": "0.99960000",
+      "tradeId": "7013862"
+    }
+  ]
+}

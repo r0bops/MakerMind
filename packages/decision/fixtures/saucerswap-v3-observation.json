@@ -1,0 +1,158 @@
+{
+  "capturedAt": "2026-12-04T01:20:47.987Z",
+  "testnet": {
+    "books": 503,
+    "signingDomain": 503
+  },
+  "books": [
+    {
+      "id": "5",
+      "pair": "USDT0/USDC",
+      "status": "OPEN",
+      "takerFeePips": 600,
+      "makerFeePips": 0,
+      "minNotional": "15000000",
+      "quoteVolume24h": "0",
+      "quoteTokenDecimals": 6,
+      "tapeTime": 1796347246368,
+      "fillsPast24hInSample": 0,
+      "latestFill": {
+        "timestamp": 1789937339000,
+        "price": "1.0006",
+        "amountBase": "17.88",
+        "direction": "buy",
+        "transactionHash": "0x5fc6c23eefaa1fb4a3e7576b68a0db02d3f802573b25a070e6d64155ccd6eeca"
+      },
+      "bids": 0,
+      "asks": 0
+    },
+    {
+      "id": "4",
+      "pair": "WETH/USDC",
+      "status": "OPEN",
+      "takerFeePips": 1200,
+      "makerFeePips": 0,
+      "minNotional": "15000000",
+      "quoteVolume24h": "0",
+      "quoteTokenDecimals": 6,
+      "tapeTime": 1796347246344,
+      "fillsPast24hInSample": 0,
+      "latestFill": {
+        "timestamp": 1794569085000,
+        "price": "1955.17945454545454",
+        "amountBase": "0.0165",
+        "direction": "sell",
+        "transactionHash": "0xb99e087c7df61060ac68d40207b30d6d480d3758d29aaf9be84d0c38f4a58294"
+      },
+      "bids": 0,
+      "asks": 0
+    },
+    {
+      "id": "3",
+      "pair": "WBTC/USDC",
+      "status": "OPEN",
+      "takerFeePips": 1200,
+      "makerFeePips": 0,
+      "minNotional": "15000000",
+      "quoteVolume24h": "0",
+      "quoteTokenDecimals": 6,
+      "tapeTime": 1796347246388,
+      "fillsPast24hInSample": 0,
+      "latestFill": {
+        "timestamp": 1791433269000,
+        "price": "82078.403",
+        "amountBase": "0.00022",
+        "direction": "buy",
+        "transactionHash": "0x4f7b8d794d7120e567f94ca33c389f85678b820932613926bc1bf7af7540e4d3"
+      },
+      "bids": 0,
+      "asks": 0
+    },
+    {
+      "id": "2",
+      "pair": "SAUCE/USDC",
+      "status": "OPEN",
+      "takerFeePips": 1200,
+      "makerFeePips": 0,
+      "minNotional": "15000000",
+      "quoteVolume24h": "0",
+      "quoteTokenDecimals": 6,
+      "tapeTime": 1796347246340,
+      "fillsPast24hInSample": 0,
+      "latestFill": {
+        "timestamp": 1795232734000,
+        "price": "0.00749",
+        "amountBase": "100132.3",
+        "direction": "buy",
+        "transactionHash": "0xcccb16990985ef9b27557d135b3c21bcb732a96f4b1b044cd63147f9f262d244"
+      },
+      "bids": 0,
+      "asks": 3
+    },
+    {
+      "id": "1",
+      "pair": "HBAR/USDC",
+      "status": "OPEN",
+      "takerFeePips": 1200,
+      "makerFeePips": 0,
+      "minNotional": "15000000",
+      "quoteVolume24h": "0",
+      "quoteTokenDecimals": 6,
+      "tapeTime": 1796347246377,
+      "fillsPast24hInSample": 0,
+      "latestFill": {
+        "timestamp": 1795723136000,
+        "price": "0.0545973",
+        "amountBase": "30000",
+        "direction": "sell",
+        "transactionHash": "0x2cc480e0abce10528e2d656aacd7ea053c267f1224aced54fcd4237850911a5c"
+      },
+      "bids": 3,
+      "asks": 22
+    }
+  ],
+  "quotes": [
+    {
+      "inputHbar": "350",
+      "v3": {
+        "outputToken": "0x000000000000000000000000000000000006f89a",
+        "snappedInputAmount": "35000000000",
+        "consumedInputAmount": "35000000000",
+        "expectedOutputAmount": "15785000",
+        "suggestedOutputAmount": "14995750",
+        "slippageBps": 500,
+        "fillable": true
+      },
+      "v3AfterListedTakerFeeUsdc": "15766058",
+      "v1Usdc": "17702616",
+      "v3GrossGapBps": "-1083"
+    },
+    {
+      "inputHbar": "3000",
+      "v3": {
+        "outputToken": "0x000000000000000000000000000000000006f89a",
+        "snappedInputAmount": "300000000000",
+        "consumedInputAmount": "300000000000",
+        "expectedOutputAmount": "135300000",
+        "suggestedOutputAmount": "128535000",
+        "slippageBps": 500,
+        "fillable": true
+      },
+      "v3AfterListedTakerFeeUsdc": "135137640",
+      "v1Usdc": "151632812",
+      "v3GrossGapBps": "-1077"
+    }
+  ],
+  "mainnetBlock": "0x6252b18",
+  "publicFillReceipt": {
+    "hash": "0x2cc480e0abce10528e2d656aacd7ea053c267f1224aced54fcd4237850911a5c",
+    "transactionId": "0.0.10531771-1795723126-884935063",
+    "chargedFeeTinybars": 74533709,
+    "exchangeRate": {
+      "cent_equivalent": 162500,
+      "expiration_time": 1795723200,
+      "hbar_equivalent": 30000
+    },
+    "consensusTimestamp": "1795723136.422116104"
+  }
+}

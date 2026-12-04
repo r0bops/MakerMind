@@ -1,0 +1,174 @@
+{
+  "mode": "replayed-market",
+  "chainId": 296,
+  "operator": "0.0.11721056",
+  "wallet": "0xb91096fb0bd1ebcc9c11290cbad317956e38e889",
+  "base": "0.0.11721057",
+  "quote": "0.0.11721058",
+  "baseIsToken0": true,
+  "pool": "0xe2dB1910D1e276c7A0213Af9920e3d1fa5F94458",
+  "poolId": "0.0.11721059",
+  "fee": 3000,
+  "creation": "0.0.10434865@1796344466.279369703",
+  "mint": "0.0.11721056@1796344532.102382594",
+  "fixture": "kraken-usdc-usd-march-2023-sampled-trades",
+  "speed": 1200,
+  "toleranceBps": 5,
+  "prices": [
+    {
+      "tradeId": "6691444",
+      "observed": "0.99989999",
+      "target": "0.99990000",
+      "withinTolerance": true,
+      "txId": null,
+      "observationBlock": "0x29dd94a",
+      "elapsedMs": 481,
+      "observationFrom": "mint"
+    },
+    {
+      "tradeId": "6701698",
+      "observed": "0.99819999",
+      "target": "0.99820000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344557.586617549",
+      "observationBlock": "0x29dd955",
+      "elapsedMs": 16492
+    },
+    {
+      "tradeId": "6708660",
+      "observed": "0.99199999",
+      "target": "0.99200000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344561.369883891",
+      "observationBlock": "0x29dd958",
+      "elapsedMs": 23315
+    },
+    {
+      "tradeId": "6717351",
+      "observed": "0.91499999",
+      "target": "0.91500000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344568.617872137",
+      "observationBlock": "0x29dd95b",
+      "elapsedMs": 29922
+    },
+    {
+      "tradeId": "6725432",
+      "observed": "0.94329999",
+      "target": "0.94330000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344574.973371375",
+      "observationBlock": "0x29dd95e",
+      "elapsedMs": 35538
+    },
+    {
+      "tradeId": "6736258",
+      "observed": "0.90589999",
+      "target": "0.90590000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344578.380805669",
+      "observationBlock": "0x29dd961",
+      "elapsedMs": 41333
+    },
+    {
+      "tradeId": "6745215",
+      "observed": "0.91329999",
+      "target": "0.91330000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344583.406937191",
+      "observationBlock": "0x29dd963",
+      "elapsedMs": 46100
+    },
+    {
+      "tradeId": "6755431",
+      "observed": "0.91279999",
+      "target": "0.91280000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344592.674545606",
+      "observationBlock": "0x29dd966",
+      "elapsedMs": 52149
+    },
+    {
+      "tradeId": "6769376",
+      "observed": "0.92069999",
+      "target": "0.92070000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344603.132013561",
+      "observationBlock": "0x29dd96c",
+      "elapsedMs": 63602
+    },
+    {
+      "tradeId": "6792113",
+      "observed": "0.95449999",
+      "target": "0.95450000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344612.274612933",
+      "observationBlock": "0x29dd972",
+      "elapsedMs": 76417
+    },
+    {
+      "tradeId": "6813759",
+      "observed": "0.96789999",
+      "target": "0.96790000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344626.197788301",
+      "observationBlock": "0x29dd978",
+      "elapsedMs": 88440
+    },
+    {
+      "tradeId": "6862860",
+      "observed": "0.97509999",
+      "target": "0.97510000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344642.657332093",
+      "observationBlock": "0x29dd981",
+      "elapsedMs": 106662
+    },
+    {
+      "tradeId": "6871314",
+      "observed": "0.95759999",
+      "target": "0.95760000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344663.899352601",
+      "observationBlock": "0x29dd98a",
+      "elapsedMs": 125654
+    },
+    {
+      "tradeId": "6887850",
+      "observed": "0.96809999",
+      "target": "0.96810000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344680.871220518",
+      "observationBlock": "0x29dd992",
+      "elapsedMs": 140753
+    },
+    {
+      "tradeId": "6903951",
+      "observed": "0.97069999",
+      "target": "0.97070000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344689.750243079",
+      "observationBlock": "0x29dd997",
+      "elapsedMs": 152375
+    },
+    {
+      "tradeId": "6917303",
+      "observed": "0.99139999",
+      "target": "0.99140000",
+      "withinTolerance": true,
+      "txId": "0.0.11721056@1796344697.814729531",
+      "observationBlock": "0x29dd99b",
+      "elapsedMs": 160511
+    },
+    {
+      "tradeId": "6927979",
+      "observed": "0.99139999",
+      "target": "0.99110000",
+      "withinTolerance": true,
+      "txId": null,
+      "observationBlock": "0x29dd99b",
+      "elapsedMs": 174777,
+      "observationFrom": "previous-swap"
+    }
+  ]
+}

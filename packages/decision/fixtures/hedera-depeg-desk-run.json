@@ -1,0 +1,166 @@
+{
+  "position": {
+    "serial": "495",
+    "nft": "0.0.1310436",
+    "manager": "0.0.1308184",
+    "token0": "0x0000000000000000000000000000000000b2D961",
+    "token1": "0x0000000000000000000000000000000000b2D962",
+    "fee": 3000,
+    "tickLower": -300,
+    "tickUpper": 300,
+    "liquidity": "1874498902",
+    "sqrtStart": "79224201007098469164170034228",
+    "mintedBlock": 43899555,
+    "mintHash": "0x8728eafa69956b02ac741a6ad89b3893259335aa229c82d60b8768240fdba2a6",
+    "owner": "0.0.11721194"
+  },
+  "vault": "0.0.11721194",
+  "owner": "0.0.11720073",
+  "executor": "0.0.11719995",
+  "heartbeat": {
+    "sequence": 0,
+    "txId": "0.0.11720073@1796345384.822478510"
+  },
+  "exits": [
+    {
+      "analyst": {
+        "sequence": 5,
+        "txId": "0.0.11720934@1796345406.389282773"
+      },
+      "before": "1874498902",
+      "execution": {
+        "sequence": 0,
+        "txId": "0.0.11719995@1796345412.410241870"
+      },
+      "observation": {
+        "elapsedMs": 16551,
+        "observationBlock": "0x29ddaf4",
+        "observed": "0.99199999",
+        "target": "0.99200000",
+        "tradeId": "6708660",
+        "txId": "0.0.11721056@1796345400.770323397",
+        "withinTolerance": true
+      },
+      "owner": {
+        "sequence": 0,
+        "txId": "0.0.11720073@1796345409.082533369"
+      },
+      "plan": {
+        "coordination": {
+          "analyst": "0.0.11720934",
+          "analystInbound": "0.0.11720938",
+          "confirmedSequence": 2,
+          "requestSequence": 1,
+          "risk": "0.0.11720937",
+          "riskInbound": "0.0.11720939",
+          "topic": "0.0.11720942"
+        },
+        "network": "hedera:testnet",
+        "nonce": "3",
+        "terms": {
+          "amount0Min": "10528517",
+          "amount1Min": "6056784",
+          "deadline": 1796345680,
+          "liquidity": "562349670",
+          "serial": "495"
+        },
+        "vault": "0.0.11721194"
+      },
+      "result": {
+        "approvalHash": "0xb21450ef119cdd85abec94eeb1f201bfac93c9889cdd96910d9c5d5c76062037",
+        "block": 43899641,
+        "collected": [
+          "10657282",
+          "6117964"
+        ],
+        "feesTinybar": [
+          47901000,
+          10650024
+        ],
+        "hash": "0x54097d1d21da2270a5f1d7121410001a47476affb68a77ce3eabdd63a276fcfb",
+        "remaining": "1312149232",
+        "timestamp": "1796345418.042591702",
+        "tradeAtUnixNs": "1678500011781713563",
+        "withdrawn": [
+          "10634866",
+          "6117964"
+        ]
+      },
+      "risk": {
+        "sequence": 6,
+        "txId": "0.0.11720937@1796345410.975730995"
+      },
+      "tick": -81
+    },
+    {
+      "analyst": {
+        "sequence": 7,
+        "txId": "0.0.11720934@1796345425.628071154"
+      },
+      "before": "1312149232",
+      "execution": {
+        "sequence": 0,
+        "txId": "0.0.11719995@1796345429.989474564"
+      },
+      "observation": {
+        "elapsedMs": 33548,
+        "observationBlock": "0x29ddafc",
+        "observed": "0.98499999",
+        "target": "0.98500000",
+        "tradeId": "6713875",
+        "txId": "0.0.11721056@1796345419.390375571",
+        "withinTolerance": true
+      },
+      "owner": {
+        "sequence": 0,
+        "txId": "0.0.11720073@1796345425.759178094"
+      },
+      "plan": {
+        "coordination": {
+          "analyst": "0.0.11720934",
+          "analystInbound": "0.0.11720938",
+          "confirmedSequence": 2,
+          "requestSequence": 1,
+          "risk": "0.0.11720937",
+          "riskInbound": "0.0.11720939",
+          "topic": "0.0.11720942"
+        },
+        "network": "hedera:testnet",
+        "nonce": "4",
+        "terms": {
+          "amount0Min": "29192745",
+          "amount1Min": "9559523",
+          "deadline": 1796345680,
+          "liquidity": "1312149232",
+          "serial": "495"
+        },
+        "vault": "0.0.11721194"
+      },
+      "result": {
+        "approvalHash": "0x282475b40d619bc6ff89ea8a0384406bf65fbdb3239dd6b2a4d10cd0d2dacba3",
+        "block": 43899650,
+        "collected": [
+          "29501682",
+          "9656084"
+        ],
+        "feesTinybar": [
+          44873472,
+          10651704
+        ],
+        "hash": "0x3df218aa92dd8077544d173c718f09a8553a0db6723e2737524e642f6f2bd7e0",
+        "remaining": "0",
+        "timestamp": "1796345435.946562104",
+        "tradeAtUnixNs": "1678504804712168809",
+        "withdrawn": [
+          "29487621",
+          "9656084"
+        ]
+      },
+      "risk": {
+        "sequence": 8,
+        "txId": "0.0.11720937@1796345427.249721369"
+      },
+      "tick": -152
+    }
+  ]
+}
