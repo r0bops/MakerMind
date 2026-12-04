@@ -114,6 +114,8 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .stream-state i { width: 8px; height: 8px; border-radius: 50%; background: #d4a042; }
 .stream-state.connected i { background: #2f9d66; box-shadow: 0 0 0 3px #e1f3e8; }
 .stream-state.reconnecting i { background: #d66c50; }
+.stream-mode { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: 12px; }
+.stream-mode select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fbfcfa; color: var(--ink); }
 .stream-source-status { margin-top: 10px; color: var(--muted); font-size: 11px; }
 .agent-lanes { display: grid; gap: 8px; margin-top: 16px; }
 .agent-lane { display: grid; grid-template-columns: minmax(100px, .22fr) minmax(0, 1fr); gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; background: #fbfcfa; }

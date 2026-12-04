@@ -5,6 +5,7 @@ import signal from '../../../../decision/fixtures/hedera-x402-signal-run.json';
 import venueReplay from '../../../../decision/fixtures/saucerswap-replay.json';
 import { replayDecision } from '../../../../decision/replay.mjs';
 import { formatUnits } from 'ethers';
+import { hederaActivity } from '../../../lib/hedera-activity.js';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -81,7 +82,9 @@ function replayEvents() {
 
 export async function GET(request) {
   const encoder = new TextEncoder();
-  const events = replayEvents();
+  const live = new URL(request.url).searchParams.get('mode') === 'live';
+  const poll = live ? hederaActivity() : null;
+  const events = live ? [] : replayEvents();
   const frames = events.flatMap((item) => {
     if (!['proposal', 'score', 'risk.verdict', 'execution.receipt', 'hedge.updated', 'payment.settled'].includes(item.type)) return [item];
     return [
@@ -93,20 +96,40 @@ export async function GET(request) {
   let playback;
   let keepAlive;
   let cancelled = false;
+  const upstream = new AbortController();
   const clearTimers = () => {
     cancelled = true;
+    upstream.abort();
     clearInterval(playback);
+    clearTimeout(playback);
     clearInterval(keepAlive);
   };
   const body = new ReadableStream({
     start(controller) {
       const send = (name, value) => controller.enqueue(encoder.encode(`event: ${name}\ndata: ${JSON.stringify(value)}\n\n`));
-      send('stream-status', { source: 'replayed-receipts', producers: { analyst: 'pending', riskOfficer: 'pending', executor: 'pending', x402: 'receipt-only', bridge: 'pending' } });
-      let index = 0;
-      playback = setInterval(() => {
-        if (index >= frames.length) { clearInterval(playback); return; }
-        send('market-event', frames[index++]);
-      }, 300);
+      if (poll) {
+        let priorStatus;
+        const tick = async () => {
+          const { events, producers, budget } = await poll(upstream.signal);
+          if (cancelled) return;
+          const state = { source: 'hedera-mirror-node', producers, budget };
+          const status = JSON.stringify(state);
+          if (status !== priorStatus) {
+            send('stream-status', state);
+            priorStatus = status;
+          }
+          for (const item of events) send('market-event', item);
+          playback = setTimeout(tick, 4000);
+        };
+        void tick();
+      } else {
+        send('stream-status', { source: 'replayed-receipts', producers: { analyst: 'pending', riskOfficer: 'pending', executor: 'pending', x402: 'receipt-only', bridge: 'pending' } });
+        let index = 0;
+        playback = setInterval(() => {
+          if (index >= frames.length) { clearInterval(playback); return; }
+          send('market-event', frames[index++]);
+        }, 300);
+      }
       keepAlive = setInterval(() => controller.enqueue(encoder.encode(': keep-alive\n\n')), 15_000);
       request.signal.addEventListener('abort', () => {
         if (cancelled) return;

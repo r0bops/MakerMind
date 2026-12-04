@@ -6,13 +6,13 @@ import {
 } from '@hiero-ledger/sdk';
 import { Interface, ZeroAddress, formatUnits } from 'ethers';
 import { sizeHedge } from './hedge.mjs';
+import { HEDGE_ABI, V2_HEDGE_ROUTER as V2, hederaAddress as addr, hedgeSwapInput, hedgeValueBps, verifyHedgeReceipts } from './hedge-receipt.mjs';
 import { parsePrice, priceForSqrt } from './pool-price.mjs';
 import { canonical } from './trail.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const RELAY = 'https://testnet.hashio.io/api';
 const V1 = '0.0.19264';
-const V2 = '0.0.1414040';
 const FACTORY = '0.0.1197038';
 const OWNER = '0.0.11720073';
 const market = JSON.parse(readFileSync(new URL('./fixtures/hedera-depeg-market-run.json', import.meta.url), 'utf8'));
@@ -23,20 +23,17 @@ const mandate = { decimals: 6, targetBaseBps: 6000, bandBps: 500, slippageBps: 2
   stressMoveBps: 1000, inputIncrement: '1000', maxInput: '10000000' };
 
 const abi = new Interface([
+  ...HEDGE_ABI,
   'function owner() view returns(address)',
-  'function withdrawInventory(uint256 amount0,uint256 amount1)',
   'function balanceOf(address) view returns(uint256)',
   'function allowance(address,address) view returns(uint256)',
   'function factory() view returns(address)',
   'function getPair(address,address) view returns(address)',
   'function getPool(address,address,uint24) view returns(address)',
   'function slot0() view returns(uint160,int24,uint16,uint16,uint16,uint8,bool)',
-  'function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns(uint256)',
-  'event Swap(address indexed sender,address indexed recipient,int256 amount0,int256 amount1,uint160 sqrtPriceX96,uint128 liquidity,int24 tick)',
 ]);
 
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
-const addr = (id) => '0x' + BigInt(id.split('.')[2]).toString(16).padStart(40, '0');
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const nativeId = (id) => id.replace('@', '-').replace(/\.(\d{9})$/, '-$1');
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -80,8 +77,7 @@ async function indexed(fn, label) {
 }
 
 function swapInput(amount, minimum, deadline, buy = false) {
-  const [base, quote] = pair.map(addr);
-  return [buy ? quote : base, buy ? base : quote, 3000, addr(desk.vault), deadline, amount, minimum, 0];
+  return hedgeSwapInput(market, desk.vault, amount, minimum, deadline, buy);
 }
 
 export async function buildHedgeReplayPlan(block, wallet, reference) {
@@ -149,38 +145,20 @@ function contract(id, method, args, gas) {
 async function reconcile(plan, receipts) {
   const [withdrawal, swap] = await Promise.all([indexed(() => txResult(receipts.withdrawal), 'withdrawal receipt'),
     indexed(() => txResult(receipts.swap), 'swap receipt')]);
-  const { input, minOutput } = plan.decision.selected;
-  const [owner, ownerNative] = [plan.ownerWallet, addr(OWNER)];
+  const { paid, output } = verifyHedgeReceipts({ plan, receipts, withdrawal, swap, market, vault: desk.vault });
+  const owner = plan.ownerWallet;
   const vault = addr(desk.vault);
-  assert([withdrawal, swap].every(({ result, from }) => result === 'SUCCESS' && [owner, ownerNative].some((id) => same(from, id))) &&
-    same(withdrawal.to, vault) && same(swap.to, addr(V2)) &&
-    withdrawal.function_parameters === abi.encodeFunctionData('withdrawInventory', [input, 0]) &&
-    swap.function_parameters === abi.encodeFunctionData('exactInputSingle', [swapInput(input, minOutput, receipts.deadline)]),
-  'Receipts differ from the owner-approved hedge');
-  const events = swap.logs.flatMap((log) => {
-    if (!same(log.address, market.pool)) return [];
-    const event = abi.parseLog(log);
-    return event?.name === 'Swap' ? [event.args] : [];
-  });
-  assert(events.length === 1, 'Expected one pool swap event');
-  const event = events[0];
-  const paid = event.amount0;
-  const output = -event.amount1;
-  assert(same(event.recipient, vault) && paid === BigInt(input) && output >= BigInt(minOutput),
-    'Swap did not spend the exact input and settle to the vault');
   const [portfolio, wallet, allowance] = await Promise.all([
     balances(vault, asBlock(swap.block_number)), balances(owner, asBlock(swap.block_number)),
     call(addr(pair[0]), 'allowance', [owner, addr(V2)], asBlock(swap.block_number)),
   ]);
   assert(BigInt(portfolio[0]) === BigInt(plan.portfolio[0]) - paid && BigInt(portfolio[1]) === BigInt(plan.portfolio[1]) + output &&
     canonical(wallet) === canonical(plan.ownerBalances) && allowance === 0n, 'Hedge balances or allowance did not reconcile');
-  const price = BigInt(plan.price.reference.priceBaseUnits);
-  const baseValue = BigInt(portfolio[0]) * price;
-  const total = baseValue + BigInt(portfolio[1]) * 1000000n;
-  assert(baseValue * 10000n >= 5500n * total && baseValue * 10000n <= 6500n * total, 'Settled portfolio is outside the band');
+  const { numerator, total, bps } = hedgeValueBps(portfolio, plan.price.reference);
+  assert(numerator >= 5500n * total && numerator <= 6500n * total, 'Settled portfolio is outside the band');
   const native = await Promise.all([receipts.withdrawal, receipts.allowance, receipts.swap]
     .map((id) => indexed(() => mirror('transactions/' + nativeId(id)), 'transaction fee')));
-  return { swapHash: swap.hash, withdrawalHash: withdrawal.hash, portfolio, wallet, markBaseBps: String(baseValue * 10000n / total),
+  return { swapHash: swap.hash, withdrawalHash: withdrawal.hash, portfolio, wallet, markBaseBps: String(bps),
     paid: formatUnits(paid, 6), output: formatUnits(output, 6),
     totalFeesTinybar: native.reduce((sum, tx) => sum + tx.transactions[0].charged_tx_fee, 0) };
 }

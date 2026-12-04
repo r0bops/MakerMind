@@ -26,15 +26,18 @@ export function signRecord(context, type, payload, key) {
   return message;
 }
 
+export function hasRecordSignature({ signature, ...body }, publicKey) {
+  return typeof signature === 'string' && /^[\da-f]{128}$/.test(signature) &&
+    publicKey.verify(Buffer.from(canonical(body)), Buffer.from(signature, 'hex'));
+}
+
 export function verifyTrail(records, context, key) {
   const publicKey = PublicKey.fromStringECDSA(key);
   if (records.length !== TRAIL_ORDER.length) throw new Error('Incomplete decision trail');
   records.forEach(({ sequence, message }, i) => {
-    const { signature, ...body } = message;
     if (!/^\d+$/.test(sequence) || (i > 0 && BigInt(sequence) <= BigInt(records[i - 1].sequence)) ||
-        body.type !== TRAIL_ORDER[i] || Object.keys(context).some((field) => body[field] !== context[field]) ||
-        typeof signature !== 'string' || !/^[\da-f]{128}$/.test(signature) ||
-        !publicKey.verify(Buffer.from(canonical(body)), Buffer.from(signature, 'hex'))) {
+        message.type !== TRAIL_ORDER[i] || Object.keys(context).some((field) => message[field] !== context[field]) ||
+        !hasRecordSignature(message, publicKey)) {
       throw new Error(`Invalid decision trail record at index ${i}`);
     }
   });

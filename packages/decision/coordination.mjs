@@ -29,8 +29,7 @@ export function checkCoordinatedAction(plan, proposal, verdict, now) {
   return verdict;
 }
 
-export async function readCoordination(plan, throughTimestamp) {
-  const connection = plan.coordination;
+export async function verifyConnection(connection, query = mirror) {
   if (!connection || ![connection.topic, connection.analyst, connection.analystInbound,
     connection.risk, connection.riskInbound].every((id) => ID.test(id)) || connection.analyst === connection.risk ||
     !Number.isSafeInteger(connection.requestSequence) || !Number.isSafeInteger(connection.confirmedSequence)) {
@@ -38,9 +37,9 @@ export async function readCoordination(plan, throughTimestamp) {
   }
 
   const [topic, analyst, risk, inbound, request, confirmation] = await Promise.all([
-    mirror(`topics/${connection.topic}`), mirror(`accounts/${connection.analyst}`), mirror(`accounts/${connection.risk}`),
-    mirror(`topics/${connection.riskInbound}`), mirror(`topics/${connection.riskInbound}/messages/${connection.requestSequence}`),
-    mirror(`topics/${connection.riskInbound}/messages/${connection.confirmedSequence}`),
+    query(`topics/${connection.topic}`), query(`accounts/${connection.analyst}`), query(`accounts/${connection.risk}`),
+    query(`topics/${connection.riskInbound}`), query(`topics/${connection.riskInbound}/messages/${connection.requestSequence}`),
+    query(`topics/${connection.riskInbound}/messages/${connection.confirmedSequence}`),
   ]);
   const analystId = `${connection.analystInbound}@${connection.analyst}`;
   const riskId = `${connection.riskInbound}@${connection.risk}`;
@@ -60,6 +59,23 @@ export async function readCoordination(plan, throughTimestamp) {
   const actorKeys = [analyst.key?.key, risk.key?.key];
   if (threshold?.threshold !== 1 || new Set(actorKeys).size !== 2 || writers.length !== 2 ||
       !actorKeys.every((key) => writers.includes(key))) throw new Error('HCS-10 submit key does not match the two agents');
+}
+
+export function readAgentMessage(message, connection) {
+  let item;
+  try { item = body(message); } catch { return; }
+  if (item?.p !== 'hcs-10' || item.op !== 'message') return;
+  let data;
+  try { data = JSON.parse(item.data); } catch { return; }
+  if (data?.type === 'PROPOSAL' && item.operator_id === `${connection.analystInbound}@${connection.analyst}` &&
+      message.payer_account_id === connection.analyst) return data;
+  if (data?.type === 'RISK_VERDICT' && item.operator_id === `${connection.riskInbound}@${connection.risk}` &&
+      message.payer_account_id === connection.risk) return data;
+}
+
+export async function readCoordination(plan, throughTimestamp) {
+  const connection = plan.coordination;
+  await verifyConnection(connection);
 
   const messages = [];
   let firstSequence = 1;
@@ -74,17 +90,13 @@ export async function readCoordination(plan, throughTimestamp) {
   const action = actionReference(plan);
   for (const message of messages) {
     if (throughTimestamp && message.consensus_timestamp > throughTimestamp) break;
-    const item = body(message);
-    if (item.p !== 'hcs-10' || item.op !== 'message') continue;
-    let data;
-    try { data = JSON.parse(item.data); } catch { continue; }
+    const data = readAgentMessage(message, connection);
     if (data?.action !== action) continue;
-    if (data.type === 'PROPOSAL' && item.operator_id === analystId && message.payer_account_id === connection.analyst) {
+    if (data.type === 'PROPOSAL') {
       proposal = { ...data, sequence: message.sequence_number };
       verdict = undefined;
     }
-    if (data.type === 'RISK_VERDICT' && proposal?.sequence === data.proposalSequence && item.operator_id === riskId &&
-        message.payer_account_id === connection.risk) verdict = { ...data, sequence: message.sequence_number };
+    if (data.type === 'RISK_VERDICT' && proposal?.sequence === data.proposalSequence) verdict = { ...data, sequence: message.sequence_number };
   }
   return { proposal, verdict, topic: connection.topic };
 }
