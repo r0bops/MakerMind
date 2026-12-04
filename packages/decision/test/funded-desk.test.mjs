@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildFundedDesk } from '../funded-desk.mjs';
+
+const robinhood = {
+  status: 'live', stale: false, source: 'rpc', network: { name: 'Robinhood Chain testnet', chainId: '46630' },
+  pair: { label: 'USDG / TSLA' }, asOf: { block: '161055906' }, readAt: '2026-12-04T21:40:00.000Z',
+  valuation: { quote: 'USDG', lpTotalRaw: '4489', holdRaw: '4489', lpFeesRaw: '0', differenceRaw: '0' },
+  costs: { status: 'complete', native: { wei: '9897400000000', eth: '0.000009897400000000' } },
+  evidence: { transaction: 'https://explorer.testnet.chain.robinhood.com/tx/0x11f1' },
+};
+const saucerswap = {
+  status: 'live', stale: false, source: 'rpc', network: { name: 'Hedera testnet', chainId: '296' },
+  pair: { label: 'USDC / tSTOCK' }, asOf: { block: '43935979' }, readAt: '2026-12-04T21:40:00.000Z',
+  valuation: { quote: 'USDC', totalReturnRaw: '9999998', holdRaw: '10000000', lpFeesRaw: '0', collectedRaw: '5999998', differenceRaw: '-2' },
+  costs: { status: 'complete', native: { tinybar: '159033672', hbar: '1.59033672' } },
+  evidence: { mint: 'https://hashscan.io/testnet/transaction/0x1808' },
+};
+
+test('the desk total sums only configured funded venues at stable par', () => {
+  const desk = buildFundedDesk({ robinhood, saucerswap, now: Date.UTC(2026, 11, 4, 21, 40, 0) });
+  assert.equal(desk.source, 'live-testnet');
+  assert.equal(desk.simulated, false);
+  assert.equal(desk.total.valueRaw, '10004487');
+  assert.equal(desk.total.holdRaw, '10004489');
+  assert.equal(desk.total.differenceRaw, '-2');
+  assert.equal(desk.total.differencePct, '-0.000019');
+  assert.equal(desk.total.feesRaw, '0');
+  assert.equal(desk.total.collectedRaw, '5999998');
+  assert.equal(desk.total.formatted.value, '10.004487');
+  assert.equal(desk.total.formatted.difference, '-0.000002');
+  assert.equal(desk.venues.find((venue) => venue.id === 'ethereum').status, 'not-configured');
+  assert.equal(desk.venues.find((venue) => venue.id === 'ethereum').valueRaw, null);
+  assert.equal(desk.total.costs.length, 2);
+  assert.equal(desk.total.net.status, 'missing-conversion');
+  assert.equal(desk.conversion.basis, 'par');
+  assert.match(desk.notes[0], /simulated desk-engine balances are not included/);
+});
+
+test('the desk total equals the venue values and does not add collected proceeds twice', () => {
+  const desk = buildFundedDesk({ robinhood, saucerswap, now: Date.UTC(2026, 11, 4, 21, 40, 0) });
+  const venueSum = BigInt(desk.venues.find((venue) => venue.id === 'robinhood').valueRaw) +
+    BigInt(desk.venues.find((venue) => venue.id === 'saucerswap').valueRaw);
+  assert.equal(BigInt(desk.total.valueRaw), venueSum);
+  assert.equal(BigInt(desk.total.holdRaw), BigInt(robinhood.valuation.holdRaw) + BigInt(saucerswap.valuation.holdRaw));
+  assert.notEqual(BigInt(desk.total.valueRaw), venueSum + BigInt(saucerswap.valuation.collectedRaw));
+  assert.notEqual(BigInt(desk.total.differenceRaw), BigInt(desk.total.valueRaw) - BigInt(desk.total.holdRaw) + 2n);
+});
+
+test('one unavailable venue makes the desk total partial instead of zero', () => {
+  const desk = buildFundedDesk({ robinhood, saucerswap: { ...saucerswap, status: 'unavailable', valuation: null },
+    now: Date.UTC(2026, 11, 4, 21, 40, 0) });
+  assert.equal(desk.status, 'partial');
+  assert.equal(desk.total.valueRaw, null);
+  assert.equal(desk.total.holdRaw, null);
+  assert.equal(desk.total.differenceRaw, null);
+  assert.equal(desk.venues.find((venue) => venue.id === 'saucerswap').valueRaw, null);
+  assert.equal(desk.venues.find((venue) => venue.id === 'robinhood').valueRaw, '4489');
+});
+
+test('a cached venue marks the desk total cached while keeping its original block', () => {
+  const desk = buildFundedDesk({ robinhood: { ...robinhood, status: 'cached', stale: true, source: 'cache' }, saucerswap,
+    now: Date.UTC(2026, 11, 4, 21, 40, 0) });
+  assert.equal(desk.status, 'cached');
+  assert.equal(desk.venues.find((venue) => venue.id === 'robinhood').asOf.block, robinhood.asOf.block);
+  assert.equal(desk.total.valueRaw, '10004487');
+});
+
+test('no configured positions produce no fabricated desk total', () => {
+  const desk = buildFundedDesk({ now: Date.UTC(2026, 11, 4, 21, 40, 0) });
+  assert.equal(desk.status, 'partial');
+  assert.equal(desk.total.valueRaw, null);
+  assert.equal(desk.total.holdRaw, null);
+  assert.equal(desk.total.differenceRaw, null);
+  assert.equal(desk.venues.find((venue) => venue.id === 'ethereum').status, 'not-configured');
+});

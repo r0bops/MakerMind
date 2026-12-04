@@ -1,0 +1,298 @@
+{
+  "schemaVersion": 1,
+  "venue": "SaucerSwap V2",
+  "status": "live",
+  "stale": false,
+  "source": "rpc",
+  "readAt": "2026-12-04T21:36:40.810Z",
+  "servedAt": "2026-12-04T21:36:40.811Z",
+  "error": null,
+  "asOf": {
+    "block": "43936138",
+    "hash": "0x7aefe79237c26b59ceb155a8f31b87987a9e9ad5fba39358d59796d5dcc69ab7436c21fba0b44a770afeb154fe272b72",
+    "evmHash": "0x7aefe79237c26b59ceb155a8f31b87987a9e9ad5fba39358d59796d5dcc69ab7",
+    "timestamp": "2026-12-04T21:36:33.000Z",
+    "timestampSeconds": "1796420193",
+    "consensusTimestamp": "1796420193.119764059"
+  },
+  "network": {
+    "name": "Hedera testnet",
+    "chainId": "296",
+    "chainIdDecimal": 296
+  },
+  "pair": {
+    "label": "USDC / tSTOCK",
+    "quote": {
+      "symbol": "USDC",
+      "id": "0.0.429274",
+      "address": "0x0000000000000000000000000000000000068cda",
+      "decimals": 6
+    },
+    "base": {
+      "symbol": "tSTOCK",
+      "id": "0.0.11720127",
+      "address": "0x0000000000000000000000000000000000b2d5bf",
+      "decimals": 6
+    },
+    "tokenOrder": [
+      "0x0000000000000000000000000000000000068cda",
+      "0x0000000000000000000000000000000000b2d5bf"
+    ],
+    "price": {
+      "usdcPerTstock": "1",
+      "tstockPerUsdc": "1"
+    }
+  },
+  "vault": "0.0.11721019",
+  "manager": "0.0.1308184",
+  "nft": "0.0.1310436",
+  "serial": "493",
+  "pool": "0.0.11720262",
+  "owner": {
+    "expected": "0.0.11721019",
+    "observed": "0.0.11721019",
+    "matches": true
+  },
+  "position": {
+    "tickLower": -600,
+    "tickUpper": 600,
+    "liquidity": "67675000",
+    "inRange": true,
+    "rangeStatus": "in",
+    "liquidityMatchesLastChange": true,
+    "ticksMatchOpening": true,
+    "flowsReconciled": true
+  },
+  "amounts": {
+    "status": "live",
+    "rounding": "down",
+    "withdrawableRounding": "down",
+    "quote": {
+      "raw": "2000000",
+      "decimals": 6,
+      "formatted": "2"
+    },
+    "base": {
+      "raw": "2000000",
+      "decimals": 6,
+      "formatted": "2"
+    },
+    "mintEquivalent": {
+      "quote": "2000001",
+      "base": "2000001"
+    }
+  },
+  "fees": {
+    "status": "zero",
+    "quote": {
+      "raw": "0",
+      "decimals": 6,
+      "formatted": "0"
+    },
+    "base": {
+      "raw": "0",
+      "decimals": 6,
+      "formatted": "0"
+    },
+    "accounting": {
+      "feeGrowthInside0X128": "0",
+      "feeGrowthInside1X128": "0",
+      "feeGrowthInside0LastX128": "0",
+      "feeGrowthInside1LastX128": "0",
+      "tokensOwed0": "0",
+      "tokensOwed1": "0"
+    }
+  },
+  "opening": {
+    "block": "43899168",
+    "blockHash": "0x34a775722a904b6b06fe28e9a0df8bcbeb3086f6af99aeb704407f3bdd3bf75e9572e47e8118d21098a662f4a2a7ad47",
+    "txId": "0.0.11720073-1796344446-565751363",
+    "txHash": "0x1808d37d1bbaeb276e732440a9f93bb1c87402aac749103714a2e5a296cad035",
+    "liquidity": "169187499",
+    "amounts": {
+      "quote": {
+        "raw": "5000000",
+        "decimals": 6,
+        "formatted": "5"
+      },
+      "base": {
+        "raw": "5000000",
+        "decimals": 6,
+        "formatted": "5"
+      }
+    }
+  },
+  "flows": {
+    "reduction": {
+      "block": "43899241",
+      "blockHash": "0x9039f0ec40493fa30780f964b21b89bba29f209845932b3a72ab1fe9ceb18e891487dcb2d401dc931cb1a40bf726eff0",
+      "txId": "0.0.11719995-1796344595-260474189",
+      "txHash": "0xe0ffd9ca43a1d206e2ca481649f8081e6232a7f4aed9b018c0df595ef58eaed0",
+      "liquidity": "101512499",
+      "remainingLiquidity": "67675000",
+      "collected": {
+        "quote": {
+          "raw": "2999999",
+          "decimals": 6,
+          "formatted": "2.999999"
+        },
+        "base": {
+          "raw": "2999999",
+          "decimals": 6,
+          "formatted": "2.999999"
+        }
+      },
+      "note": "Collected to the vault, then withdrawn to the owner. Counted once as return proceeds, not as current desk idle."
+    },
+    "withdrawal": {
+      "block": "43899380",
+      "blockHash": "0x52b7c99a55ee34504e389c67cd4e4ee5b90d40683755d2034a6bec18a3f0a2e895c7bf32496b14b8f6eb1ab9827d8c9d",
+      "txId": "0.0.11720073-1796344881-093155646",
+      "txHash": "0xe1025a63fb6db73e6c3773b7f753b2c51fa155e61dbf00ff581b78e6a3d35801"
+    }
+  },
+  "costs": {
+    "status": "complete",
+    "native": {
+      "tinybar": "159033672",
+      "hbar": "1.59033672"
+    },
+    "transactions": [
+      {
+        "id": "mint",
+        "label": "Mint position NFT 493",
+        "txId": "0.0.11720073-1796344446-565751363",
+        "hash": "0x1808d37d1bbaeb276e732440a9f93bb1c87402aac749103714a2e5a296cad035",
+        "block": "43899168",
+        "tinybar": "93545256",
+        "status": "SUCCESS"
+      },
+      {
+        "id": "approval",
+        "label": "Owner approves the 60% reduction",
+        "txId": "0.0.11720073-1796344581-008033303",
+        "hash": "0x821d2bb5d78a36238bcc28a33aa97739aea6de16e352c3ff3ae4ec87f95ef1f2",
+        "block": "43899233",
+        "tinybar": "10650024",
+        "status": "SUCCESS"
+      },
+      {
+        "id": "reduction",
+        "label": "Reduce 60% and collect proceeds",
+        "txId": "0.0.11719995-1796344595-260474189",
+        "hash": "0xe0ffd9ca43a1d206e2ca481649f8081e6232a7f4aed9b018c0df595ef58eaed0",
+        "block": "43899241",
+        "tinybar": "42511896",
+        "status": "SUCCESS"
+      },
+      {
+        "id": "withdrawal",
+        "label": "Owner withdraws collected proceeds",
+        "txId": "0.0.11720073-1796344881-093155646",
+        "hash": "0xe1025a63fb6db73e6c3773b7f753b2c51fa155e61dbf00ff581b78e6a3d35801",
+        "block": "43899380",
+        "tinybar": "12326496",
+        "status": "SUCCESS"
+      }
+    ],
+    "missing": [],
+    "note": "Mint, approval, reduction and withdrawal receipts were read once."
+  },
+  "net": {
+    "status": "missing-conversion",
+    "gasUsdcRaw": null,
+    "netRaw": null,
+    "conversion": null,
+    "note": "No time-aligned HBAR to USDC conversion is configured. The comparison below is gross of gas."
+  },
+  "custody": {
+    "managedIdle": {
+      "status": "established",
+      "vault": "0.0.11721019",
+      "includedInBenchmark": true,
+      "quote": {
+        "raw": "0",
+        "decimals": 6,
+        "formatted": "0"
+      },
+      "base": {
+        "raw": "0",
+        "decimals": 6,
+        "formatted": "0"
+      },
+      "note": "Vault idle balances are included once. The collected reduction proceeds were withdrawn to the owner and are shown as return proceeds instead."
+    },
+    "externalFlows": [
+      {
+        "type": "collection",
+        "txId": "0.0.11719995-1796344595-260474189",
+        "txHash": "0xe0ffd9ca43a1d206e2ca481649f8081e6232a7f4aed9b018c0df595ef58eaed0",
+        "quote": {
+          "raw": "2999999",
+          "decimals": 6,
+          "formatted": "2.999999"
+        },
+        "base": {
+          "raw": "2999999",
+          "decimals": 6,
+          "formatted": "2.999999"
+        }
+      },
+      {
+        "type": "withdrawal",
+        "txId": "0.0.11720073-1796344881-093155646",
+        "txHash": "0xe1025a63fb6db73e6c3773b7f753b2c51fa155e61dbf00ff581b78e6a3d35801",
+        "quote": {
+          "raw": "2999999",
+          "decimals": 6,
+          "formatted": "2.999999"
+        },
+        "base": {
+          "raw": "2999999",
+          "decimals": 6,
+          "formatted": "2.999999"
+        }
+      }
+    ]
+  },
+  "evidence": {
+    "mint": "https://hashscan.io/testnet/transaction/0x1808d37d1bbaeb276e732440a9f93bb1c87402aac749103714a2e5a296cad035",
+    "reduction": "https://hashscan.io/testnet/transaction/0xe0ffd9ca43a1d206e2ca481649f8081e6232a7f4aed9b018c0df595ef58eaed0",
+    "withdrawal": "https://hashscan.io/testnet/transaction/0xe1025a63fb6db73e6c3773b7f753b2c51fa155e61dbf00ff581b78e6a3d35801",
+    "approval": "https://hashscan.io/testnet/transaction/0x821d2bb5d78a36238bcc28a33aa97739aea6de16e352c3ff3ae4ec87f95ef1f2",
+    "vault": "https://hashscan.io/testnet/contract/0.0.11721019",
+    "nft": "https://testnet.mirrornode.hedera.com/api/v1/tokens/0.0.1310436/nfts/493",
+    "pool": "https://testnet.mirrornode.hedera.com/api/v1/contracts/0.0.11720262",
+    "hcs": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/10"
+  },
+  "notes": [
+    "Opening basket is the actual mint deposit: 5.000000 USDC and 5.000000 tSTOCK, not a per-position share.",
+    "The 60% reduction left 67675000 liquidity units and collected 2.999999 USDC + 2.999999 tSTOCK to the vault. Those proceeds are added once; the later owner withdrawal is a movement of those same proceeds.",
+    "Current principal is the withdrawable amount, rounded down. The opening deposit is the actual mint transfer, rounded up by the mint.",
+    "Gas is shown in native HBAR. The four mint, approval, reduction and withdrawal receipts are each counted once.",
+    "Vault idle inventory is explicit. The position NFT and vault custody establish the managed position; owner wallet balances are not counted.",
+    "Current liquidity matches the last settled reduction, ticks match the mint, and the vault still owns the NFT. Collections and the withdrawal are reconciled."
+  ],
+  "valuation": {
+    "status": "complete",
+    "quote": "USDC",
+    "unit": "USDC base units (6 decimals)",
+    "holdBasis": "Actual mint deposit, 5.000000 USDC + 5.000000 tSTOCK.",
+    "openingHoldRaw": "10000000",
+    "lpPrincipalRaw": "4000000",
+    "collectedRaw": "5999998",
+    "lpFeesRaw": "0",
+    "totalReturnRaw": "9999998",
+    "holdRaw": "10000000",
+    "differenceRaw": "-2",
+    "differencePct": "-0.000020",
+    "formatted": {
+      "lpPrincipal": "4",
+      "collected": "5.999998",
+      "lpFees": "0",
+      "totalReturn": "9.999998",
+      "hold": "10",
+      "difference": "-0.000002"
+    }
+  }
+}

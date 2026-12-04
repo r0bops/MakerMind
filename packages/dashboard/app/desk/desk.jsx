@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Scene, { VENUE_COLOR } from './scene';
 import { PayoffChart, PriceChart } from './chart';
-import { FundedPosition, fundedSummary } from './position';
+import { FundedDesk, FundedPosition, SaucerswapPosition, fundedDeskSummary, fundedSummary } from './position';
 import { ExposurePanel, ScoringPanel, ShiftPanel, SourceBadge, VaultPanel, VerifiedActivity } from './verified-panels';
 import { DecisionPanel } from './decision-panel';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
@@ -527,7 +527,10 @@ export default function Desk() {
   const config = mode === 'live' ? { ...baseConfig, ...(source === 'verified' ? VERIFIED_SOURCE : SIMULATED_SOURCE) } : baseConfig;
   const payoff = mode === 'live' && source === 'simulated' && live.ready && tab === 'payoff';
   const positionTab = mode === 'live' && source === 'simulated' && live.ready && tab === 'position';
+  const saucerswapTab = mode === 'live' && source === 'simulated' && live.ready && tab === 'saucerswap';
+  const deskTab = mode === 'live' && source === 'simulated' && live.ready && tab === 'desk';
   const funded = mode === 'live' && live.ready ? fundedSummary(live.chain?.robinhoodPosition) : null;
+  const fundedDesk = mode === 'live' && live.ready ? fundedDeskSummary(live.chain?.fundedDesk) : null;
   const deployed = payoff ? live.shown.venues.filter((venue) => positionValue(venue.position, live.shown.price) > 1) : [];
   const paying = view.flow?.kind === 'pay' || view.flow?.kind === 'data';
 
@@ -568,20 +571,28 @@ export default function Desk() {
       </>}
       {view.ready && focus && <button type="button" className="backdrop" onClick={() => setFocus(null)} aria-label="Back to the full desk" />}
       {view.ready && focus && <button type="button" className="back" onClick={() => setFocus(null)}>← Back</button>}
-      {view.ready && <div className="chartdock" onClick={(event) => { if (!focus && tab !== 'position' && !event.target.closest('button, .mm-info, input, a')) setFocus('chart'); }}>
+      {view.ready && <div className="chartdock" onClick={(event) => { if (!focus && !view.verified && !['position', 'saucerswap', 'desk'].includes(tab) && !event.target.closest('button, .mm-info, input, a')) setFocus('chart'); }}>
         {mode === 'live' && source === 'simulated' && <div className="modes small"><button type="button" className={tab === 'price' ? 'on' : ''} onClick={() => setTab('price')}>Price and ranges</button>
           <button type="button" className={tab === 'payoff' ? 'on' : ''} onClick={() => setTab('payoff')}>Payoff</button>
-          <button type="button" className={tab === 'position' ? 'on' : ''} onClick={() => setTab('position')} data-testid="funded-tab">Funded USDG/TSLA</button></div>}
+          <button type="button" className={tab === 'position' ? 'on' : ''} onClick={() => setTab('position')} data-testid="funded-tab">Funded USDG/TSLA</button>
+          <button type="button" className={tab === 'saucerswap' ? 'on' : ''} onClick={() => setTab('saucerswap')} data-testid="saucerswap-tab">Funded SaucerSwap</button>
+          <button type="button" className={tab === 'desk' ? 'on' : ''} onClick={() => setTab('desk')} data-testid="funded-desk-tab">Funded desk</button></div>}
         {view.verified && <div className="modes small verified-tabs" role="tablist" aria-label="Verified testnet evidence">
           <button type="button" role="tab" aria-selected={vtab === 'position'} className={vtab === 'position' ? 'on' : ''} onClick={() => setVtab('position')} data-testid="verified-tab-position">Position</button>
-          <button type="button" role="tab" aria-selected={vtab === 'activity'} className={vtab === 'activity' ? 'on' : ''} onClick={() => setVtab('activity')} data-testid="verified-tab-activity">Activity</button>
+          <button type="button" role="tab" aria-selected={vtab === 'saucerswap'} className={vtab === 'saucerswap' ? 'on' : ''} onClick={() => setVtab('saucerswap')}>SaucerSwap</button>
+          <button type="button" role="tab" aria-selected={vtab === 'desk'} className={vtab === 'desk' ? 'on' : ''} onClick={() => setVtab('desk')}>Funded desk</button>
+          <button type="button" role="tab" aria-selected={vtab === 'activity'} className={vtab === 'saucerswap' ? <SaucerswapPosition position={view.chain?.saucerswapPosition} error={view.error} />
+          : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} />
+          : vtab === 'activity' ? 'on' : ''} onClick={() => setVtab('activity')} data-testid="verified-tab-activity">Activity</button>
           <button type="button" role="tab" aria-selected={vtab === 'exposure'} className={vtab === 'exposure' ? 'on' : ''} onClick={() => setVtab('exposure')} data-testid="verified-tab-exposure">Exposure</button>
           <button type="button" role="tab" aria-selected={vtab === 'shift'} className={vtab === 'shift' ? 'on' : ''} onClick={() => setVtab('shift')} data-testid="verified-tab-shift">Venue shift</button>
           <button type="button" role="tab" aria-selected={vtab === 'vault'} className={vtab === 'vault' ? 'on' : ''} onClick={() => setVtab('vault')} data-testid="verified-tab-vault">Owner / vault</button>
           <button type="button" role="tab" aria-selected={vtab === 'decision'} className={vtab === 'decision' ? 'on' : ''} onClick={() => setVtab('decision')} data-testid="verified-tab-decision">Decision</button>
           <button type="button" role="tab" aria-selected={vtab === 'code'} className={vtab === 'code' ? 'on' : ''} onClick={() => setVtab('code')} data-testid="verified-tab-code">Quant code</button>
         </div>}
-        {view.verified ? (vtab === 'activity' ? <VerifiedActivity events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
+        {view.verified ? (vtab === 'saucerswap' ? <SaucerswapPosition position={view.chain?.saucerswapPosition} error={view.error} />
+          : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} />
+          : vtab === 'activity' ? <VerifiedActivity events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
           : vtab === 'exposure' ? <ExposurePanel exposure={view.exposure} />
             : vtab === 'shift' ? <ShiftPanel shifts={view.shifts} />
               : vtab === 'vault' ? <VaultPanel vault={view.vaultState ? { ...view.vaultState, error: view.vaultState?.live ? null : view.snapshot?.source?.vault?.error } : null} draft={loadSetup()} />
@@ -589,7 +600,9 @@ export default function Desk() {
                   : vtab === 'code' ? <ScoringPanel scoring={view.scoring} />
                     : <FundedPosition position={view.position} error={view.error} />)
           : positionTab ? <FundedPosition position={live.chain?.robinhoodPosition} />
-            : payoff ? <PayoffChart curve={payoffCurve(live.shown)} price={live.shown.price} lower={deployed.length ? Math.min(...deployed.map(({ position }) => position.lower)) : 0}
+            : saucerswapTab ? <SaucerswapPosition position={live.chain?.saucerswapPosition} />
+              : deskTab ? <FundedDesk desk={live.chain?.fundedDesk} />
+                : payoff ? <PayoffChart curve={payoffCurve(live.shown)} price={live.shown.price} lower={deployed.length ? Math.min(...deployed.map(({ position }) => position.lower)) : 0}
               upper={deployed.length ? Math.max(...deployed.map(({ position }) => position.upper)) : 0} breakEven={live.econ.breakEven} hourlyVol={live.hourlyVol} fees={live.econ.fees} loss={live.econ.lvr} />
               : <PriceChart {...view.chart} />}
       </div>}
@@ -609,6 +622,9 @@ export default function Desk() {
           <span className="stat">Fees <b>{money(live.econ.fees, 1)}</b>/h · expected loss <b className="loss">{money(live.econ.lvr, 1)}</b>/h · break-even {pct(live.econ.breakEven, 2)}</span>
           <button type="button" className={'stat funded-stat ' + (funded?.tone ?? '')} onClick={() => setTab('position')} data-testid="funded-summary" title="Open the funded USDG/TSLA testnet report">
             <i className="livedot" aria-hidden="true" />{funded?.text ?? 'Funded USDG/TSLA · reading position'}
+          </button>
+          <button type="button" className={'stat funded-stat ' + (fundedDesk?.tone ?? '')} onClick={() => setTab('desk')} data-testid="funded-desk-summary" title="Open the live funded desk total">
+            <i className="livedot" aria-hidden="true" />{fundedDesk?.text ?? 'Funded desk · reading live positions'}
           </button>
         </> : <>
           <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>

@@ -29,7 +29,7 @@ npm run dev --prefix packages/dashboard
 
 Open the local address printed by Next.js. The dashboard reads Hedera testnet balances and decision records. HashPack pairing uses `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`. The browser wallet option uses an injected Hedera testnet EVM provider. Owner actions require the wallet that controls the displayed vault. [Dashboard setup and test receipts](docs/OWNER_DASHBOARD.md)
 
-The desk also shows the first funded, read-only position report: Uniswap v4 NFT `1103185` in the USDG/TSLA pool on Robinhood Chain testnet. Open **Funded USDG/TSLA** on `/desk` to see the pinned block, amounts, uncollected fees, gas in native ETH and the comparison with holding the actual mint deposit. It stays separate from the NVDA/ETH selector and from simulated totals. [Funded position report](docs/DESK_POSITION_REPORT.md)
+The desk also shows the live funded testnet positions. **Funded USDG/TSLA** is Uniswap v4 NFT `1103185` on Robinhood Chain testnet; **Funded SaucerSwap** is SaucerSwap V2 NFT serial `493` in vault `0.0.11721019` on Hedera testnet; **Funded desk** is the combined live total. The views stay separate from the NVDA/ETH selector and from simulated totals. [Funded desk report](docs/FUNDED_DESK_REPORT.md) · [Robinhood detail](docs/DESK_POSITION_REPORT.md)
 
 The header now switches between **Verified testnet** and **Simulation**. Verified mode starts no simulated pass, shows the owner-scoped activity stream, shared exposure budget, venue shift and owner/vault readback, and keeps every source and observation time on screen. Recorded depeg and HIMS modes are unchanged. [Integration notes](docs/DESK_BACKEND_INTEGRATION.md)
 
@@ -63,6 +63,14 @@ npm run verify:scoring --prefix packages/decision
 ```
 
 The command fails if the recorded source hash changes or the recorded scores do not reproduce. [Scoring notes](docs/DESK_BACKEND_INTEGRATION.md#scoring-42)
+
+The funded desk report reads both live testnet venues and prints their native and combined totals:
+
+```sh
+node packages/decision/reproduce-funded-desk.mjs
+```
+
+[Funded desk report](docs/FUNDED_DESK_REPORT.md)
 
 ## How a decision gets to the vault
 

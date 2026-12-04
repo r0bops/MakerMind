@@ -1,30 +1,43 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { buildFundedDesk } from '../../decision/funded-desk.mjs';
 
 const position = JSON.parse(readFileSync(new URL('./fixtures/robinhood-position.json', import.meta.url), 'utf8'));
+const saucerswap = JSON.parse(readFileSync(new URL('./fixtures/saucerswap-position.json', import.meta.url), 'utf8'));
 const now = Date.now();
 const market = (asset = 'nvda') => ({
   asset, live: true, price: asset === 'eth' ? 3300 : 190.5, at: now - 60_000, hourlyVol: 0.012,
   closes: Array.from({ length: 80 }, (_, index) => [now - (80 - index) * 60_000, (asset === 'eth' ? 3300 : 190.5) + Math.sin(index / 7) * 2]),
 });
-const chain = (robinhoodPosition = position) => ({
+const chain = (robinhoodPosition = position, saucerswapPosition = saucerswap, fundedDesk = buildFundedDesk({ robinhood: robinhoodPosition, saucerswap: saucerswapPosition })) => ({
   at: now, pool: { name: 'NVDA / USDG', volume1h: 120000, volume24h: 2400000, liquidity: 9000000, trades1h: 142 },
   messages: { topic: '0.0.11720942', count: 12, lastAt: now }, decisions: { topic: '0.0.11720113', count: 11, lastAt: now },
-  position: { id: '1102981', liquidity: '978432938475734', open: true }, robinhoodPosition, quotes: {}, venues: {},
+  position: { id: '1102981', liquidity: '978432938475734', open: true }, robinhoodPosition, saucerswapPosition, fundedDesk, quotes: {}, venues: {},
 });
 
-async function mockDesk(page, robinhoodPosition) {
+async function mockDesk(page, robinhoodPosition, saucerswapPosition = saucerswap, fundedDesk = null) {
   await page.route('**/api/desk/market**', async (route) => {
     const asset = new URL(route.request().url()).searchParams.get('asset') ?? 'nvda';
     await route.fulfill({ json: market(asset) });
   });
-  await page.route('**/api/desk/chain**', (route) => route.fulfill({ json: chain(robinhoodPosition) }));
+  await page.route('**/api/desk/chain**', (route) => route.fulfill({ json: chain(robinhoodPosition, saucerswapPosition,
+    fundedDesk ?? buildFundedDesk({ robinhood: robinhoodPosition, saucerswap: saucerswapPosition })) }));
 }
 
 const openReport = async (page) => {
   await expect(page.getByTestId('funded-tab')).toBeVisible();
   await page.getByTestId('funded-tab').click();
   await expect(page.getByTestId('funded-position')).toBeVisible();
+};
+const openSaucerswap = async (page) => {
+  await expect(page.getByTestId('saucerswap-tab')).toBeVisible();
+  await page.getByTestId('saucerswap-tab').click();
+  await expect(page.getByTestId('saucerswap-position')).toBeVisible();
+};
+const openDesk = async (page) => {
+  await expect(page.getByTestId('funded-desk-tab')).toBeVisible();
+  await page.getByTestId('funded-desk-tab').click();
+  await expect(page.getByTestId('funded-desk')).toBeVisible();
 };
 
 test('the funded USDG/TSLA position stays separate from both selector assets', async ({ page }) => {
@@ -89,4 +102,66 @@ test('a stale cached snapshot keeps its original block and timestamp', async ({ 
   await expect(page.getByTestId('position-cache')).toContainText('HTTP 503');
   await expect(page.getByTestId('funded-block')).toHaveText(position.asOf.block);
   await expect(page.getByTestId('funded-difference')).toContainText('0.000000 USDG');
+});
+
+test('the funded SaucerSwap position counts the reduction proceeds once and keeps its Hedera identity', async ({ page }) => {
+  await mockDesk(page, position, saucerswap);
+  await page.goto('/desk?asset=nvda');
+  await expect(page.getByTestId('funded-desk-summary')).toContainText('Funded desk');
+  await openSaucerswap(page);
+
+  const report = page.getByTestId('saucerswap-position');
+  await expect(report).toContainText('SaucerSwap V2');
+  await expect(report).toContainText('Hedera testnet');
+  await expect(report).toContainText('serial 493');
+  await expect(report).toContainText('0.0.11721019');
+  await expect(page.getByTestId('saucerswap-status')).toHaveText('LIVE');
+  await expect(page.getByTestId('saucerswap-block')).toHaveText(saucerswap.asOf.block);
+  await expect(page.getByTestId('saucerswap-amount-usdc')).toContainText('2000000 raw');
+  await expect(page.getByTestId('saucerswap-amount-tstock')).toContainText('2000000 raw');
+  await expect(page.getByTestId('saucerswap-fees')).toContainText('0.000000 USDC');
+  await expect(page.getByTestId('saucerswap-principal')).toContainText('4.000000 USDC');
+  await expect(page.getByTestId('saucerswap-collected')).toContainText('5.999998 USDC');
+  await expect(page.getByTestId('saucerswap-total')).toContainText('9.999998 USDC');
+  await expect(page.getByTestId('saucerswap-hold')).toContainText('10.000000 USDC');
+  await expect(page.getByTestId('saucerswap-difference')).toContainText('-0.000002 USDC');
+  await expect(page.getByTestId('saucerswap-costs')).toContainText('1.59033672 HBAR');
+  await expect(report).not.toContainText('NVDA');
+  await expect(report).not.toContainText('USDG');
+  await expect(report.locator('a', { hasText: 'Reduction' })).toHaveAttribute('href', /0xe0ffd9ca/);
+  await expect(report.locator('a', { hasText: 'Hedera audit message' })).toHaveAttribute('href', /0\.0\.11720113\/messages\/10/);
+});
+
+test('the funded desk total keeps live testnet values and excludes simulated balances', async ({ page }) => {
+  await mockDesk(page, position, saucerswap);
+  await page.goto('/desk?asset=nvda');
+  await openDesk(page);
+
+  const desk = page.getByTestId('funded-desk');
+  await expect(desk).toContainText('Funded desk · live testnet only');
+  await expect(desk).toContainText('Simulated balances excluded');
+  await expect(page.getByTestId('funded-desk-status')).toHaveText('live');
+  await expect(page.getByTestId('funded-desk-value')).toContainText('10.004487 USD stable');
+  await expect(page.getByTestId('funded-desk-hold')).toContainText('10.004489 USD stable');
+  await expect(page.getByTestId('funded-desk-difference')).toContainText('-0.000002 USD stable');
+  await expect(page.getByTestId('funded-desk-fees')).toContainText('0.000000 USD stable');
+  await expect(page.getByTestId('desk-venue-robinhood')).toContainText('USDG');
+  await expect(page.getByTestId('desk-venue-saucerswap')).toContainText('USDC');
+  await expect(page.getByTestId('desk-venue-saucerswap')).toContainText('5.999998');
+  await expect(page.getByTestId('desk-venue-ethereum')).toContainText('No funded MakerMind position');
+  await expect(page.getByTestId('funded-desk-costs')).toContainText('ETH');
+  await expect(page.getByTestId('funded-desk-costs')).toContainText('HBAR');
+  await expect(page.getByTestId('funded-desk-costs')).toContainText('time-aligned conversion');
+});
+
+test('an unavailable SaucerSwap read is not rendered as a fresh zero', async ({ page }) => {
+  const unavailable = { ...saucerswap, status: 'unavailable', stale: false, source: 'rpc', readAt: null,
+    asOf: null, error: 'Hedera RPC returned HTTP 503', amounts: null, fees: { status: 'unavailable' }, valuation: null, costs: null };
+  await mockDesk(page, position, unavailable);
+  await page.goto('/desk?asset=nvda');
+  await openSaucerswap(page);
+  await expect(page.getByTestId('saucerswap-unavailable')).toContainText('not a zero balance');
+  await expect(page.getByTestId('saucerswap-unavailable')).toContainText('HTTP 503');
+  await expect(page.getByTestId('saucerswap-difference')).toHaveCount(0);
+  await expect(page.getByTestId('saucerswap-block')).toHaveCount(0);
 });

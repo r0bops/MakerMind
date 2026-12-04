@@ -3,14 +3,14 @@
   "status": "live",
   "stale": false,
   "source": "rpc",
-  "readAt": "2026-12-04T20:31:05.502Z",
-  "servedAt": "2026-12-04T20:31:05.504Z",
+  "readAt": "2026-12-04T21:36:39.228Z",
+  "servedAt": "2026-12-04T21:36:39.230Z",
   "error": null,
   "asOf": {
-    "block": "161044303",
-    "hash": "0xc2614db8c3cb759fa47353d1a8e6fd04358c2ababc1b86e9bb594d563adf8b65",
-    "timestamp": "2026-12-04T20:31:02.000Z",
-    "timestampSeconds": "1796416262"
+    "block": "161056961",
+    "hash": "0xef0eb0f231acb48c939787b116326901fddd6225bd8d1f63251e79a1abbce4ac",
+    "timestamp": "2026-12-04T21:36:36.000Z",
+    "timestampSeconds": "1796420196"
   },
   "network": {
     "name": "Robinhood Chain testnet",
@@ -244,7 +244,7 @@
     "Principal rounds up to the nearest base unit to match mint semantics; fees and USDG valuations round down.",
     "Gas covers the two token approvals, two Permit2 approvals and the mint. It is listed in native ETH and subtracted at most once when a conversion is configured.",
     "Owner wallet balances are context only; they are not counted as managed desk inventory without custody evidence.",
-    "Interval: opening block 161016101 to snapshot block 161044303. Position liquidity, ticks and NFT owner match the opening facts.",
+    "Interval: opening block 161016101 to snapshot block 161056961. Position liquidity, ticks and NFT owner match the opening facts.",
     "Fee-growth-at-last-update is still zero, so no collection or liquidity update is reflected in this position. The comparison excludes any external wallet flow."
   ]
 }

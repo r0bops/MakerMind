@@ -1,6 +1,8 @@
-# Funded position report: USDG / TSLA on Robinhood Chain testnet
+# Funded Robinhood position report: USDG / TSLA on Robinhood Chain testnet
 
-This is the first funded, read-only position report on the MakerMind desk. It covers the owner's Uniswap v4 NFT `1103185` in the USDG / TSLA pool on Robinhood Chain testnet. The normal desk page shows it under **Funded USDG/TSLA**, independent of the NVDA/ETH asset selector.
+This is the funded, read-only Robinhood position report on the MakerMind desk. It covers the owner's Uniswap v4 NFT `1103185` in the USDG / TSLA pool on Robinhood Chain testnet. The normal desk page shows it under **Funded USDG/TSLA**, independent of the NVDA/ETH asset selector.
+
+The funded SaucerSwap position and the desk-wide total are in the [funded desk report](FUNDED_DESK_REPORT.md).
 
 The report is a public read. It does not sign, fund, deploy or start a mainnet run.
 
@@ -194,13 +196,11 @@ CI does not call a live RPC. The Playwright tests mock the desk APIs with a chec
 
 ## Remaining work for issue #44
 
-This slice closes the funded Robinhood position report only. Full issue closure still needs:
+This slice plus the [funded desk report](FUNDED_DESK_REPORT.md) closes the funded Robinhood and SaucerSwap reads and the live desk total. Full issue closure still needs:
 
-- **SaucerSwap:** a funded owner position on Hedera testnet (or mainnet), its NFT/serial or pool identity, opening deposit, fee accounting, block/consensus snapshot and receipt links. The existing Hedera range fixtures are replay evidence, not a funded position report.
-- **Ethereum:** a funded Uniswap position (or a verified third-party read) on Ethereum mainnet with the same block-pinned principal, fee, hold and cost comparison.
-- **Desk-wide total:** custody proof for managed idle inventory on each venue, plus each idle balance's opening counterpart. Wallet balances alone are not enough.
-- **Costs:** time-aligned ETH→USDG, ETH→USDC and HBAR→USDG conversions, and any swap or x402 spend attributable to each measured run.
+- **Ethereum:** a funded Uniswap position (or an explicit owner decision that no Ethereum position is in scope) on Ethereum mainnet with the same block-pinned principal, fee, hold and cost comparison. The desk currently marks Ethereum `not-configured` and contributes no value.
+- **Costs:** time-aligned ETH→USDG and HBAR→USDC conversions. Gas is shown in native ETH/HBAR; net performance is not reported until those inputs exist.
 - **Venue UI checks:** a comparable-block UI observation for each venue. The Robinhood testnet UI limitation above should be replaced if an operator interface becomes available.
-- **Collections and flows:** event-level accounting for fee collections, liquidity changes and external transfers after the opening block.
+- **Collections and flows:** event-level accounting for new fee collections, liquidity changes and external transfers. The SaucerSwap reduction/collection/withdrawal and the Robinhood opening interval are currently reconciled.
 
 Issue #17 (shared exposure budget) and issue #34 (coordinated shift) are independent follow-ons. The owner and venue operators handle any later signing for #34.

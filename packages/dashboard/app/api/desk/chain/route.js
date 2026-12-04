@@ -1,7 +1,9 @@
 // Live facts the desk shows next to its simulation: the real pool the price comes from, the Hedera
 // topics the agents write to, and MakerMind's own positions on Robinhood Chain testnet.
 import { assetOf } from '../../../../lib/assets.js';
+import { buildFundedDesk } from '../../../../../decision/funded-desk.mjs';
 import { readRobinhoodPositionCached } from '../../../../../decision/robinhood-position.mjs';
+import { readSaucerswapPositionCached } from '../../../../../decision/saucerswap-position.mjs';
 
 const GECKO = 'https://api.geckoterminal.com/api/v2/networks';
 const SAUCER = 'https://api.saucerswap.finance';
@@ -23,10 +25,11 @@ const chainName = (network) => network === 'robinhood' ? 'Robinhood Chain' : net
 
 export async function GET(request) {
   const asset = assetOf(new URL(request.url).searchParams.get('asset'));
-  const robinhoodPosition = await readRobinhoodPositionCached();
+  const [robinhoodPosition, saucerswapPosition] = await Promise.all([readRobinhoodPositionCached(), readSaucerswapPositionCached()]);
+  const fundedDesk = buildFundedDesk({ robinhood: robinhoodPosition, saucerswap: saucerswapPosition, now: Date.now() });
   const cached = (cache[asset.id] ??= { at: 0, body: null });
   if (Date.now() - cached.at < 90_000 && cached.body) {
-    return Response.json({ ...cached.body, robinhoodPosition, servedAt: new Date().toISOString(),
+    return Response.json({ ...cached.body, robinhoodPosition, saucerswapPosition, fundedDesk, servedAt: new Date().toISOString(),
       source: { ...cached.body.source, status: 'cached', robinhoodPosition: { status: robinhoodPosition?.status ?? 'unavailable',
         observedAt: robinhoodPosition?.asOf?.timestamp ?? null, source: robinhoodPosition?.source ?? 'robinhood-position' } } });
   }
@@ -83,7 +86,7 @@ export async function GET(request) {
   const last = cached.body ?? {};
   const merged = { at, servedAt: new Date(at).toISOString(), pool: pool ?? last.pool ?? null, messages: messages ?? last.messages ?? null,
     decisions: decisions ?? last.decisions ?? null, position: position ?? last.position ?? null, quotes: raw,
-    venues: Object.keys(venues).length ? venues : null, robinhoodPosition,
+    venues: Object.keys(venues).length ? venues : null, robinhoodPosition, saucerswapPosition, fundedDesk,
     source: {
       status: 'live', asset: asset.id, pair: asset.pair, observedAt: new Date(at).toISOString(), fetchedAt: new Date(at).toISOString(),
       networks: Object.values(raw).map(({ network }) => network).filter(Boolean).filter((value, index, list) => list.indexOf(value) === index),
