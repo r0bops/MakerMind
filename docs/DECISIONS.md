@@ -7,7 +7,7 @@ Values marked **(proposed)** are defaults for Adrija to confirm or change. Nothi
 | Issue | Status after this document |
 |---|---|
 | [#2](https://github.com/r0bops/MakerMind/issues/2) Define the 60% action | Decided on 4 December 2026 (section 1). |
-| [#23](https://github.com/r0bops/MakerMind/issues/23) Choose the demo scenario | Proposed in section 6: both markets, with early-warning triggers. Still needs the two dated events chosen. |
+| [#23](https://github.com/r0bops/MakerMind/issues/23) Choose the demo scenario | Decided in section 6: cross-venue rebalancing, a pre-emptive depeg reaction, and hedging, shown live. Still needs the stock trading day chosen. |
 | [#6](https://github.com/r0bops/MakerMind/issues/6) When a price is safe for sizing | Rules defined. Still needs the three fixtures and a test. |
 | [#15](https://github.com/r0bops/MakerMind/issues/15) Order-book fill economics | Documented from the SaucerSwap RFC. Still needs measured fills. |
 | [#18](https://github.com/r0bops/MakerMind/issues/18) Treasury approval and recovery | Default policy drafted. Still needs a real treasury to agree it. |
@@ -51,7 +51,7 @@ The decision card in the demo shows all four sizes with their scores, so a judge
 
 ### What a hedge would change
 
-If the mandate also wants less directional exposure, that is a **separate, explicitly sized second action**: swap a stated amount of the collected `tSTOCK` to USDC. It is ranked by the quant engine like any other option, after swap fee and price impact at executable depth. In the weekend scenario the Risk Officer is expected to reject it, because depth is thin and the swap would cost more than the risk it removes. The demo's base action therefore has no swap.
+If the mandate also wants less directional exposure, that is a **separate, explicitly sized second action**: swap a stated amount of the collected `tSTOCK` to USDC. It is ranked by the quant engine like any other option, after swap fee and price impact at executable depth. The demo shows both: the liquidity reduction first, then the hedge as its own decision with its own size and cost (section 6).
 
 ### Worked example (illustrative; the #5 replay fixture will pin exact ticks and decimals)
 
@@ -209,59 +209,96 @@ As of this document nothing has run on testnet. Update this table as issues clos
 
 ---
 
-## 6. Demo scenario and what triggers the agent (#23)
+## 6. The demo: three things shown live (#23)
 
-**Proposed.** The demo shows both markets with one desk and one mandate: a forex-stablecoin position, which is what the 17 interviewees run, and a stock-token position, which is the "why now". Each scene shows a different kind of early warning.
+**Decided on 4 December 2026.** The video and the dashboard show three capabilities, in real time:
 
-### Acting early: four kinds of trigger
+1. **Dynamic rebalancing across venues and ranges** for a tokenized stock
+2. **A pre-emptive reaction to a disaster**: a stablecoin losing its peg
+3. **An appropriate hedge**
 
-The agent is early when it acts on **information about future volatility**, before the pool price has moved. A scheduled announcement or a closing hedge route tells you the next hour will be riskier without telling you the direction, and that is enough: the loss to arbitrageurs grows with the square of the price move, in either direction.
+Everything else (paid data, scheduled approvals, the heartbeat, agent messaging on Hedera) stays in the product but is not a scene in the video. The Risk Officer's verdict and the Hedera audit link stay visible on every decision card, because the bounty scores them.
 
-| # | Trigger | Known in advance? | Source | When the agent acts |
-|---|---|---|---|---|
-| 1 | **Scheduled event**: central-bank rate decision, inflation release, company earnings | Yes | Event calendar (central-bank and exchange calendars; a fixture file in the repo for the demo) | 15–60 minutes before |
-| 2 | **A hedge or redemption route is about to close**: forex market close on Friday, stock-token mint/burn window closing on Saturday 02:00 CET, bank holidays | Yes | Issuer and market calendars | Before the route closes, while exits are still cheap |
-| 3 | **Primary-source headline**: a company's regulatory filing, a central-bank statement, a stablecoin issuer's notice | No | Official feeds (SEC EDGAR filings, central-bank press feeds, issuer notices). *Check each endpoint and its access rules at build time.* | After the headline, before the pool price moves |
-| 4 | **On-chain warning**: pool price drifting from the reference, depth falling, one-sided flow | No | Pool and oracle | As it happens. This is the reactive backstop. |
+### How it is made real
 
-Each trigger gives the quant engine two numbers: an **expected move** and a **time window**. The engine re-scores every option with the higher volatility for that window. It acts only if the best option beats holding after the fees given up and the cost of removing and later restoring liquidity. If it doesn't, the agent does nothing and records why.
+- **Venues.** SaucerSwap V2 on Hedera testnet; Uniswap v3 on Robinhood Chain testnet (deployed by us, using the faucet's stock tokens); Uniswap v3 on Sepolia (Uniswap's own deployment; confirm the addresses in its docs). All three use the same style of position manager, so they share one adapter.
+- **A scenario clock.** Real, dated market data is replayed at 30–60 times speed. A **market replayer** bot trades our test pools so the on-chain prices follow the recorded path. Every action the agent takes is a real testnet transaction. The screen says "replayed market, live transactions".
+- **No bridge.** Each venue has its own pre-funded inventory, part deployed and part idle. "Rebalancing across venues" means removing liquidity on one venue and deploying idle inventory on another, under one exposure budget. Capital does not cross chains. This is how a market maker with inventory on several exchanges works, and the screen should say so. Moving capital between chains needs a bridge and comes later.
 
-For triggers 1 and 2 the Analyst buys an expected-move signal over x402 only when the calendar flags an event. That is the paid-data story: the agent pays for evidence when the evidence can change the decision.
+### Act 1: follow the flow (tokenized stock, about 60 seconds)
 
-### Rules for news
+One compressed trading day for a stock token that trades on all three venues.
 
-- **A headline can only make the desk safer.** News may trigger holding, removing liquidity, or widening and cancelling quotes. Adding risk needs a valid price (section 2), never a headline alone. A fake or planted story can therefore cost some fees and nothing more.
-- **Primary sources act alone; secondary headlines need two sources.** A single unconfirmed headline allows at most a partial reduction.
-- **Headline text is untrusted input.** The Analyst turns it into a fixed structure (asset, direction, materiality, source type, confidence). The Risk Officer and the engine see only that structure.
-- **Selling is never triggered by news.** A swap is a separate, sized action that must pass the price rules.
+| Moment | What changes | What the desk does |
+|---|---|---|
+| Before the open | Little volume anywhere | Wide ranges, most inventory idle |
+| Market open | Volume moves to the Robinhood Chain pool | Deploys more there and narrows the range; pulls back on SaucerSwap |
+| Price trends up 3% | Ranges drift off-centre | Recentres on two venues. **Declines on the third**, where moving costs more than the extra fees |
+| Inventory drifts | The pools have sold stock into the rally; the desk is short of its target mix | **Hedge:** buys back the shortfall on the venue with the best depth (see Act 3) |
+| Close | Volume fades | Widens ranges and returns inventory to idle |
 
-### The two scenes
+On screen: three venue columns with deployed and idle bars, and a price line with each venue's range drawn as a band. The bars and bands move as the agent acts.
 
-Both positions are on SaucerSwap V2 testnet, in the same vault. Market data is replayed from two real, dated past events and labelled as replay on screen. The transactions are real testnet transactions.
+### Act 2: see it coming (stablecoin depeg, about 60 seconds)
 
-**Scene 1: forex stablecoin, before a scheduled decision (trigger 1).**
-Position: `tEUR`/USDC in a tight range. The calendar shows a rate decision in 45 minutes.
-1. An earlier minor data release appears first. The engine scores it, holding wins, and the agent does nothing. This is the control case.
-2. For the rate decision, the Analyst buys the expected-move signal. The expected move is larger than the range, so the position would end up entirely in the losing currency.
-3. The desk removes most of its liquidity **before the announcement**.
-4. After the announcement, volatility settles and the desk adds the liquidity back.
+Replay of **USDC, 10–13 March 2023**, a real event with public price history. *Check the exact timestamps against a price source before recording.* The position is a tight-range pair of two test stablecoins, one standing for the coin that breaks and one for a coin that holds.
 
-What it shows: the full cycle of stepping back and returning, on the interviewees' own market. A fixed-range strategy would have sat through the announcement.
+Warnings arrive in this order, all before our pool leaves its range:
 
-**Scene 2: stock token, a weekend headline (triggers 2 and 3).**
-Position: `tSTOCK`/USDC. It is Saturday: the stock market is closed and the token cannot be minted or redeemed. A primary-source headline arrives. The pool price has not moved yet, because nobody has traded on it.
-1. The Analyst proposes withdrawing everything and selling the stock tokens.
-2. The Risk Officer vetoes it: selling into a thin pool costs more than the risk it removes, and a headline may not trigger a sale.
-3. The approved action is the one in section 1: **remove 60% of the position's liquidity, no swap.** The decision card shows the four sizes and their scores.
+| Warning | Trigger type | What the desk does |
+|---|---|---|
+| The issuer discloses reserves held at a failed bank | Primary-source headline | Removes part of the liquidity |
+| It is the weekend: banks are closed and redemptions are paused | Exit route closed | Removes the rest |
+| The largest pool elsewhere fills up with the failing coin; other venues quote below 1.00 | On-chain warning on a leading venue | **Hedge:** converts part of the failing coin to the safe one while the price is still near 1.00 |
 
-What it shows: the veto changing the outcome, and the agent acting before informed traders reach the pool.
+A static LP does nothing, and its position ends up entirely in the failing coin near the low (about 0.88 in the real event).
 
-**Close: safety.** A larger reallocation waits for the owner's signature. The agent process is killed and the vault switches to withdraw-only. The owner withdraws.
+On screen: one chart with three lines over the event: MakerMind, a static LP and simply holding. The static line falls; MakerMind's stays nearly flat.
 
-### Choices still to make
-- **Which two past events to replay.** Pick real, dated ones with public price history, so nobody has to trust invented numbers. Don't attach an invented negative headline to a real company.
-- **Whether `tEUR` should stand for a specific euro stablecoin.** A generic test token is safer unless a partner wants to be named.
-- **Whether the stock-token scene also runs on Robinhood Chain.** That depends on [#12](https://github.com/r0bops/MakerMind/issues/12).
+### Act 3: the hedge (shown inside Acts 1 and 2)
+
+A hedge is always a **separate, sized decision** with its own card.
+
+- **What it offsets.** Removing liquidity cuts the risk of being a liquidity provider. It does not change what the owner holds. The hedge changes what the owner holds.
+- **Sized to the mandate, not to zero.** The mandate sets a target mix (for example half stock, half dollars) and a band around it. The hedge brings the mix back to the edge of the band. In the depeg it is sized so the worst case stays inside the mandate's maximum loss.
+- **Placed where it is cheapest.** The engine compares price impact on each venue and trades on the best one, which may not be the venue where the risk is.
+- **Skipped when it costs more than it saves.** That decision is logged too.
+- **Needs a valid, executable price** on the venue where it trades (section 2).
+- **Instrument for the hackathon: a spot swap.** A short position on a perpetuals venue would be cheaper and keep the inventory, and is the next step.
+
+On screen: a gauge showing the owner's mix against the band. The needle leaves the band, the hedge fires, and the needle returns to the edge.
+
+### Rules for acting on warnings
+
+- **A headline alone can only reduce liquidity.** A hedge trade also needs a valid price. A planted story can therefore cost fees and nothing more.
+- **Primary sources act alone; secondary headlines need two sources.**
+- **Headline text is untrusted input.** The Analyst turns it into a fixed structure (asset, direction, materiality, source type, confidence). The Risk Officer and the engine see only that.
+- **Every warning becomes two numbers,** an expected move and a time window. The engine acts only if the best option beats holding after fees given up and trading costs.
+
+### The dashboard for the demo
+
+One screen, updating live:
+
+| Area | Shows |
+|---|---|
+| Top strip | Scenario clock and a ticker of warnings as they arrive |
+| Left | Three venue columns: deployed and idle inventory, and the current range |
+| Centre | Price chart with range bands and a marker at each action |
+| Right | Decision feed: trigger, options scored, Risk Officer verdict, transaction and audit links |
+| Bottom | The mix gauge, and the three-line chart (MakerMind, static LP, holding) |
+
+### Build order
+
+Each step is demo-able on its own. If a later step isn't live by feature freeze, it runs as a labelled simulation in the dashboard.
+
+1. Scenario clock, market replayer and dashboard on **SaucerSwap** with one pool: range changes
+2. Second SaucerSwap pool: the **depeg** act with the exit and the hedge swap. *At this point all three capabilities exist on Hedera.*
+3. **Uniswap on Robinhood Chain testnet:** moving active liquidity between two venues
+4. **Uniswap on Sepolia:** the third venue (configuration only, same adapter)
+
+### Still to choose
+- **The trading day to replay for the stock.** Pick a real, dated day with public minute-by-minute prices.
+- **Names for the test tokens.** Generic names are safer than naming real issuers.
 
 ---
 

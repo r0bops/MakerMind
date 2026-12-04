@@ -56,11 +56,12 @@ MakerMind is a desk of AI agents that makes markets under an owner-defined **man
 
 The Analyst and Risk Officer **talk to each other on-chain over an HCS-10 connection topic**, so the coordination itself is consensus-ordered. Every proposal, veto, approval and receipt is also recorded on the mandate's **HCS audit topic**, including actions on Robinhood Chain. Hedera is the desk's control plane, not just one venue.
 
-**Headline demo: two markets, and the agent moves before the price does.** One desk and one mandate hold a forex-stablecoin position and a stock-token position on SaucerSwap V2.
-- **Before a scheduled rate decision**, MakerMind removes most of the liquidity from the forex position, then adds it back once the announcement has passed. A minor data release earlier in the day triggers nothing, because holding scores higher.
-- **On a weekend headline**, with the stock market closed and the token unredeemable, the Analyst proposes withdrawing everything and selling. The Risk Officer vetoes the sale. The desk **removes 60% of the position's liquidity** and keeps the tokens in the owner's vault.
+**Headline demo: three things, shown live on one dashboard.**
+1. **Dynamic rebalancing across venues and ranges.** Over one trading day for a tokenized stock, the desk shifts active liquidity between SaucerSwap, Uniswap on Robinhood Chain and Uniswap on Sepolia as volume moves, and recentres ranges only where it pays.
+2. **A pre-emptive reaction to a disaster.** In a replay of the March 2023 USDC depeg, the desk pulls its liquidity on the early warnings, before the pool price breaks.
+3. **An appropriate hedge.** When removing liquidity isn't enough, the desk trades back toward the owner's target mix, sized to the mandate and placed on the venue with the best depth.
 
-Each decision shows the alternatives it rejected and their scores against holding. The triggers and the rules for acting on news are in [docs/DECISIONS.md](docs/DECISIONS.md), section 6. If the order-book and Robinhood Chain adapters are ready, the same headline also widens the order-book quotes and leaves the Robinhood Chain position unchanged.
+Market data is replayed from real, dated events; the agent's transactions are live on testnet. Each venue holds its own inventory, so nothing is bridged. The full design is in [docs/DECISIONS.md](docs/DECISIONS.md), section 6.
 
 ### Track alignment
 
@@ -502,11 +503,10 @@ The uploaded video must be 2–4 minutes, and live finalist judging allows 4 min
 
 1. **Problem (25s):** "Uniswap v3 LPs were **$60.8M worse off than if they'd just held**. Fees don't cover what arbitrageurs take. On Hedera, SaucerSwap's market maker quoted for **25 days without one fill**. We interviewed 17 LPs managing $100k to millions: they run fixed rules and can't afford a quant desk."
 2. **Why now (10s):** "Forex stablecoins and stock tokens trade around the clock, but banks, FX desks and redemption windows don't. This Sunday Nasdaq goes 23/5, and stock tokens still can't be redeemed at weekends. Someone has to price the gaps."
-3. **Demo (2 min 15s).** Market data is replayed from two real, dated events and labelled on screen. The transactions are live on testnet.
-   - **Setup (15s):** the owner sets one mandate in HashPack. The vault holds a `tEUR`/USDC position and a `tSTOCK`/USDC position.
-   - **Scene 1, forex stablecoin (45s):** a minor data release comes up on the calendar, and the agent holds. Then: rate decision in 45 minutes. The Analyst buys an expected-move signal via x402 (receipt shown). The desk removes most of its liquidity *before* the announcement and adds it back afterwards. HashScan links for both.
-   - **Scene 2, stock token (50s):** Saturday, market closed, token unredeemable. A primary-source headline arrives; the pool price hasn't moved. The Analyst proposes "withdraw everything and sell". The Risk Officer **vetoes over HCS-10**: selling into a thin pool costs more than the risk, and a headline may not trigger a sale. Approved: **remove 60% of the position's liquidity**, no swap. Show the four sizes scored, the liquidity before and after, and the tokens arriving in the vault.
-   - **Safety (25s):** a larger reallocation waits as a scheduled transaction until the owner signs in HashPack. Kill the agent process; the HIP-1215 heartbeat switches the vault to withdraw-only. The owner withdraws.
+3. **Demo (2 min 15s).** One dashboard, updating live. On screen: "replayed market, live transactions".
+   - **Act 1, follow the flow (60s):** a tokenized stock on three venues over one trading day. At the open, volume moves to Robinhood Chain and the desk moves active liquidity there and narrows the range. As the price trends, it recentres on two venues and declines on the third, where moving costs more than it earns. The mix gauge leaves its band, and the desk hedges on the venue with the best depth.
+   - **Act 2, see it coming (60s):** replay of the March 2023 USDC depeg. The issuer's disclosure arrives and the desk removes part of its liquidity; redemptions close for the weekend and it removes the rest; the largest pool elsewhere tips over and it converts part of the failing coin while the price is still near 1.00. The three-line chart shows MakerMind flat, the static LP falling.
+   - **Close (15s):** open one decision card: options scored, Risk Officer verdict, HashScan and HCS links. The owner pauses the desk and withdraws.
 4. **Hedera (20s):** "Hedera is the control plane: HCS-10 for the agents' debate, HCS for the audit, scheduled transactions for human approval and the kill switch, HCS-14 identities, x402 payments."
 5. **Traction and network impact (25s):** 17 discovery interviews; Aqua0 and a second protocol partner; N outside LPs who ran a shadow report this weekend, with quotes; replay results vs holding. **Live counter:** "Each desk generates about 1,500 Hedera transactions a day. In our 200-mandate scenario that's about 400k a day and $50M of Hedera DeFi TVL."
 6. **Opportunity and ask (25s):** "A $1M mandate adds about 6% to SaucerSwap's TVL. 200 LPs at $1M is $2M ARR before the API. We're looking for pilot LPs, SaucerSwap market-maker programme access, and introductions to protocols."
