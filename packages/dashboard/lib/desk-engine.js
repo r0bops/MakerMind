@@ -119,11 +119,14 @@ export const VENUES = [
   { id: 'uniswap', name: 'Uniswap', chain: 'Sepolia', logo: '/logos/uniswap.svg', share: 0.20, flowShare: 0.20 },
 ];
 
-export function createDesk({ price, capital = 10_000, halfWidth = 0.03, totalFlow = 150_000 }) {
-  const venues = VENUES.map((venue) => {
+export function createDesk({ price, capital = 10_000, halfWidth = 0.03, totalFlow = capital * 15, shares = null }) {
+  // `shares` picks the venues: { saucerswap: 0.5, robinhood: 0.5 } leaves Uniswap unused.
+  const chosen = shares ? VENUES.map((venue) => ({ ...venue, share: shares[venue.id] ?? 0, flowShare: shares[venue.id] ?? 0 })) : VENUES;
+  const reference = liquidityFor(capital * 0.2, price * (1 - halfWidth), price * (1 + halfWidth), price);
+  const venues = chosen.map((venue) => {
     const lower = price * (1 - halfWidth), upper = price * (1 + halfWidth);
     const liquidity = liquidityFor(capital * venue.share, lower, upper, price);
-    return { ...venue, flow: totalFlow * venue.flowShare, otherLiquidity: liquidity * 49, position: { liquidity, lower, upper } };
+    return { ...venue, flow: totalFlow * venue.flowShare, otherLiquidity: Math.max(liquidity, reference) * 49, position: { liquidity, lower, upper } };
   });
   const start = venues.reduce((sum, { position }) => {
     const held = amounts(position.liquidity, position.lower, position.upper, price);

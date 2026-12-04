@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Scene, { VENUE_COLOR } from './scene';
 import { PayoffChart, PriceChart } from './chart';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
+import { applyRule, loadSetup } from '../../lib/intent';
 import {
   ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, payoffCurve, positionValue, runPass, summary,
 } from '../../lib/desk-engine';
@@ -112,7 +113,12 @@ function useLive(enabled) {
     const timer = setInterval(load, 20_000);
     return () => { stop = true; clearInterval(timer); };
   }, [enabled]);
-  useEffect(() => { if (market && !desk) { const fresh = createDesk({ price: market.price }); setDesk(fresh); setShown(fresh); setHistory([{ at: 0, desk: fresh }]); } }, [market, desk]);
+  const setup = useRef(null);
+  useEffect(() => { const saved = loadSetup(); if (!saved) return; setup.current = saved;
+    if (saved.guardrail) setGuardrail(saved.guardrail); if (saved.approval) setApproval(saved.approval);
+    if (saved.shares) flowShares.current = VENUES.map(({ id }) => saved.shares[id] ?? 0);
+    setMessages([{ id: 'hello', actor: 'Desk', time: '', text: `Your desk is set up: ${Number(saved.capital).toLocaleString('en-US')} mUSD on ${Object.keys(saved.shares ?? {}).length || 3} venues. Press Start.` }]); }, []);
+  useEffect(() => { if (market && !desk) { const fresh = createDesk({ price: market.price, capital: setup.current?.capital ?? 10_000, shares: setup.current?.shares ?? null }); setDesk(fresh); setShown(fresh); setHistory([{ at: 0, desk: fresh }]); } }, [market, desk]);
 
   const say = useCallback((actor, text, extra = {}) => setMessages((current) => [...current, { id: `${Date.now()}-${current.length}`, actor, time: clock(Date.now()), text, ...extra }].slice(-120)), []);
   const push = useCallback((events, after) => { setIdle(false); queue.current.push(...events.map((event) => ({ event })), ...(after ? [{ after }] : [])); }, []);
@@ -145,7 +151,7 @@ function useLive(enabled) {
     const pass = () => {
       const now = state.current;
       if (!now.desk || !now.market || now.desk.pending || queue.current.length) return;
-      const drift = flowShares.current.map((share) => Math.max(0.08, share + (Math.random() - 0.5) * 0.06));
+      const drift = flowShares.current.map((share) => share <= 0 ? 0 : Math.max(0.08, share + (Math.random() - 0.5) * 0.06));
       const sum = drift.reduce((total, share) => total + share, 0);
       flowShares.current = drift.map((share) => share / sum);
       const result = runPass(now.desk, { price: now.market.price, liveVol: now.market.hourlyVol, dialVol: now.dial, guardrail: now.guardrail, approval: now.approval,
@@ -174,26 +180,13 @@ function useLive(enabled) {
     say('Owner', raw, { mine: true });
     if (/^(start|run|go)\b/.test(text)) { setRunning(true); return reply('Desk started.'); }
     if (/^(pause|stop)\b/.test(text)) { setRunning(false); return reply('Desk paused. Nothing moves until you start it again.'); }
-    const preset = Object.keys(GUARDRAILS).find((id) => text.includes(id));
-    if (preset) { setGuardrail({ ...GUARDRAILS[preset] }); return reply(`Guardrail set to ${GUARDRAILS[preset].label}: stock share ${pct(GUARDRAILS[preset].baseBand[0], 0)}–${pct(GUARDRAILS[preset].baseBand[1], 0)}, at most ${pct(GUARDRAILS[preset].maxVenueShare, 0)} on one venue, at most ${pct(GUARDRAILS[preset].maxActionShare, 0)} in one action.`); }
     if (/(volatil|inject|vol\b|σ)/.test(text)) {
       const value = number(/(\d+(?:\.\d+)?)\s*%/);
       if (/live|real|reset|stop/.test(text) || value == null) { setDial(null); return reply('Back on the live volatility reading.'); }
       setDial(Math.min(DIAL_MAX, Math.max(DIAL_MIN, value / 100))); return reply(`Injecting a test reading of ${value}% hourly volatility. Everything it causes is tagged TEST.`);
     }
-    if (/per action|one action|single action/.test(text) && number(/(\d+)\s*%/) != null) { const value = number(/(\d+)\s*%/) / 100; setGuardrail((current) => ({ ...current, label: 'Custom', maxActionShare: value })); return reply(`At most ${pct(value, 0)} of the position in one action.`); }
-    if (/venue/.test(text) && number(/(\d+)\s*%/) != null) { const value = number(/(\d+)\s*%/) / 100; setGuardrail((current) => ({ ...current, label: 'Custom', maxVenueShare: value })); return reply(`At most ${pct(value, 0)} on any one venue.`); }
-    if (/budget|hbar/.test(text) && number(/(\d+(?:\.\d+)?)/) != null) { const value = number(/(\d+(?:\.\d+)?)/); setGuardrail((current) => ({ ...current, label: 'Custom', dataBudget: value })); return reply(`Data budget set to ${value} HBAR.`); }
-    const band = text.match(/(\d+)\s*(?:-|–|to)\s*(\d+)\s*%/);
-    if (band) { setGuardrail((current) => ({ ...current, label: 'Custom', baseBand: [Number(band[1]) / 100, Number(band[2]) / 100] })); return reply(`Stock-token share kept between ${band[1]}% and ${band[2]}%.`); }
-    if (/every|always ask|manual|each/.test(text)) { setApproval({ mode: 'manual', ask: [] }); return reply('I will ask you before every action.'); }
-    if (/ask|confirm|approval for/.test(text)) {
-      const words = { hedge: /hedg/, shift: /mov|bridge|venue|shift/, reduce: /withdraw|reduc|exit|pull/, resize: /resiz|widen|narrow|range/, recentre: /recent|recenter/, redeploy: /redeploy|deploy/ };
-      const picked = Object.entries(words).filter(([, pattern]) => pattern.test(text)).map(([id]) => id);
-      if (picked.length) { setApproval((current) => ({ mode: 'selected', ask: [...new Set([...(current.mode === 'selected' ? current.ask : []), ...picked])] }));
-        return reply(`I will ask before: ${picked.map((id) => ACTION_LABELS[id].toLowerCase()).join(', ')}. Everything else inside the guardrail runs on its own.`); }
-    }
-    if (/auto/.test(text)) { setApproval({ mode: 'auto', ask: [] }); return reply('Auto-approve is on. Anything inside the guardrail runs without asking.'); }
+    const rule = applyRule(raw, guardrail, approval);
+    if (rule) { setGuardrail(rule.guardrail); setApproval(rule.approval); return reply(rule.reply); }
     return reply('I did not catch that. Try "conservative", "auto-approve", "ask me before hedges", "max 30% per action", "inject 3% volatility" or "pause".');
   };
 
@@ -343,6 +336,7 @@ export default function Desk() {
         <Logo size={24} />
         <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
         <div className="event"><span className={'flag ' + (mode === 'live' ? 'live' : 'back')}>{config.tag}</span><b>{config.title}</b><small>{config.sub}</small></div>
+        <a className="setup" href="/onboard">Setup</a>
         <PoweredByHedera />
       </header>
 
