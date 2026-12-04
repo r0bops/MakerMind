@@ -6,3 +6,12 @@
 .env
 .env.*
 !.env.example
+
+# Foundry output
+/packages/foundry/cache/
+/packages/foundry/out/
+/packages/decision/node_modules/
+/packages/dashboard/node_modules/
+/packages/dashboard/.next/
+/packages/dashboard/test-results/
+/packages/dashboard/playwright-report/
