@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // The Quant is code, not a model. These are the files that implement its scores.
 // A decision records this digest and the Git commit, so a reviewer can re-run the
@@ -11,7 +11,11 @@ export const SCORING_FILES = ['quant-scoring.mjs', 'holding-score.mjs'];
 export function scoringSourceHash() {
   const hash = createHash('sha256');
   for (const name of SCORING_FILES) {
-    const body = readFileSync(new URL(`./${name}`, import.meta.url));
+    const candidates = [join(process.cwd(), name), join(process.cwd(), '..', 'decision', name),
+      join(process.cwd(), 'packages', 'decision', name), join(process.env.MAKERMIND_DECISION_ROOT ?? '', name)];
+    const path = candidates.find((candidate) => candidate && existsSync(candidate));
+    if (!path) throw new Error(`Scoring source ${name} was not found`);
+    const body = readFileSync(path);
     hash.update(`${name}\0${body.length}\0`, 'utf8');
     hash.update(body);
   }
@@ -22,7 +26,7 @@ export function scoringCommit() {
   if (process.env.MAKERMIND_GIT_COMMIT) return process.env.MAKERMIND_GIT_COMMIT;
   try {
     return execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: fileURLToPath(new URL('../..', import.meta.url)), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+      cwd: process.env.MAKERMIND_REPO_ROOT || process.cwd(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
   } catch {
     return 'unknown';

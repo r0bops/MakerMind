@@ -50,7 +50,7 @@ export function rangeActivity(vault = process.env.MAKERMIND_RANGE_VAULT_ID || '0
       const change = decodeRangeReceipt(row, receipt, contract);
       if (!change) continue;
       const id = `range:${row.transaction_hash}`;
-      events.push({ id, decisionId: id, type: 'position.changed', actor: 'Executor', network: NETWORK,
+      events.push({ id, decisionId: id, type: 'position.changed', actor: 'Executor', network: NETWORK, scope: 'owner-vault',
         source: 'hedera-mirror-node', at: consensusIso(row.timestamp), payload: { ...change, venue: 'SaucerSwap V2' },
         txUrl: EXPLORER + row.transaction_hash });
     }
@@ -88,7 +88,7 @@ export function hedgeActivity() {
     }
     emitted = true;
     return [{ id: `hedge:${swap.hash}`, decisionId: 'spot-hedge-testnet', type: 'hedge.updated', actor: 'Quant engine',
-      network: NETWORK, source: 'hedera-mirror-node', at: consensusIso(swap.timestamp), txUrl: EXPLORER + swap.hash,
+      network: NETWORK, scope: 'owner-vault', source: 'hedera-mirror-node', at: consensusIso(swap.timestamp), txUrl: EXPLORER + swap.hash,
       payload: { beforePct: (Number(beforeBps) / 100).toFixed(2), afterPct: (Number(afterBps) / 100).toFixed(2),
         unit: 'base exposure', reference: 'Recorded USDC/USD price' } }];
   };

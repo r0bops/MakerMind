@@ -6,6 +6,7 @@ import { AbiCoder, Interface, getAddress, keccak256 } from 'ethers';
 import { replayDecision } from './replay.mjs';
 import { canonical, sha256, signRecord, TRAIL_ORDER, verifyTrail } from './trail.mjs';
 import { actionReference, checkCoordinatedAction, readCoordination } from './coordination.mjs';
+import { scoringManifest } from './scoring-fingerprint.mjs';
 import { withWorkerActivity } from './worker-activity.mjs';
 
 const abi = new Interface([
@@ -146,7 +147,7 @@ async function run(mode, planPath, suppliedPlan) {
   const scenario = fixture.scenarios.find((item) => item.id === plan.scenario);
   bounded(scenario, 'Unknown replay scenario');
   const evaluate = () => replayDecision(fixture, scenario);
-  const decision = mode === 'submit' ? await withWorkerActivity({ actor: 'Quant engine', decisionId: actionReference(plan),
+  const decision = mode === 'submit' ? await withWorkerActivity({ actor: 'Quant engine', owner: plan.owner, decisionId: actionReference(plan),
     task: 'scoring liquidity alternatives' }, evaluate) : evaluate();
   const selected = decision.alternatives.find((item) => item.id === decision.decision);
   bounded(decision.verdict.valid && selected.removedLiquidity > 0n, 'Replay did not select an actionable reduction');
@@ -241,7 +242,8 @@ async function run(mode, planPath, suppliedPlan) {
       'Position or custody changed since the replay snapshot');
       const steps = [
         ['PROPOSAL', { action: decision.decision, scenario: decision.scenario, block: decision.snapshotBlock,
-          candidates: decision.alternatives.map(({ id, versusHold }) => [id, versusHold.toString()]) }],
+          candidates: decision.alternatives.map(({ id, versusHold }) => [id, versusHold.toString()]),
+          quant: scoringManifest() }],
         ['RISK_VERDICT', { selected: decision.decision, markAccepted: decision.verdict.valid, ownerApprovalRequired: true,
           vetoes: decision.alternatives.filter(({ veto }) => veto).map(({ id, veto: reason }) => ({ id, reason })) }],
         ['OWNER_APPROVAL', { serial: plan.terms.serial, units: plan.terms.liquidity, txHash: approval.hash }],
@@ -308,7 +310,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const write = ['submit', 'reconcile'].includes(mode) && planPath;
     const plan = write ? read(planPath) : null;
-    const result = write ? await withWorkerActivity({ actor: 'Executor', decisionId: actionReference(plan),
+    const result = write ? await withWorkerActivity({ actor: 'Executor', owner: plan.owner, decisionId: actionReference(plan),
       task: mode === 'submit' ? 'submitting the approved reduction' : 'reconciling the reduction receipt' },
     () => run(mode, planPath, plan)) : await run(mode, planPath);
     if (result) console.log(canonical(result));

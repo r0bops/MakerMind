@@ -1,0 +1,161 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+const position = JSON.parse(readFileSync(new URL('./fixtures/robinhood-position.json', import.meta.url), 'utf8'));
+const now = new Date().toISOString();
+const event = (id, at, type, actor, decisionId, payload, extra = {}) => ({
+  id, at, type, actor, decisionId, owner: '0.0.11720073', network: 'hedera:testnet',
+  source: 'hedera-mirror-node', payload, ...extra,
+});
+const events = [
+  event('decision-1:proposal', '2026-12-04T12:00:00.000Z', 'proposal', 'Analyst', 'decision-1', { action: 'reduction', task: 'Reduce USDG/TSLA by 60%' },
+    { txUrl: 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/11' }),
+  event('decision-1:score', '2026-12-04T12:00:01.000Z', 'score', 'Quant engine', 'decision-1', { action: 'reduce-60', score: '0.004489 USDG vs hold' }),
+  event('decision-1:risk', '2026-12-04T12:00:02.000Z', 'risk.verdict', 'Risk Officer', 'decision-1', { status: 'APPROVE', action: 'reduce-60', reason: 'WITHIN_MANDATE' }),
+  event('x402:tx1', '2026-12-04T12:00:03.000Z', 'payment.settled', 'Analyst', 'x402:tx1', { amount: '0.005', asset: 'HBAR', resource: 'volatility' },
+    { txUrl: 'https://hashscan.io/testnet/transaction/tx1' }),
+  event('decision-1:receipt', '2026-12-04T12:00:04.000Z', 'execution.receipt', 'Executor', 'decision-1', { status: 'SUCCESS', amount: '60%', asset: 'liquidity' },
+    { txUrl: 'https://hashscan.io/testnet/transaction/tx2' }),
+];
+
+function snapshot(overrides = {}) {
+  return {
+    schemaVersion: 1, verified: true, owner: '0.0.11720073', vault: '0.0.11722277', network: 'hedera:testnet',
+    observedAt: now, asset: { id: 'nvda', pair: 'mNVDA / mUSD' }, position,
+    source: {
+      chain: { status: 'live', source: 'desk-chain', observedAt: now },
+      exposure: { status: 'live', source: 'owner-exposure-ledger', observedAt: now },
+      shifts: { status: 'live', source: 'venue-settlement-journal', observedAt: now },
+      scoring: { status: 'verified', source: 'quant-scoring', observedAt: now },
+      vault: { status: 'live', source: 'hedera-testnet-vault-read', observedAt: now },
+    },
+    chain: { at: Date.now(), servedAt: now, pool: { volume1h: 1 }, messages: { count: 12 }, decisions: { count: 11 }, robinhoodPosition: position },
+    exposure: { status: 'live', owner: '0.0.11720073', source: 'owner-exposure-ledger', observedAt: now,
+      capacity: '100000000', used: '45000000', available: '55000000', reserved: '15000000', settled: '30000000', released: '5000000',
+      valuation: 'valuation:1', validUntil: '2026-12-05T12:00:00.000Z',
+      entries: [{ id: 'hed1', venue: 'saucerswap', kind: 'position', state: 'reserved', amount: '15000000', originalAmount: '15000000', transactionId: null },
+        { id: 'live1', venue: 'robinhood-testnet:uniswap-v4', kind: 'position', state: 'live', amount: '30000000', originalAmount: '30000000', transactionId: '0xabc' }] },
+    shifts: { status: 'live', owner: '0.0.11720073', source: 'venue-settlement-journal', observedAt: now,
+      recenter: { venue: 'SaucerSwap V2 → Robinhood Chain Uniswap V4', source: 'recorded planner fixture',
+        recenter: { expectedGainUsd: '1250000', totalCostUsd: '1870000', status: 'DECLINED', reason: 'COST_EXCEEDS_EXPECTED_GAIN' } },
+      shifts: [{ at: now, sourceTx: '0x' + '1'.repeat(64), destinationTx: '0x' + '2'.repeat(64), exposure: '15000000', tokenId: '1103185',
+        hcs: { topic: '0.0.11720113', sequence: '12' },
+        sourceUrl: 'https://hashscan.io/testnet/transaction/' + '0x' + '1'.repeat(64),
+        destinationUrl: 'https://explorer.testnet.chain.robinhood.com/tx/' + '0x' + '2'.repeat(64),
+        hcsUrl: 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12' }] },
+    scoring: { version: 'quant-scoring-v1', files: ['quant-scoring.mjs'], sha256: 'a'.repeat(64), commit: 'b'.repeat(40),
+      verified: true, recorded: { sha256: 'a'.repeat(64) }, scores: { output: { expectedNet: -1.123379 } }, verifyCommand: 'npm run verify:scoring --prefix packages/decision' },
+    vaultState: { live: true, network: 'hedera:testnet', vault: '0.0.11722277', owner: '0.0.11720073', block: '43899380',
+      executor: '0x101fd4c684bc79cd8d132643db00ccb9aadd1ef2', withdrawOnly: false, mandateStatus: 'active',
+      capabilities: { deposit: true, pause: true, reductions: true, rangeChanges: true, mandateReadback: true },
+      mandate: { autoReduce: true, autoRangeChange: true, maxReductionBps: 6000, tickFloor: -600, tickCeiling: 600, maxHbarFee: '200000000', maxActionsPerDay: 2, expiry: 1797000000 } },
+    ...overrides,
+  };
+}
+
+async function mockVerified(page, body = snapshot()) {
+  await page.route('**/api/desk/verified**', (route) => route.fulfill({ json: body }));
+  await page.route('**/api/desk/market**', (route) => route.fulfill({ json: { asset: 'nvda', live: true, price: 190.5,
+    at: Date.now() - 60_000, hourlyVol: 0.012, closes: Array.from({ length: 80 }, (_, index) => [Date.now() - (80 - index) * 60_000, 190 + Math.sin(index / 7) * 2]) } }));
+  await page.route('**/api/desk/chain**', (route) => route.fulfill({ json: body.chain }));
+  await page.route('**/api/events?**', (route) => route.fulfill({ status: 200,
+    headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache' },
+    body: `event: stream-status\ndata: ${JSON.stringify({ source: 'hedera-mirror-node', owner: body.owner, vault: body.vault,
+      network: 'hedera:testnet', observedAt: now, budget: { limit: '0.025', settled: '0.005' },
+      producers: { agents: 'polling', trail: 'polling', x402: 'polling', bridge: 'pending' } })}\n\n` +
+      events.map((item) => `event: market-event\ndata: ${JSON.stringify(item)}\n\n`).join('') }));
+
+  await page.route('**/api/desk/decisions**', (route) => route.fulfill({ json: { status: 'ok', owner: body.owner, decisions: [] } }));
+}
+
+test('verified mode is a separate source and never relabels the funded position', async ({ page }) => {
+  await mockVerified(page);
+  await page.goto('/desk?mode=verified');
+  await expect(page).toHaveURL(/mode=live&source=verified/);
+  await expect(page.getByTestId('source-verified')).toHaveClass(/on/);
+  await expect(page.getByTestId('funded-position')).toContainText('USDG / TSLA');
+  await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
+  await expect(page.getByTestId('funded-position')).not.toContainText('WETH');
+  await page.getByLabel('Asset').selectOption('eth');
+  await expect(page).toHaveURL(/asset=eth/);
+  await expect(page.getByTestId('funded-position')).toContainText('USDG / TSLA');
+  await expect(page.getByTestId('funded-position')).not.toContainText('WETH');
+  // Switch to simulation and back twice; the verified position remains distinct.
+  for (let index = 0; index < 2; index++) {
+    await page.getByTestId('source-simulated').click();
+    await expect(page.getByTestId('source-simulated')).toHaveClass(/on/);
+    await page.getByTestId('source-verified').click();
+    await expect(page.getByTestId('source-verified')).toHaveClass(/on/);
+    await expect(page.getByTestId('funded-position')).toBeVisible();
+  }
+  for (let index = 0; index < 2; index++) {
+    await page.getByRole('button', { name: 'USDC depeg' }).click();
+    await expect(page).toHaveURL(/mode=depeg/);
+    await expect(page.getByText('BACKTEST', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Live', exact: true }).click();
+    await expect(page.getByTestId('source-verified')).toHaveClass(/on/);
+    await expect(page.getByTestId('funded-position')).toBeVisible();
+  }
+});
+
+test('activity, exposure, shift and code tabs expose source, spend and receipts', async ({ page }) => {
+  await mockVerified(page);
+  await page.goto('/desk?mode=verified');
+  await page.getByTestId('verified-tab-activity').click();
+  await expect(page.getByTestId('verified-activity')).toContainText('Decision activity');
+  await expect(page.getByTestId('verified-activity')).toContainText('0.0050 HBAR of 0.025 HBAR cap');
+  await expect(page.getByTestId('verified-activity')).toContainText('decision-1');
+  await expect(page.getByTestId('verified-activity')).toContainText('Events 5');
+  // The mocked stream closes and reconnects. The client must not duplicate the
+  // same stable event IDs or rewrite their original timestamps.
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('verified-activity')).toContainText('Events 5');
+  await expect(page.getByTestId('verified-activity').getByRole('link', { name: /Payment receipt/ })).toHaveAttribute('href', /hashscan/);
+  await page.getByTestId('verified-tab-exposure').click();
+  await expect(page.getByTestId('exposure-reserved')).toContainText('15');
+  await expect(page.getByTestId('exposure-settled')).toContainText('30');
+  await expect(page.getByTestId('exposure-released')).toContainText('5');
+  await page.getByTestId('verified-tab-shift').click();
+  await expect(page.getByTestId('shift-panel').getByRole('link', { name: /Combined HCS record/ })).toHaveAttribute('href', /messages\/12/);
+  await expect(page.getByTestId('recenter-declined')).toContainText('COST_EXCEEDS_EXPECTED_GAIN');
+  await page.getByTestId('verified-tab-code').click();
+  await expect(page.getByTestId('scoring-hash')).toContainText('a'.repeat(64));
+  await expect(page.getByTestId('scoring-panel')).toContainText('verify:scoring');
+});
+
+test('an unavailable source and a stale snapshot are labelled, not turned into zero', async ({ page }) => {
+  const unavailable = snapshot({ position: { ...position, status: 'unavailable', asOf: null, valuation: null, amounts: null,
+    fees: { status: 'unavailable' }, error: 'RPC 503', source: 'rpc' },
+  exposure: { status: 'unavailable', reason: 'ledger offline', source: 'owner-exposure-ledger' },
+  shifts: { status: 'unavailable', reason: 'journal offline', source: 'venue-settlement-journal', shifts: [] } });
+  await mockVerified(page, unavailable);
+  await page.goto('/desk?mode=verified');
+  await expect(page.getByTestId('position-unavailable')).toContainText('not a zero balance');
+  await expect(page.getByTestId('funded-difference')).toHaveCount(0);
+  await page.getByTestId('verified-tab-exposure').click();
+  await expect(page.getByTestId('exposure-unavailable')).toContainText('ledger offline');
+  await page.getByTestId('verified-tab-shift').click();
+  await expect(page.getByTestId('shift-panel')).toContainText('journal offline');
+});
+
+test('a failed verified snapshot does not render a reading or a zero position', async ({ page }) => {
+  await page.route('**/api/desk/verified**', (route) => route.fulfill({ status: 503, json: { error: 'verified snapshot offline' } }));
+  await page.route('**/api/events?**', (route) => route.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: '' }));
+  await page.goto('/desk?mode=verified');
+  await expect(page.getByTestId('funded-source-unavailable')).toContainText('verified snapshot offline');
+  await expect(page.getByTestId('funded-source-unavailable')).toContainText('not a zero position');
+  await expect(page.getByTestId('funded-block')).toHaveCount(0);
+  await page.getByTestId('verified-tab-exposure').click();
+  await expect(page.getByTestId('exposure-unavailable')).toContainText('verified snapshot offline');
+});
+
+test('pausing playback does not revoke the vault and a stale block keeps its timestamp', async ({ page }) => {
+  const cached = snapshot({ position: { ...position, status: 'cached', stale: true, source: 'cache', readAt: now, error: 'RPC 503' } });
+  await mockVerified(page, cached);
+  await page.goto('/desk?mode=verified');
+  await expect(page.getByTestId('position-cache')).toContainText('originally read');
+  await page.getByTestId('playback-toggle').click();
+  await expect(page.getByTestId('playback-toggle')).toHaveText('Resume playback');
+  await expect(page.getByRole('link', { name: /Vault controls/ })).toHaveAttribute('href', '/vault');
+  await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
+});

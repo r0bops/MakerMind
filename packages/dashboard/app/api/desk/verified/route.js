@@ -16,12 +16,19 @@ export async function GET(request) {
   const vault = verifiedVault(request);
   const asset = new URL(request.url).searchParams.get('asset') ?? 'nvda';
   const observedAt = new Date().toISOString();
+  const vaultRequest = new URL(request.url);
+  vaultRequest.pathname = '/api/vault';
+  vaultRequest.searchParams.set('vault', vault);
   const [chain, exposure, shifts, scoring, vaultState] = await Promise.allSettled([
     get(request, '/api/desk/chain'),
     get(request, '/api/desk/exposure'),
     get(request, '/api/desk/shifts'),
     get(request, '/api/desk/scoring'),
-    get(request, '/api/vault'),
+    fetch(vaultRequest, { cache: 'no-store' }).then(async (response) => {
+      const body = await response.json();
+      if (!response.ok) throw Object.assign(new Error(body?.error ?? `HTTP ${response.status}`), { body });
+      return body;
+    }),
   ]);
   const result = (item) => item.status === 'fulfilled' ? item.value : null;
   const failure = (item) => item.status === 'rejected' ? item.reason?.message ?? 'Unavailable' : null;
@@ -45,9 +52,9 @@ export async function GET(request) {
     source: { status: position?.status === 'unavailable' ? 'partial' : 'live', ...descriptors },
     position,
     chain: chainBody,
-    exposure: result(exposure),
-    shifts: result(shifts),
-    scoring: result(scoring),
+    exposure: result(exposure) ?? (exposure.status === 'rejected' ? { status: 'unavailable', reason: failure(exposure), source: 'owner-exposure-ledger' } : null),
+    shifts: result(shifts) ?? (shifts.status === 'rejected' ? { status: 'unavailable', reason: failure(shifts), source: 'venue-settlement-journal', shifts: [] } : null),
+    scoring: result(scoring) ?? (scoring.status === 'rejected' ? { status: 'unavailable', reason: failure(scoring), source: 'quant-scoring' } : null),
     vaultState: result(vaultState)?.vault ?? null,
   }, { headers: { 'Cache-Control': 'no-store' } });
 }

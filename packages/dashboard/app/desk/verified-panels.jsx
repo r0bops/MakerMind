@@ -21,7 +21,7 @@ export function SourceBadge({ descriptor, label }) {
   return <em className={`position-badge ${tone}`} title={descriptor.error ?? undefined}>{label ?? descriptor.status}{descriptor.stale ? ' · stale' : ''}</em>;
 }
 
-export function VerifiedActivity({ events = [], producers = {}, budget = null, observedAt = null, source = 'hedera-mirror-node' }) {
+export function VerifiedActivity({ events = [], producers = {}, budget = null, observedAt = null, source = 'hedera-mirror-node', connection = 'connecting' }) {
   const traces = useMemo(() => decisionTrace(events), [events]);
   const spend = paymentSpend(events, budget?.limit);
   const pending = Object.entries(producers).filter(([, state]) => state === 'pending' || state === 'retrying');
@@ -30,8 +30,9 @@ export function VerifiedActivity({ events = [], producers = {}, budget = null, o
       <SourceBadge descriptor={{ status: 'live', source }} /></figcaption>
     <div className="verified-source">
       <span>Source <b>{source}</b></span><span>Observed <b>{stamp(observedAt)}</b></span>
-      <span>Events <b>{events.length}</b></span><span>Decisions <b>{traces.length}</b></span>
+      <span>Stream <b>{connection}</b></span><span>Events <b>{events.length}</b></span><span>Decisions <b>{traces.length}</b></span>
     </div>
+    {connection !== 'connected' && <p className="position-alert" role="status"><b>Stream {connection}.</b> Events already received keep their original timestamps; no missing event is inferred as zero.</p>}
     {pending.length > 0 && <p className="position-alert" role="status"><b>Pending producers.</b> {pending.map(([name, state]) => `${name} is ${state}`).join(' · ')}. Missing events are not rendered as zero or as a fresh receipt.</p>}
     <div className="verified-spend"><b>Data spend</b> {spend.summary}
       <small>{spend.payments.length} settled payment{spend.payments.length === 1 ? '' : 's'} · cap from the owner budget</small></div>
@@ -90,7 +91,28 @@ export function ShiftPanel({ shifts, error = null }) {
       </div>
     </li>)}</ol> : <div className="verified-empty" data-testid="shift-empty"><b>No reconciled shift for this owner.</b>
       <p>A standalone mint is not a venue shift. NFT 1103185 and HCS sequence 11 prove the position report; they do not prove a coordinated movement.</p></div>}
-    <div className="position-alert"><b>Declined recentre.</b><p>The planner compares the recentre cost with the expected gain. When the gain does not exceed the cost it returns <code>HOLD · COST_EXCEEDS_EXPECTED_GAIN</code>; the desk shows the declined alternative rather than a fill.</p></div>
+    <div className="position-alert" data-testid="recenter-declined"><b>Declined recentre · {shifts.recenter?.status ?? 'DECLINED'}.</b>
+      <p>{shifts.recenter ? `${shifts.recenter.venue}: expected gain ${usd(shifts.recenter.recenter.expectedGainUsd)} vs cost ${usd(shifts.recenter.recenter.totalCostUsd)} · ${shifts.recenter.recenter.reason} (${shifts.recenter.source}).` : 'The planner compares the recentre cost with the expected gain and declines a negative move.'} The declined alternative is shown, never a fill.</p></div>
+  </figure>;
+}
+
+export function VaultPanel({ vault, draft = null }) {
+  if (!vault) return <figure className="chartcard verified-card" data-testid="vault-panel"><figcaption><b>Selected vault</b></figcaption><p className="position-wait">Reading the selected vault from Hedera testnet…</p></figure>;
+  const active = vault.live && vault.mandateStatus === 'active';
+  return <figure className="chartcard verified-card" data-testid="vault-panel">
+    <figcaption><b>Selected vault · owner controls</b><Info>The mandate is shown as active only after a chain readback of the deployed vault. Pairing, deposit, pause and receipts reuse the Vault page.</Info>
+      <SourceBadge descriptor={{ status: vault.live ? 'live' : 'unavailable', error: vault.error }} label={vault.live ? 'CHAIN READBACK' : 'UNAVAILABLE'} /></figcaption>
+    <div className="position-meta"><span>Vault <b>{vault.vault}</b></span><span>Network <b>{vault.network ?? 'hedera:testnet'}</b></span>
+      <span>Owner <b>{vault.owner ?? 'not verified'}</b></span><span>Block <b>{vault.block ?? '—'}</b></span></div>
+    <div className="position-grid">
+      <div><span>Mandate</span><b data-testid="mandate-status" className={active ? 'gain' : ''}>{active ? 'ACTIVE' : vault.mandateStatus === 'expired' ? 'EXPIRED' : 'NOT ACTIVE'}</b>
+        <small>{vault.mandateStatus === 'not-readable' ? 'This deployed contract has no readable mandate.' : vault.mandate ? `Expires ${stamp(new Date(vault.mandate.expiry * 1000).toISOString())}` : 'No mandate readback.'}</small></div>
+      <div><span>Reductions</span><b>{vault.capabilities?.reductions ? 'delegated' : 'owner approval'}</b><small>max {vault.mandate?.maxReductionBps ?? '—'} bps per action</small></div>
+      <div><span>Range changes</span><b>{vault.capabilities?.rangeChanges ? 'delegated' : 'owner approval'}</b><small>{vault.mandate ? `ticks ${vault.mandate.tickFloor} → ${vault.mandate.tickCeiling}` : 'not read'}</small></div>
+      <div><span>Executor</span><b>{vault.executor ? (vault.withdrawOnly ? 'withdraw-only' : 'enabled') : 'revoked'}</b><small>{vault.executor ?? 'no delegated signer'}</small></div>
+    </div>
+    {draft && <p className="position-note" data-testid="onboarding-draft"><b>Onboarding draft:</b> {draft.capital?.toLocaleString?.('en-US') ?? draft.capital} mUSD · {draft.asset?.toUpperCase?.() ?? draft.asset} · {draft.guardrail?.label ?? draft.goal ?? 'custom limits'}. Saved in this browser; not yet written to the vault. A draft is not an active mandate.</p>}
+    <div className="position-links"><a href={`/vault${vault.vault ? `?vault=${encodeURIComponent(vault.vault)}` : ''}`} target="_blank" rel="noreferrer">Open vault pairing, deposit, pause and receipts ↗</a></div>
   </figure>;
 }
 

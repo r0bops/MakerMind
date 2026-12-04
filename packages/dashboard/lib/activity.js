@@ -122,8 +122,11 @@ export function eventText(event) {
 
 export function eventLinks(event) {
   const links = [];
-  if (event.txUrl) links.push({ href: event.txUrl, label: event.type === 'payment.settled' ? 'Payment receipt' : 'Receipt' });
-  if (event.sourceTxUrl) links.push({ href: event.sourceTxUrl, label: 'Source receipt' });
+  const isHcs = (href) => /mirrornode\.hedera\.com\/api\/v1\/topics\//.test(href);
+  if (event.txUrl) links.push({ href: event.txUrl,
+    label: event.type === 'payment.settled' ? 'Payment receipt' : isHcs(event.txUrl) ? 'HCS evidence' : 'Receipt' });
+  if (event.sourceTxUrl) links.push({ href: event.sourceTxUrl,
+    label: isHcs(event.sourceTxUrl) ? 'Source HCS evidence' : 'Source receipt' });
   return links;
 }
 

@@ -20,9 +20,9 @@ const DATA_LABELS = new Map([
   ['/signals/usdc-depeg-0437', 'calculated USDC depeg signal'],
 ]);
 let configuredBudget;
-let configuredBridge;
-let configuredVenueShifts;
-let configuredWorkers;
+const configuredBridge = new Map();
+const configuredVenueShifts = new Map();
+const configuredWorkers = new Map();
 const BRIDGE_CHAINS = {
   40285: { name: 'Hedera testnet', explorer: 'https://hashscan.io/testnet/transaction/' },
   40451: { name: 'Robinhood Chain testnet', explorer: 'https://explorer.testnet.chain.robinhood.com/tx/' },
@@ -37,10 +37,10 @@ async function mirror(path, signal) {
   return response.json();
 }
 
-function fromMessage(row, decisionId, type, actor, payload, txUrl) {
+function fromMessage(row, decisionId, type, actor, payload, txUrl, scope = 'owner-vault') {
   const topic = row.topic_id;
   return {
-    id: `hcs:${topic}:${row.sequence_number}:${type}`, decisionId, type, actor, payload,
+    id: `hcs:${topic}:${row.sequence_number}:${type}`, decisionId, type, actor, payload, scope,
     at: new Date(Number(row.consensus_timestamp) * 1000).toISOString(), source: 'hedera-mirror-node', network: NETWORK,
     txUrl: txUrl ?? `${MIRROR}/topics/${topic}/messages/${row.sequence_number}`,
   };
@@ -62,7 +62,7 @@ function agentEvent(row, proposals) {
   if (!message || !HASH.test(message.action) || !Number.isSafeInteger(message.expiresAt) ||
       Number(row.consensus_timestamp) > message.expiresAt) return [];
   if (message.type === 'PROPOSAL') {
-    const event = fromMessage(row, message.action, 'proposal', 'Analyst', { action: changeDescription(message) });
+    const event = fromMessage(row, message.action, 'proposal', 'Analyst', { action: changeDescription(message) }, undefined, 'shared-hcs-topic');
     proposals.set(row.sequence_number, message);
     if (proposals.size > 256) proposals.delete(proposals.keys().next().value);
     return [event];
@@ -72,7 +72,7 @@ function agentEvent(row, proposals) {
       !['APPROVE', 'VETO'].includes(message.status)) return [];
   return [fromMessage(row, message.action, 'risk.verdict', 'Risk Officer', {
     action: changeDescription(proposal), status: message.status, reason: message.reason,
-  })];
+  }, undefined, 'shared-hcs-topic')];
 }
 
 async function auditIdentity(query) {
@@ -84,29 +84,39 @@ async function auditIdentity(query) {
     `0x${BigInt(AUDIT.executor.split('.')[2]).toString(16).padStart(40, '0')}`] };
 }
 
-async function auditEvents(row, identity, query) {
+async function auditEvents(row, identity, query, vaultFilter) {
   const message = jsonMessage(row);
   if (!message || row.payer_account_id !== AUDIT.executor || message.signer !== AUDIT.executor || message.v !== 1 ||
       message.network !== NETWORK || !/^0\.0\.\d+$/.test(message.vault) || !DECIMAL.test(message.nonce) ||
       !HASH.test(message.evidenceHash) || !hasRecordSignature(message, identity.key)) return [];
+  if (vaultFilter && message.vault !== vaultFilter) return [];
   const payload = message.payload ?? {};
   const id = `${AUDIT.topic}/${message.vault}/${message.nonce}/${message.evidenceHash}`;
   if (message.type === 'PROPOSAL' && Array.isArray(payload.candidates)) {
-    return payload.candidates.flatMap((candidate, index) => {
+    const events = [fromMessage(row, id, 'proposal', 'Analyst', { action: 'liquidity reduction',
+      task: `Proposal for vault ${message.vault} at nonce ${message.nonce}` })];
+    events.push(...payload.candidates.flatMap((candidate, index) => {
       if (!Array.isArray(candidate)) return [];
       const [action, score] = candidate;
       if (typeof action !== 'string' || typeof score !== 'string' || !/^-?\d+$/.test(score)) return [];
-      const event = fromMessage(row, id, 'score', 'Quant engine', { action, score: `${formatUnits(score, 6)} USDC vs hold` });
+      const event = fromMessage(row, id, 'score', 'Quant engine', { action, score: `${formatUnits(score, 6)} USDC vs hold`,
+        fingerprint: payload.quant?.sha256 ?? null, commit: payload.quant?.commit ?? null });
       return [{ ...event, id: `${event.id}:${index}` }];
-    });
+    }));
+    return events;
   }
   if (message.type === 'RISK_VERDICT' && Array.isArray(payload.vetoes)) {
-    return payload.vetoes.flatMap((veto, index) => {
+    const events = [];
+    if (payload.selected && payload.vetoes.length === 0) {
+      events.push(fromMessage(row, id, 'risk.verdict', 'Risk Officer', { action: payload.selected, reason: 'WITHIN_MANDATE', status: 'APPROVE' }));
+    }
+    events.push(...payload.vetoes.flatMap((veto, index) => {
       const { id: action, reason } = veto ?? {};
       if (typeof action !== 'string' || typeof reason !== 'string') return [];
       const event = fromMessage(row, id, 'risk.verdict', 'Risk Officer', { action, reason, status: 'VETO' });
       return [{ ...event, id: `${event.id}:${index}` }];
-    });
+    }));
+    return events;
   }
   if (message.type !== 'EXEC_RECEIPT' || payload.status !== 'SUCCESS' || typeof payload.txHash !== 'string' ||
       !/^0x[a-f0-9]{64}$/.test(payload.txHash) || !DECIMAL.test(payload.serial) || !DECIMAL.test(payload.units)) return [];
@@ -147,7 +157,7 @@ function paymentReader(readBudget) {
       const receipt = validateSignalTransfer(await query(`transactions/${transaction}`), {
         transaction, buyer: SIGNAL_BUYER, merchant: SIGNAL_MERCHANT, amount,
       });
-      events.push({ id: `x402:${transaction}`, decisionId: transaction, type: 'payment.settled', actor: 'Analyst',
+      events.push({ id: `x402:${transaction}`, decisionId: transaction, type: 'payment.settled', actor: 'Analyst', scope: 'owner-vault',
         at: new Date(Number(receipt.timestamp) * 1000).toISOString(), source: 'hedera-mirror-node', network: NETWORK,
         payload: { amount: formatUnits(amount, 8), asset: 'HBAR', resource: DATA_LABELS.get(resource) ?? 'market data' },
         txUrl: `https://hashscan.io/testnet/transaction/${transaction}` });
@@ -171,7 +181,7 @@ function bridgeReader(readBridge) {
       if (!source || !destination || !/^0x[a-f0-9]{64}$/.test(sourceHash) || !/^0x[a-f0-9]{64}$/.test(txHash) ||
           !DECIMAL.test(amount)) continue;
       const id = `bridge:${sourceEid}:${sourceHash}`;
-      events.push({ id: `${id}:${status}`, decisionId: id, type: 'venue.transfer', actor: 'Executor',
+      events.push({ id: `${id}:${status}`, decisionId: id, type: 'venue.transfer', actor: 'Executor', scope: 'owner-vault',
         at: new Date(at).toISOString(), source: 'bridge-settlement-journal', network: isDelivered ? destination.name : source.name,
         payload: { amount, asset: 'base units', venue: destination.name, from: source.name, status },
         txUrl: (isDelivered ? destination : source).explorer + txHash });
@@ -190,7 +200,7 @@ function venueShiftReader(readShifts) {
       if (![sourceTx, destinationTx].every((hash) => /^0x[a-f0-9]{64}$/.test(hash)) ||
           !DECIMAL.test(exposure) || !DECIMAL.test(tokenId)) continue;
       const id = `venue-shift:${destinationTx}`;
-      events.push({ id, decisionId: id, type: 'venue.transfer', actor: 'Executor', at: at.toISOString(),
+      events.push({ id, decisionId: id, type: 'venue.transfer', actor: 'Executor', scope: 'owner-vault', at: at.toISOString(),
         source: 'venue-settlement-journal', network: BRIDGE_CHAINS[40451].name,
         payload: { status: 'SETTLED', from: 'SaucerSwap V2', venue: 'Uniswap V4', amount: formatUnits(exposure, 6), asset: 'USD', tokenId },
         sourceTxUrl: BRIDGE_CHAINS[40285].explorer + sourceTx, txUrl: BRIDGE_CHAINS[40451].explorer + destinationTx });
@@ -200,13 +210,14 @@ function venueShiftReader(readShifts) {
   };
 }
 
-function workerReader(readWorkers) {
+function workerReader(readWorkers, owner) {
   let known = new Set();
   return async () => {
     const rows = await readWorkers();
     const frames = rows.flatMap(({ id, actor, decision_id: decisionId, source, task, started_at: started,
       ended_at: ended, outcome }) => {
-      const context = { actor, decisionId, source: 'worker-activity-journal', network: source === 'hedera-testnet' ? NETWORK : 'local-replay' };
+      const context = { actor, decisionId, source: 'worker-activity-journal', scope: owner ? 'owner-vault' : 'shared-worker-journal',
+        network: source === 'hedera-testnet' ? NETWORK : 'local-replay' };
       const opened = { ...context, id: `worker:${id}:start`, at: started.toISOString(), type: 'agent.started', payload: { task, job: id } };
       if (!ended) return [opened];
       return [opened, { ...context, id: `worker:${id}:done`, at: ended.toISOString(), type: 'agent.completed',
@@ -218,35 +229,38 @@ function workerReader(readWorkers) {
   };
 }
 
-export function hederaActivity({ query = mirror, readBudget, readBridge, readShifts, readWorkers, owner, vault } = {}) {
+export function hederaActivity({ query = mirror, readBudget, readBridge, readShifts, readWorkers, owner, vault, includeShared = !owner } = {}) {
   const proposals = new Map();
   const coordination = topicReader(COORDINATION.topic, async (get) => {
     await verifyConnection(COORDINATION, get);
     return true;
   }, (row) => agentEvent(row, proposals));
-  const audit = topicReader(AUDIT.topic, auditIdentity, auditEvents);
+  const audit = topicReader(AUDIT.topic, auditIdentity, (row, identity, query) => auditEvents(row, identity, query, vault));
   if (!readBudget && process.env.MAKERMIND_X402_DATABASE_URL) {
     configuredBudget ??= openSignalBudgetReader(process.env.MAKERMIND_X402_DATABASE_URL, SIGNAL_BUYER, SIGNAL_MERCHANT);
     readBudget = configuredBudget;
   }
   const payments = readBudget ? paymentReader(readBudget) : null;
-  if (!readBridge && process.env.MAKERMIND_BRIDGE_ACTIVITY_DATABASE_URL && process.env.MAKERMIND_BRIDGE_ACTIVITY_OWNER) {
-    configuredBridge ??= openBridgeActivityReader(process.env.MAKERMIND_BRIDGE_ACTIVITY_DATABASE_URL,
-      process.env.MAKERMIND_BRIDGE_ACTIVITY_OWNER);
-    readBridge = configuredBridge;
+  const activityOwner = owner ?? process.env.MAKERMIND_BRIDGE_ACTIVITY_OWNER ?? inventory.owner;
+  if (!readBridge && process.env.MAKERMIND_BRIDGE_ACTIVITY_DATABASE_URL) {
+    if (!configuredBridge.has(activityOwner)) configuredBridge.set(activityOwner,
+      openBridgeActivityReader(process.env.MAKERMIND_BRIDGE_ACTIVITY_DATABASE_URL, activityOwner));
+    readBridge = configuredBridge.get(activityOwner);
   }
   const transfers = readBridge ? bridgeReader(readBridge) : null;
-  if (!readShifts && process.env.MAKERMIND_VENUE_SHIFT_DATABASE_URL && process.env.MAKERMIND_VENUE_SHIFT_ACTIVITY_OWNER) {
-    configuredVenueShifts ??= openVenueShiftActivityReader(process.env.MAKERMIND_VENUE_SHIFT_DATABASE_URL,
-      process.env.MAKERMIND_VENUE_SHIFT_ACTIVITY_OWNER);
-    readShifts = configuredVenueShifts;
+  if (!readShifts && process.env.MAKERMIND_VENUE_SHIFT_DATABASE_URL) {
+    if (!configuredVenueShifts.has(activityOwner)) configuredVenueShifts.set(activityOwner,
+      openVenueShiftActivityReader(process.env.MAKERMIND_VENUE_SHIFT_DATABASE_URL, activityOwner));
+    readShifts = configuredVenueShifts.get(activityOwner);
   }
   const shifts = readShifts ? venueShiftReader(readShifts) : null;
   if (!readWorkers && process.env.MAKERMIND_WORKER_ACTIVITY_DATABASE_URL) {
-    configuredWorkers ??= openWorkerActivityReader(process.env.MAKERMIND_WORKER_ACTIVITY_DATABASE_URL);
-    readWorkers = configuredWorkers;
+    const workerOwner = owner ?? inventory.owner;
+    if (!configuredWorkers.has(workerOwner)) configuredWorkers.set(workerOwner,
+      openWorkerActivityReader(process.env.MAKERMIND_WORKER_ACTIVITY_DATABASE_URL, workerOwner));
+    readWorkers = configuredWorkers.get(workerOwner);
   }
-  const workerEvents = readWorkers ? workerReader(readWorkers) : null;
+  const workerEvents = readWorkers ? workerReader(readWorkers, owner) : null;
   const ranges = rangeActivity();
   const hedge = hedgeActivity();
   return async (signal) => {
@@ -262,7 +276,14 @@ export function hederaActivity({ query = mirror, readBudget, readBridge, readShi
       .map((event) => ({ ...event, owner: event.owner ?? scopedOwner, vault: event.vault ?? vault ?? (event.payload?.vault ?? null) }));
     // The public HCS topic is append-only and includes every MakerMind owner. A
     // dashboard request for one owner must not receive another owner's events.
-    const visible = owner ? events.filter((event) => event.owner === owner && (!vault || !event.vault || event.vault === vault)) : events;
+    // Shared coordination/worker records are suppressed unless explicitly asked
+    // for; owner-scoped audit and ledger records carry the owner's vault filter.
+    const visible = events.filter((event) => {
+      if (owner && event.owner !== owner) return false;
+      if (owner && vault && event.vault && event.vault !== vault) return false;
+      if (!includeShared && (event.scope === 'shared-hcs-topic' || event.scope === 'shared-worker-journal')) return false;
+      return true;
+    });
     return { events: visible.sort((a, b) => a.at.localeCompare(b.at)), budget: spend.value?.budget ?? null,
       owner: scopedOwner, vault: vault ?? null, network: NETWORK, observedAt,
       producers: { agents: state(agents), trail: state(trail), x402: payments ? state(spend) : 'pending',

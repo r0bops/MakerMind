@@ -1,11 +1,25 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Transaction } from 'ethers';
 import { tokenUnits } from './price-mark.mjs';
 import { transaction } from './postgres.mjs';
 import { bridgePlanHash, verifyBridgeTransfer } from './layerzero-bridge.mjs';
 
-const schema = readFileSync(new URL('./migrations/001-exposure-budget.sql', import.meta.url), 'utf8');
-const bridgeSchema = readFileSync(new URL('./migrations/003-bridge-exposure.sql', import.meta.url), 'utf8');
+// Resolve next to this package both when the decision tests run from the
+// package and when Next bundles this module from packages/dashboard.
+function migration(name) {
+  const candidates = [
+    join(process.cwd(), 'migrations', name),
+    join(process.cwd(), '..', 'decision', 'migrations', name),
+    join(process.cwd(), 'packages', 'decision', 'migrations', name),
+    join(process.env.MAKERMIND_DECISION_ROOT ?? '', 'migrations', name),
+  ];
+  const found = candidates.find((path) => path && existsSync(path));
+  if (!found) throw new Error(`Decision migration ${name} was not found`);
+  return readFileSync(found, 'utf8');
+}
+const schema = migration('001-exposure-budget.sql');
+const bridgeSchema = migration('003-bridge-exposure.sql');
 const hashFormat = /^[a-f0-9]{64}$/;
 const kinds = ['position', 'order', 'quote', 'bridge'];
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
@@ -196,16 +210,18 @@ export function reconcileExposure(pool, request) {
   return reconcileConfirmed(pool, request);
 }
 
-export function reconcileVenueShiftExposure(pool, request, { sourceTx, tokenId }) {
+export function reconcileVenueShiftExposure(pool, request, { sourceTx, tokenId, hcs = null }) {
   const { id, transactionId: destinationTx, finalAmount: exposure, expectedTermsHash } = request;
   assert(/^0x[a-f0-9]{64}$/.test(sourceTx) && /^0x[a-f0-9]{64}$/.test(destinationTx) && hashFormat.test(expectedTermsHash) &&
     id === `robinhood-testnet:uniswap-v4:shift:${sourceTx}` && tokenUnits(tokenId, 'destination position ID') > 0n &&
     tokenUnits(exposure, 'venue shift exposure') > 0n, 'Invalid verified venue shift activity');
   return reconcileConfirmed(pool, request, undefined, async (client, entry) => {
     assert(entry.kind === 'position' && entry.venue === 'robinhood-testnet:uniswap-v4', 'Venue shift does not match a Uniswap position');
+    const payload = { sourceTx, destinationTx, exposure, tokenId };
+    if (hcs) payload.hcs = hcs;
     await client.query(`INSERT INTO venue_shift_activity(owner_id, action_id, payload)
       VALUES ($1, $2, $3) ON CONFLICT(owner_id, action_id) DO NOTHING`,
-    [request.owner, id, { sourceTx, destinationTx, exposure, tokenId }]);
+    [request.owner, id, payload]);
   });
 }
 

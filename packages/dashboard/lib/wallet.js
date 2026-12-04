@@ -3,7 +3,11 @@ import { Interface, ZeroAddress, parseUnits } from 'ethers';
 const CHAIN = '0x128';
 const NATIVE_CHAIN = 'hedera:testnet';
 const METHOD = 'hedera_signAndExecuteTransaction';
-const contract = new Interface(['function setExecutor(address executor)', 'function transfer(address to,uint256 amount)']);
+const contract = new Interface([
+  'function setExecutor(address executor)',
+  'function transfer(address to,uint256 amount)',
+  'function approveReduction(uint256 nonce,(uint256 serial,uint128 liquidity,uint256 amount0Min,uint256 amount1Min,uint256 deadline) terms)',
+]);
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
 
 export function matchesVaultOwner(wallet, vault) {
@@ -73,14 +77,25 @@ export function parseDeposit(input, decimals) {
 
 export async function submitOwnerAction(wallet, vault, action) {
   if (!matchesVaultOwner(wallet, vault)) throw new Error('Connect the verified testnet owner before submitting.');
-  const { type, asset, units } = action;
+  const { type, asset, units, nonce, terms } = action;
   const configuredAsset = asset && vault.assets.find(({ id }) => id === asset.id);
-  if (!['pause', 'deposit'].includes(type) || (type === 'deposit' && (!configuredAsset || !same(asset.address, configuredAsset.address)))) {
+  if (!['pause', 'deposit', 'approveReduction'].includes(type) || (type === 'deposit' && (!configuredAsset || !same(asset.address, configuredAsset.address)))) {
     throw new Error('Unsupported owner action.');
   }
   if (type === 'pause' && !vault.executor) throw new Error('The desk is already paused.');
+  if (type === 'approveReduction') {
+    if (!vault.live || !/^\d+$/.test(String(nonce)) || !terms || !/^\d+$/.test(String(terms.serial))) {
+      throw new Error('Only a live vault with exact reduction terms can be approved.');
+    }
+    if (Number(terms.deadline) <= Date.now() / 1000) throw new Error('The decision approval has expired.');
+  }
   const data = type === 'pause' ? contract.encodeFunctionData('setExecutor', [ZeroAddress])
-    : contract.encodeFunctionData('transfer', [vault.address, units]);
+    : type === 'approveReduction' ? contract.encodeFunctionData('approveReduction', [BigInt(nonce), {
+      serial: BigInt(terms.serial), liquidity: BigInt(terms.liquidity), amount0Min: BigInt(terms.amount0Min),
+      amount1Min: BigInt(terms.amount1Min), deadline: BigInt(terms.deadline),
+    }])
+      : contract.encodeFunctionData('transfer', [vault.address, units]);
+  const contractAction = type === 'pause' || type === 'approveReduction';
   if (wallet.kind === 'browser') {
     const [accounts, chain] = await Promise.all([
       wallet.provider.request({ method: 'eth_accounts' }), wallet.provider.request({ method: 'eth_chainId' }),
@@ -89,14 +104,14 @@ export async function submitOwnerAction(wallet, vault, action) {
       throw new Error('Reconnect the owner on Hedera testnet before signing.');
     }
     return wallet.provider.request({ method: 'eth_sendTransaction', params: [{
-      from: wallet.address, to: type === 'pause' ? vault.address : asset.address, data, value: '0x0',
+      from: wallet.address, to: contractAction ? vault.address : asset.address, data, value: '0x0',
     }] });
   }
   const activeSession = wallet.provider.session?.namespaces?.hedera?.accounts ?? [];
   if (!activeSession.includes(wallet.sessionAccount)) throw new Error('The HashPack session has changed.');
   const { AccountId, Client, ContractExecuteTransaction, Hbar, TransactionId, TransferTransaction } = await import('@hiero-ledger/sdk');
-  const transaction = type === 'pause'
-    ? new ContractExecuteTransaction().setContractId(vault.vault).setGas(400000)
+  const transaction = contractAction
+    ? new ContractExecuteTransaction().setContractId(vault.vault).setGas(type === 'pause' ? 400000 : 1200000)
       .setFunctionParameters(Uint8Array.from(data.slice(2).match(/../g).map((byte) => parseInt(byte, 16))))
     : new TransferTransaction().addTokenTransfer(asset.id, wallet.accountId, -units)
       .addTokenTransfer(asset.id, vault.vault, units);

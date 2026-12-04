@@ -77,8 +77,8 @@ test('streams replayed scores, a Hedera veto, payment and hedge evidence', async
   await page.getByRole('button', { name: 'Agent activity', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Agent activity', exact: true }).last()).toBeVisible();
   await expect(page.getByText(/Replay receipt history · live producers pending:/)).toBeVisible();
-  await expect(page.getByText(/Quant engine scored reduce-60 at/)).toBeVisible({ timeout: 12_000 });
-  const veto = page.getByRole('listitem').filter({ hasText: /Risk Officer vetoed the 60% reduction/ });
+  await expect(page.getByText(/Quant engine scored reduce-60 at/).first()).toBeVisible({ timeout: 12_000 });
+  const veto = page.locator('.agent-lane li').filter({ hasText: /Risk Officer vetoed the 60% reduction/ });
   await expect(veto.getByRole('link')).toHaveAttribute('href',
     'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/2', { timeout: 12_000 });
   await expect(page.getByText('0.0250 HBAR of 0.025 HBAR cap')).toBeVisible({ timeout: 15_000 });

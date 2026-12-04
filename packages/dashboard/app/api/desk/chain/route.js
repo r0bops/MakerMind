@@ -91,7 +91,7 @@ export async function GET(request) {
         source: quote.source, stale: Boolean(quote.stale || venues[id]?.stale) }])),
       position: position ? { network: 'eip155:46630', chainId: 46630, owner: RHC_OWNER, observedAt: position.observedAt, source: position.source } : null,
       robinhoodPosition: { status: robinhoodPosition?.status ?? 'unavailable', network: 'eip155:46630', chainId: 46630,
-        owner: robinhoodPosition?.owner?.observed ?? ROBINHOOD_OWNER, observedAt: robinhoodPosition?.asOf?.timestamp ?? null,
+        owner: robinhoodPosition?.owner?.observed ?? RHC_OWNER, observedAt: robinhoodPosition?.asOf?.timestamp ?? null,
         source: robinhoodPosition?.source ?? 'robinhood-position', stale: Boolean(robinhoodPosition?.stale) },
     } };
   cached.at = at; cached.body = merged;

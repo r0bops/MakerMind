@@ -73,11 +73,14 @@ function RawAccounting({ position }) {
   </details>;
 }
 
-export function FundedPosition({ position }) {
+export function FundedPosition({ position, error = null }) {
   if (!position) {
     return <figure className="chartcard positioncard" data-testid="funded-position">
-      <figcaption><b>USDG / TSLA · Robinhood Chain testnet</b><Info>The funded testnet position, independent of the asset selector.</Info><em className="position-badge">READING</em></figcaption>
-      <p className="position-wait">Reading NFT 1103185 from Robinhood Chain testnet…</p>
+      <figcaption><b>USDG / TSLA · Robinhood Chain testnet</b><Info>The funded testnet position, independent of the asset selector.</Info>
+        <em className={`position-badge ${error ? 'bad' : ''}`}>{error ? 'UNAVAILABLE' : 'READING'}</em></figcaption>
+      {error ? <div className="position-alert" data-testid="funded-source-unavailable"><b>The verified snapshot is unavailable.</b>
+        <p>{error}</p><p>No amounts, fees, block or P&amp;L are asserted. This is not a zero position.</p></div>
+        : <p className="position-wait">Reading NFT 1103185 from Robinhood Chain testnet…</p>}
     </figure>;
   }
 

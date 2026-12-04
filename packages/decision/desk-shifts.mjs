@@ -1,4 +1,5 @@
 import { openVenueShiftActivityReader } from './bridge-activity-reader.mjs';
+import recenter from './fixtures/venue-shift-recenter.json' with { type: 'json' };
 
 export async function readDeskVenueShifts({ connectionString, owner }) {
   if (!connectionString) return { status: 'unavailable', reason: 'The venue shift journal is not configured.', source: 'venue-settlement-journal', shifts: [] };
@@ -17,5 +18,5 @@ export async function readDeskVenueShifts({ connectionString, owner }) {
     hcsUrl: payload.hcs?.topic && payload.hcs?.sequence
       ? `https://testnet.mirrornode.hedera.com/api/v1/topics/${payload.hcs.topic}/messages/${payload.hcs.sequence}` : null,
   }));
-  return { status: shifts.length ? 'live' : 'empty', shifts, observedAt: new Date().toISOString(), source: 'venue-settlement-journal' };
+  return { status: shifts.length ? 'live' : 'empty', shifts, recenter, observedAt: new Date().toISOString(), source: 'venue-settlement-journal' };
 }

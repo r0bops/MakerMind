@@ -1,8 +1,17 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { tokenUnits } from './price-mark.mjs';
 import { transaction } from './postgres.mjs';
 
-const schema = readFileSync(new URL('./migrations/002-signal-budget.sql', import.meta.url), 'utf8');
+const schema = (() => {
+  const candidates = [join(process.cwd(), 'migrations', '002-signal-budget.sql'),
+    join(process.cwd(), '..', 'decision', 'migrations', '002-signal-budget.sql'),
+    join(process.cwd(), 'packages', 'decision', 'migrations', '002-signal-budget.sql'),
+    join(process.env.MAKERMIND_DECISION_ROOT ?? '', 'migrations', '002-signal-budget.sql')];
+  const found = candidates.find((path) => path && existsSync(path));
+  if (!found) throw new Error('Signal budget migration was not found');
+  return readFileSync(found, 'utf8');
+})();
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
 export function prepareSignalStorage(pool) {

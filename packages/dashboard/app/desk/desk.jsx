@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Scene, { VENUE_COLOR } from './scene';
 import { PayoffChart, PriceChart } from './chart';
 import { FundedPosition, fundedSummary } from './position';
-import { ExposurePanel, ScoringPanel, ShiftPanel, SourceBadge, VerifiedActivity } from './verified-panels';
+import { ExposurePanel, ScoringPanel, ShiftPanel, SourceBadge, VaultPanel, VerifiedActivity } from './verified-panels';
+import { DecisionPanel } from './decision-panel';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
 import { applyRule, loadSetup, saveSetup } from '../../lib/intent';
 import { ASSETS, assetOf } from '../../lib/assets';
@@ -73,7 +74,7 @@ function Chat({ title, sub, messages, chips, onSend, placeholder }) {
     <header><b>{title}</b><Info side="left">{sub}</Info></header>
     <ol ref={box}>{messages.map((message) => <li key={message.id} className={(TONE[message.actor] ?? 'sys') + (message.veto ? ' veto' : '') + (message.ask ? ' ask' : '') + (message.mine ? ' mine' : '')}>
       <b>{message.actor === 'Owner' ? 'You' : message.actor}<time title={message.at ?? undefined}>{message.time}</time>{message.test && <em>TEST</em>}</b><p>{message.text}</p>
-      {(message.decisionId || message.links?.length) && <small className="message-ref">{message.decisionId && <span>decision {message.decisionId}</span>}
+      {(message.decisionId || message.links?.length) && <small className="message-ref">{message.decisionId && <span>decision {message.decisionId.length > 28 ? `${message.decisionId.slice(0, 14)}…${message.decisionId.slice(-8)}` : message.decisionId}</span>}
         {message.links?.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a>)}</small>}</li>)}</ol>
     <div className="chips">{chips.map((chip) => <button type="button" key={chip.label} className={chip.tone ?? ''} onClick={() => onSend(chip.send ?? chip.label)}>{chip.label}</button>)}</div>
     <form onSubmit={submit}>
@@ -280,8 +281,8 @@ function useVerified(enabled, assetId) {
     const load = async () => {
       try {
         const response = await fetch(`/api/desk/verified?asset=${assetId}`, { signal: controller.signal, cache: 'no-store' });
-        if (!response.ok) throw new Error(`Verified snapshot returned HTTP ${response.status}`);
-        const body = await response.json();
+        const body = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(body?.error ?? body?.reason ?? `Verified snapshot returned HTTP ${response.status}`);
         if (stop) return;
         setSnapshot(body);
         setError(null);
@@ -308,6 +309,7 @@ function useVerified(enabled, assetId) {
     setPaused(false);
     setConnection('connecting');
     setLiveStatus(null);
+    setError(null);
   }, [enabled, assetId]);
 
   const owner = snapshot?.owner ?? null;
@@ -399,8 +401,10 @@ function useVerified(enabled, assetId) {
     position, funded, snapshot, events, paused, setPaused, connection, error, liveStatus, total, note,
     headLabel: position?.valuation?.formatted?.lpTotal ? `${position.valuation.formatted.lpTotal} USDG` : 'read unavailable',
     venues: [venue], vault: 0, source, observedAt, status, hubMessages,
-    exposure: snapshot?.exposure ?? null, shifts: snapshot?.shifts ?? null, scoring: snapshot?.scoring ?? null,
-    chart: null, chips: [{ label: paused ? 'Resume playback' : 'Pause playback', send: paused ? 'resume' : 'pause' }, { label: 'Refresh verified read', send: 'refresh' }],
+    exposure: snapshot?.exposure ?? (error ? { status: 'unavailable', reason: error, source: 'owner-exposure-ledger' } : null),
+    shifts: snapshot?.shifts ?? (error ? { status: 'unavailable', reason: error, source: 'venue-settlement-journal', shifts: [] } : null),
+    scoring: snapshot?.scoring ?? (error ? { status: 'unavailable', reason: error, source: 'quant-scoring' } : null),
+    vaultState: snapshot?.vaultState ?? (error ? { live: false, error } : null), chart: null, chips: [{ label: paused ? 'Resume playback' : 'Pause playback', send: paused ? 'resume' : 'pause' }, { label: 'Refresh verified read', send: 'refresh' }],
   };
 }
 
@@ -527,7 +531,7 @@ export default function Desk() {
   const deployed = payoff ? live.shown.venues.filter((venue) => positionValue(venue.position, live.shown.price) > 1) : [];
   const paying = view.flow?.kind === 'pay' || view.flow?.kind === 'data';
 
-  return <main className={`desk3 ${fonts}`}>
+  return <main className={`desk3 ${fonts}${view.verified ? ' verified-mode' : ''}`}>
     <section className={'world' + (focus ? ` focus focus-${focus}` : '')}>
       {view.ready ? <Scene view={view} focus={focus === 'chart' ? null : focus}>
         {AGENTS.map((agent) => { const speaking = view.active === agent.id || (view.pending && agent.id === 'Owner'); const to = view.flow?.from === agent.id ? view.flow.to : null;
@@ -549,8 +553,8 @@ export default function Desk() {
         <Logo size={24} />
         <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
         {mode === 'live' && <div className="modes small source" role="group" aria-label="Desk source">
-          <button type="button" data-testid="source-verified" className={source === 'verified' ? 'on' : ''} onClick={() => setSource('verified')}>Verified testnet</button>
-          <button type="button" data-testid="source-simulated" className={source === 'simulated' ? 'on' : ''} onClick={() => setSource('simulated')}>Simulation</button>
+          <button type="button" data-testid="source-verified" title="Verified testnet" className={source === 'verified' ? 'on' : ''} onClick={() => setSource('verified')}>Verified</button>
+          <button type="button" data-testid="source-simulated" title="Simulation" className={source === 'simulated' ? 'on' : ''} onClick={() => setSource('simulated')}>Simulated</button>
         </div>}
         <div className="event"><span className={'flag ' + (mode === 'live' && source === 'simulated' ? 'live' : mode === 'live' ? 'verified' : 'rec')}>{config.tag}</span>{mode === 'live' ? <select className="asset" value={assetId} onChange={(event) => chooseAsset(event.target.value)} aria-label="Asset">{Object.values(ASSETS).map((item) => <option key={item.id} value={item.id}>{item.pair}</option>)}</select> : <b>{config.title}</b>}<small>{config.sub}</small></div>
         <a className="setup" href="/onboard">Setup</a>
@@ -573,13 +577,17 @@ export default function Desk() {
           <button type="button" role="tab" aria-selected={vtab === 'activity'} className={vtab === 'activity' ? 'on' : ''} onClick={() => setVtab('activity')} data-testid="verified-tab-activity">Activity</button>
           <button type="button" role="tab" aria-selected={vtab === 'exposure'} className={vtab === 'exposure' ? 'on' : ''} onClick={() => setVtab('exposure')} data-testid="verified-tab-exposure">Exposure</button>
           <button type="button" role="tab" aria-selected={vtab === 'shift'} className={vtab === 'shift' ? 'on' : ''} onClick={() => setVtab('shift')} data-testid="verified-tab-shift">Venue shift</button>
+          <button type="button" role="tab" aria-selected={vtab === 'vault'} className={vtab === 'vault' ? 'on' : ''} onClick={() => setVtab('vault')} data-testid="verified-tab-vault">Owner / vault</button>
+          <button type="button" role="tab" aria-selected={vtab === 'decision'} className={vtab === 'decision' ? 'on' : ''} onClick={() => setVtab('decision')} data-testid="verified-tab-decision">Decision</button>
           <button type="button" role="tab" aria-selected={vtab === 'code'} className={vtab === 'code' ? 'on' : ''} onClick={() => setVtab('code')} data-testid="verified-tab-code">Quant code</button>
         </div>}
-        {view.verified ? (vtab === 'activity' ? <VerifiedActivity events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} />
+        {view.verified ? (vtab === 'activity' ? <VerifiedActivity events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
           : vtab === 'exposure' ? <ExposurePanel exposure={view.exposure} />
             : vtab === 'shift' ? <ShiftPanel shifts={view.shifts} />
-              : vtab === 'code' ? <ScoringPanel scoring={view.scoring} />
-                : <FundedPosition position={view.position} />)
+              : vtab === 'vault' ? <VaultPanel vault={view.vaultState ? { ...view.vaultState, error: view.vaultState?.live ? null : view.snapshot?.source?.vault?.error } : null} draft={loadSetup()} />
+                : vtab === 'decision' ? <DecisionPanel owner={view.snapshot?.owner} vault={view.snapshot?.vault} />
+                  : vtab === 'code' ? <ScoringPanel scoring={view.scoring} />
+                    : <FundedPosition position={view.position} error={view.error} />)
           : positionTab ? <FundedPosition position={live.chain?.robinhoodPosition} />
             : payoff ? <PayoffChart curve={payoffCurve(live.shown)} price={live.shown.price} lower={deployed.length ? Math.min(...deployed.map(({ position }) => position.lower)) : 0}
               upper={deployed.length ? Math.max(...deployed.map(({ position }) => position.upper)) : 0} breakEven={live.econ.breakEven} hourlyVol={live.hourlyVol} fees={live.econ.fees} loss={live.econ.lvr} />

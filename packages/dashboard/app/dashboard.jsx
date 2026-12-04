@@ -187,6 +187,9 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
   const [pending, setPending] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [decision, setDecision] = useState(null);
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const [decisionError, setDecisionError] = useState(null);
   const connectAttempt = useRef(0);
   const provider = useRef(null);
   const actionLock = useRef(false);
@@ -196,7 +199,8 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
 
   const refresh = useCallback(async (signal, notify = false) => {
     try {
-      const response = await fetch('/api/vault', { signal, cache: 'no-store' });
+      const selectedVault = new URLSearchParams(window.location.search).get('vault');
+      const response = await fetch(`/api/vault${selectedVault ? `?vault=${encodeURIComponent(selectedVault)}` : ''}`, { signal, cache: 'no-store' });
       if (!response.ok) throw new Error('Vault data is unavailable.');
       const body = await response.json();
       setVault(body.vault);
@@ -224,6 +228,28 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
     } catch { /* Browser storage may be unavailable. */ }
     return () => { clearInterval(interval); controller.abort(); };
   }, [refresh]);
+
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    const id = query.get('decision');
+    if (!id) return undefined;
+    let stop = false;
+    const owner = query.get('owner') || vault.owner;
+    const load = async () => {
+      if (!owner) return;
+      try {
+        const response = await fetch(`/api/desk/decisions?id=${encodeURIComponent(id)}&owner=${encodeURIComponent(owner)}`, { cache: 'no-store' });
+        const body = await response.json();
+        if (stop) return;
+        if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
+        setDecision(body.decision);
+        setDecisionError(null);
+      } catch (reason) { if (!stop) setDecisionError(reason.message); }
+    };
+    load();
+    const timer = setInterval(load, 10_000);
+    return () => { stop = true; clearInterval(timer); };
+  }, [vault.owner]);
 
   useEffect(() => {
     if (!wallet) return;
@@ -334,6 +360,46 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
     }
   }
 
+  async function approveDecision() {
+    if (!decision || decisionBusy || decision.status !== 'pending-approval') return;
+    if (!isOwner) { setDecisionError('Connect the verified owner before approving this decision.'); return; }
+    setDecisionBusy(true);
+    setDecisionError(null);
+    try {
+      const latest = await refresh();
+      if (!latest?.live) throw new Error('Refresh the live vault before signing the exact decision terms.');
+      if (!latest.capabilities?.mandateReadback) throw new Error('The selected vault has no readable mandate; owner approval cannot be bound on chain.');
+      const transactionId = await submitOwnerAction(wallet, latest, { type: 'approveReduction',
+        nonce: decision.terms.nonce, terms: decision.terms });
+      try { localStorage.setItem('makermind.decision-approval', JSON.stringify({ decisionId: decision.id, owner: decision.owner, transactionId })); } catch { /* private mode */ }
+      const receipt = await confirmReceipt(transactionId);
+      if (receipt.status !== 'success') throw new Error(receipt.status === 'failed' ? 'The owner approval transaction failed on Hedera.' : 'The approval is still pending; reload and check again.');
+      const response = await fetch('/api/desk/decisions', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ intent: 'approve', id: decision.id, owner: decision.owner, termsHash: decision.termsHash, transactionId }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? `Approval record returned HTTP ${response.status}`);
+      setDecision(body.decision);
+      setFeedback({ type: 'success', message: 'Owner approval recorded for the exact decision terms.', link: receipt.link });
+      try { localStorage.removeItem('makermind.decision-approval'); } catch { /* private mode */ }
+    } catch (error) {
+      setDecisionError(receiptError(error));
+    } finally { setDecisionBusy(false); }
+  }
+
+  async function rejectDecision() {
+    if (!decision || decisionBusy || decision.status !== 'pending-approval') return;
+    setDecisionBusy(true);
+    setDecisionError(null);
+    try {
+      const response = await fetch('/api/desk/decisions', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ intent: 'reject', id: decision.id, owner: decision.owner }) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
+      setDecision(body.decision);
+      setFeedback({ type: 'info', message: 'Decision rejected. It cannot reach the restricted executor.' });
+    } catch (error) { setDecisionError(error.message); } finally { setDecisionBusy(false); }
+  }
+
   const [base, quote] = vault.assets;
   const balancesKnown = base.balance !== null && quote.balance !== null;
   const baseValue = balancesKnown ? Number(formatUnits(base.balance, base.decimals)) * Number(formatUnits(market.mark, 6)) : 0;
@@ -384,6 +450,31 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
       </div>}
       {pending && <div className="notice notice-info"><span>Transaction pending · {short(pending.id)}</span>
         <button type="button" className="text-button" onClick={() => track(pending)} disabled={busy}>Check receipt</button></div>}
+      {decision && <section className="card decision-approval" aria-label="Owner decision approval" data-testid="decision-approval">
+        <div className="section-head"><div><h2>Decision approval</h2><p>Exact terms, independent of the chat</p></div>
+          <span className={'tag ' + (decision.status === 'settled' ? 'good' : '')}>{decision.status}</span></div>
+        <p><b>{decision.proposal?.summary ?? 'Reduce liquidity'}</b></p>
+        <dl className="decision-terms">
+          <div><dt>Decision</dt><dd>{decision.id}</dd></div>
+          <div><dt>Owner</dt><dd>{decision.owner}{decision.owner !== vault.owner ? ' · wrong owner for this vault' : ' · verified'}</dd></div>
+          <div><dt>Vault / network</dt><dd>{decision.vault} · {decision.network}</dd></div>
+          <div><dt>Terms</dt><dd>serial {decision.terms.serial} · liquidity {decision.terms.liquidity} · nonce {decision.terms.nonce} · deadline {new Date(Number(decision.terms.deadline) * 1000).toISOString()}</dd></div>
+          <div><dt>Terms hash</dt><dd>{decision.termsHash}</dd></div>
+          <div><dt>Score / verdict</dt><dd>{decision.scores?.output?.expectedNet} · {decision.verdict?.status} · {decision.verdict?.reason}</dd></div>
+          <div><dt>Quant fingerprint</dt><dd>{decision.quant?.sha256} @ {decision.quant?.commit}</dd></div>
+        </dl>
+        {decisionError && <p className="dialog-error" role="alert">{decisionError}</p>}
+        {decision.status === 'pending-approval' && <div className="dialog-actions">
+          <button type="button" className="button primary" disabled={!isOwner || decisionBusy || decision.owner !== vault.owner}
+            onClick={approveDecision} data-testid="approve-decision">{decisionBusy ? 'Waiting for wallet…' : 'Approve exact terms in wallet'}</button>
+          <button type="button" className="button secondary" disabled={decisionBusy} onClick={rejectDecision} data-testid="reject-decision">Reject decision</button>
+        </div>}
+        {decision.status === 'approved' && <p className="notice notice-info" role="status">Owner approval is recorded. The restricted executor still rechecks the vault mandate and expiry; this page cannot sign for it.</p>}
+        {decision.status === 'submitted' && <p className="notice notice-info" role="status">Submitted. The receipt is not final yet; the decision stays pending until a terminal receipt exists.</p>}
+        {decision.status === 'settled' && <p className="notice notice-success" role="status">Settled with a terminal receipt.
+          {decision.receipt?.transactionId && <a href={`https://hashscan.io/testnet/transaction/${decision.receipt.transactionId}`} target="_blank" rel="noreferrer"> View receipt ↗</a>}</p>}
+        {['vetoed', 'rejected', 'expired', 'failed'].includes(decision.status) && <p className="notice notice-error" role="alert">No submission is allowed. Authoritative state: {decision.status}.</p>}
+      </section>}
       {tab === 'overview' ? <>
         <section className="metrics" aria-label="Vault summary">
           <div className="card metric"><div className="metric-head"><span>Vault status</span><span className="metric-icon" aria-hidden="true">◇</span></div>

@@ -19,6 +19,10 @@ const ABI = new Interface([
   'function withdrawOnly() view returns(bool)',
   'function balanceOf(address) view returns(uint256)',
   'function positions(uint256) view returns(address,address,uint24,int24,int24,uint128,uint256,uint256,uint128,uint128)',
+  'function mandate() view returns(bool autoReduce,bool autoRangeChange,uint16 maxReductionBps,int24 tickFloor,int24 tickCeiling,uint256 maxHbarFee,uint32 maxActionsPerDay,uint64 expiry)',
+  'function mandateDay() view returns(uint256)',
+  'function mandateActionsToday() view returns(uint32)',
+  'function heartbeatDeadline() view returns(uint256)',
 ]);
 const TESTNET = 'hedera:testnet';
 const verified = [...kraken.points, ...warnings.points];
@@ -70,8 +74,8 @@ const call = async (contract, name, args, block) => ABI.decodeFunctionResult(nam
   to: contract, data: ABI.encodeFunctionData(name, args),
 }, block]));
 
-export async function readVault() {
-  const vault = configuredVault();
+export async function readVault(requestedVault = null) {
+  const vault = requestedVault || configuredVault();
   if (!accountPattern.test(vault)) throw new Error('Invalid testnet vault configuration');
   const contract = await mirror('contracts/' + vault);
   const to = contract.evm_address;
@@ -81,19 +85,36 @@ export async function readVault() {
   const [[ownerAddress], [executor], [withdrawOnly], [first], [second]] = await Promise.all(
     ['owner', 'executor', 'withdrawOnly', 'token0', 'token1'].map((method) => call(to, method, [], block)),
   );
-  if (!preview.assets.every(({ id }, index) => assetAddress(id) === [first, second][index].toLowerCase())) {
-    throw new Error('The vault does not match the supported replay pair');
-  }
+  const supportedPair = preview.assets.every(({ id }, index) => assetAddress(id) === [first, second][index].toLowerCase());
+  const optional = async (method) => { try { return await call(to, method, [], block); } catch { return null; } };
+  const [mandate, mandateDay, mandateActionsToday, heartbeatDeadline] = await Promise.all(
+    ['mandate', 'mandateDay', 'mandateActionsToday', 'heartbeatDeadline'].map(optional),
+  );
+  const mandateValue = mandate ? {
+    autoReduce: mandate[0], autoRangeChange: mandate[1], maxReductionBps: Number(mandate[2]),
+    tickFloor: Number(mandate[3]), tickCeiling: Number(mandate[4]), maxHbarFee: String(mandate[5]),
+    maxActionsPerDay: Number(mandate[6]), expiry: Number(mandate[7]),
+  } : null;
+  const now = Math.floor(Date.now() / 1000);
+  const mandateStatus = mandateValue == null ? 'not-readable'
+    : mandateValue.expiry <= now ? 'expired'
+      : Number(mandateValue.maxActionsPerDay) === 0 ? 'inactive' : 'active';
   const [owner, assets, position] = await Promise.all([
     mirror('accounts/' + ownerAddress),
     Promise.all(preview.assets.map(async ({ id, symbol, decimals }) => ({
       id, symbol, decimals, address: assetAddress(id),
-      balance: String((await call(assetAddress(id), 'balanceOf', [to], block))[0]),
+      balance: supportedPair ? String((await call(assetAddress(id), 'balanceOf', [to], block))[0]) : null,
     }))),
-    vault === preview.defaultVault ? call(assetAddress(desk.position.manager), 'positions', [preview.position], block) : null,
+    supportedPair && vault === preview.defaultVault ? call(assetAddress(desk.position.manager), 'positions', [preview.position], block) : null,
   ]);
   return { live: true, network: TESTNET, vault, address: to, block: String(BigInt(block)), assets, owner: owner.account, ownerAddress,
-    liquidity: position ? String(position[5]) : null, executor: executor === ZeroAddress ? null : executor, withdrawOnly, fetchedAt: Date.now() };
+    supportedPair, note: supportedPair ? null : 'This vault uses a different token pair; the replay balances and position are not applied.',
+    liquidity: position ? String(position[5]) : null, executor: executor === ZeroAddress ? null : executor, withdrawOnly, fetchedAt: Date.now(),
+    capabilities: { deposit: true, pause: true, withdraw: true, reductions: Boolean(mandateValue?.autoReduce),
+      rangeChanges: Boolean(mandateValue?.autoRangeChange), mandateReadback: mandateValue != null },
+    mandate: mandateValue, mandateStatus, mandateDay: mandateDay ? String(BigInt(mandateDay[0])) : null,
+    mandateActionsToday: mandateActionsToday ? Number(mandateActionsToday[0]) : null,
+    heartbeatDeadline: heartbeatDeadline ? Number(heartbeatDeadline[0]) : null };
 }
 
 function explorer(hash, network = 'testnet') {
