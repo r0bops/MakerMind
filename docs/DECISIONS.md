@@ -6,7 +6,8 @@ Values marked **(proposed)** are defaults for Adrija to confirm or change. Nothi
 
 | Issue | Status after this document |
 |---|---|
-| [#2](https://github.com/r0bops/MakerMind/issues/2) Define the 60% action | Answered. Ready to close once Adrija confirms. |
+| [#2](https://github.com/r0bops/MakerMind/issues/2) Define the 60% action | Decided on 4 December 2026 (section 1). |
+| [#23](https://github.com/r0bops/MakerMind/issues/23) Choose the demo scenario | Decided: two backtests and one live desk. See [DEMO.md](DEMO.md). |
 | [#6](https://github.com/r0bops/MakerMind/issues/6) When a price is safe for sizing | Rules defined. Still needs the three fixtures and a test. |
 | [#15](https://github.com/r0bops/MakerMind/issues/15) Order-book fill economics | Documented from the SaucerSwap RFC. Still needs measured fills. |
 | [#18](https://github.com/r0bops/MakerMind/issues/18) Treasury approval and recovery | Default policy drafted. Still needs a real treasury to agree it. |
@@ -38,9 +39,19 @@ At a fixed price and fixed ticks, removing 60% of `L` releases 60% of each token
 
 So the honest one-line description is: *"cut our liquidity-provision risk by 60%; our stock-token holding is unchanged."*
 
+### Why 60% and not everything
+
+The size is an output of the quant engine, not a fixed rule. The engine scores a grid of sizes (keep all, remove 30%, 60% or 100%) against holding, and the demo fixture is built so that 60% wins. Three things stop the answer from being "remove everything":
+
+- **Fees are not all lost.** Our share of the pool's fees falls by less than 60% when other LPs also pull back, and the remaining 40% still earns from ordinary traders.
+- **The position stays open.** Keeping the NFT means liquidity can be added back with `increaseLiquidity` once the risk has passed, with no burn and no new mint fee.
+- **The risk penalty grows faster than the position.** The first units removed take away the most risk; the last units cost more in lost fees than they save.
+
+The decision card in the demo shows all four sizes with their scores, so a judge can see that the number was chosen.
+
 ### What a hedge would change
 
-If the mandate also wants less directional exposure, that is a **separate, explicitly sized second action**: swap a stated amount of the collected `tSTOCK` to USDC. It is ranked by the quant engine like any other option, after swap fee and price impact at executable depth. In the weekend scenario the Risk Officer is expected to reject it, because depth is thin and the swap would cost more than the risk it removes. The demo's base action therefore has no swap.
+If the mandate also wants less directional exposure, that is a **separate, explicitly sized second action**: swap a stated amount of the collected `tSTOCK` to USDC. It is ranked by the quant engine like any other option, after swap fee and price impact at executable depth. The demo shows both: the liquidity reduction first, then the hedge as its own decision with its own size and cost (section 6).
 
 ### Worked example (illustrative; the #5 replay fixture will pin exact ticks and decimals)
 
@@ -71,7 +82,7 @@ The shortfall against holding shrinks by exactly 60% in every case. The action w
 
 | Field | Value |
 |---|---|
-| Reference source | An oracle price for the underlying stock in USD (Pyth or Chainlink on Hedera). **Record the exact feed ID here when it is chosen at build time.** |
+| Reference source | For a stock token: the real stock-token pools on Robinhood Chain mainnet, which trade around the clock, with the Chainlink stock feed as a weekday cross-check (it stops at weekends, and it reports a total-return value, not the share price). For stablecoins and HBAR: Chainlink feeds on Hedera testnet. Pyth is not used: it needs a key, stops at weekends for stocks and no longer supports Hedera. Addresses are in [DEMO.md](DEMO.md). |
 | Pool source | The pool's own price: current tick (`slot0`) and a 5-minute time-weighted average (TWAP) **(proposed)** |
 | Currency | USD per one whole `tSTOCK`. USDC is treated as 1 USD only while its own mark is within 0.995–1.005 **(proposed)**. |
 | Decimals | USDC 6. `tSTOCK` 8 **(proposed)**: HTS supply is a 64-bit integer, so 18 decimals isn't practical. The oracle's exponent is read from the feed and never hard-coded. |
@@ -198,11 +209,40 @@ As of this document nothing has run on testnet. Update this table as issues clos
 
 ---
 
+## 6. The demo (#23)
+
+**Decided on 4 December 2026.** The full specification is in [DEMO.md](DEMO.md). In short:
+
+- **Two backtests on real recorded data:** the USDC depeg of March 2023, and the HIMS stock-token squeeze of August 2026 on Robinhood Chain.
+- **One live desk** on three testnets (SaucerSwap, Uniswap on Robinhood Chain, Uniswap on Sepolia), with real transactions and a bridge.
+- **Four capabilities shown:** dynamic rebalancing and range resizing, a pre-emptive disaster reaction, an appropriate hedge, and the agents at work (who is acting, what they paid for, what they decided).
+- **Signals the agents use:** expected loss to arbitrageurs against fees, a volatility forecast, fear and greed, imbalance on a leading venue, and the calendar.
+- **The bridge:** LayerZero, with test tokens on all three chains. Funds move only between the owner's own vaults.
+
+### Rules for acting on warnings
+
+- **A headline alone can only reduce liquidity.** A hedge trade also needs a valid price (section 2). A planted story can therefore cost fees and nothing more.
+- **Primary sources act alone; secondary headlines need two sources.**
+- **Headline text is untrusted input.** The Analyst turns it into a fixed structure (asset, direction, materiality, source type, confidence). The Risk Officer and the engine see only that.
+- **Every warning becomes two numbers,** an expected move and a time window. The engine acts only if the best option beats holding after fees given up and trading costs.
+- **The desk does not chase.** While an asset trades above its anchor and cannot be minted or redeemed, the desk places no buy orders above the anchor.
+
+### Rules for the hedge
+
+- A hedge is a separate, sized decision with its own record.
+- It is sized to bring the owner's mix back to the edge of the mandate's band, not to zero. In a depeg it is sized so the worst case stays inside the mandate's maximum loss.
+- It trades on the venue with the lowest price impact, which may not be where the risk is.
+- It is skipped, and the reason recorded, when it costs more than the risk it removes.
+- For the hackathon the instrument is a spot swap.
+
+---
+
 ## Open questions
 
-1. **Which scenario opens the demo?** (tracked in [#23](https://github.com/r0bops/MakerMind/issues/23)) The 17 interviews were with forex-stablecoin LPs, but the headline scenario is a weekend equity shock. An FX version (a widening gap between on-chain and bank FX rates, or a redemption delay) tests the pain the interviewees described. Either keep the equity story and say why, or add the FX case to the replay.
+None at the moment. Items still to verify are listed at the end of [DEMO.md](DEMO.md).
 
 ## Decided
 
+- **The 60% action (4 Dec 2026).** Remove 60% of the position's liquidity units, same ticks, tokens to the vault, no swap. See section 1.
 - **One stack (4 Dec 2026).** scaffold-hbar with Foundry and the Docker Compose services with PostgreSQL are layers of the same system. The template supplies the contracts and the Next.js app; the decision and executor workers and PostgreSQL run beside them under Docker Compose. See [TECH_STACK.md](TECH_STACK.md).
 - **No ENS track (4 Dec 2026).** Agent identity uses Hedera's standards (HCS-14 identifiers linked to HCS-11 profiles). ENS is removed from [TRACKS.md](TRACKS.md).
