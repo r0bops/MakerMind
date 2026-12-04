@@ -6,7 +6,7 @@ import venueReplay from '../../../../decision/fixtures/saucerswap-replay.json';
 import { replayDecision } from '../../../../decision/replay.mjs';
 import { formatUnits } from 'ethers';
 import { hederaActivity } from '../../../lib/hedera-activity.js';
-import { DEFAULT_HEDERA_OWNER } from '../../../lib/verified.js';
+import { DEFAULT_HEDERA_OWNER, DEFAULT_VAULT } from '../../../lib/verified.js';
 import { dedupeActivity } from '../../../lib/activity.js';
 
 export const runtime = 'nodejs';
@@ -88,7 +88,10 @@ export async function GET(request) {
   const url = new URL(request.url);
   const live = url.searchParams.get('mode') === 'live';
   const owner = url.searchParams.get('owner') || (live ? DEFAULT_HEDERA_OWNER : null);
-  const vault = url.searchParams.get('vault') || null;
+  const vault = url.searchParams.get('vault') || (live ? DEFAULT_VAULT : null);
+  if (live && (!/^0\.0\.\d+$/.test(owner ?? '') || !/^0\.0\.\d+$/.test(vault ?? ''))) {
+    return Response.json({ error: 'Valid Hedera owner and vault IDs are required' }, { status: 400 });
+  }
   const poll = live ? hederaActivity({ owner, vault }) : null;
   const events = live ? [] : replayEvents();
   const frames = events.flatMap((item) => {

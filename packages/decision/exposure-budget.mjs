@@ -370,3 +370,24 @@ export async function readVenueShiftSettlement(pool, { owner, id }) {
   const { rows: [settlement] } = await pool.query('SELECT payload FROM venue_shift_activity WHERE owner_id = $1 AND action_id = $2', [owner, id]);
   return settlement?.payload ?? null;
 }
+
+export function recordVenueShiftAudit(pool, { owner, id }, evidence) {
+  assert(evidence.verified === true && /^0\.0\.\d+$/.test(evidence.topic) &&
+    /^[1-9]\d*$/.test(evidence.sequence), 'A verified Hedera audit is required');
+  const publication = { topic: evidence.topic, sequence: evidence.sequence };
+  return transaction(pool, async (client) => {
+    const { rows: [row] } = await client.query(
+      'SELECT payload FROM venue_shift_activity WHERE owner_id=$1 AND action_id=$2 FOR UPDATE', [owner, id]);
+    const payload = row?.payload;
+    assert(payload?.sourceTx === evidence.sourceTx && payload.destinationTx === evidence.destinationTx &&
+      (payload.hcs?.evidenceHash ?? (await findEntry(client, owner, id))?.terminal_ref) === evidence.evidenceHash,
+      'Audit differs from the recorded venue shift');
+    if (payload.hcsPublication) {
+      assert(payload.hcsPublication.topic === publication.topic && payload.hcsPublication.sequence === publication.sequence,
+        'A different audit publication is already recorded');
+      return;
+    }
+    await client.query('UPDATE venue_shift_activity SET payload=$3 WHERE owner_id=$1 AND action_id=$2',
+      [owner, id, { ...payload, hcsPublication: publication }]);
+  });
+}

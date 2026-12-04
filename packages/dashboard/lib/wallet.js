@@ -1,4 +1,6 @@
-import { Interface, ZeroAddress, parseUnits } from 'ethers';
+import { Interface, ZeroAddress, parseUnits, hexlify, toUtf8Bytes } from 'ethers';
+
+import { rejectionMessage } from '../../decision/desk-authorization.mjs';
 
 const CHAIN = '0x128';
 const NATIVE_CHAIN = 'hedera:testnet';
@@ -128,6 +130,18 @@ export async function submitOwnerAction(wallet, vault, action) {
   } finally {
     client.close();
   }
+}
+
+export async function signDecisionRejection(wallet, vault, decision) {
+  if (wallet?.kind !== 'browser' || !matchesVaultOwner(wallet, vault) ||
+      decision.owner !== vault.owner || decision.vault !== vault.vault || decision.network !== NATIVE_CHAIN) {
+    throw new Error('Connect the owner’s Hedera testnet browser wallet to reject this decision.');
+  }
+  const [accounts, chain] = await Promise.all([
+    wallet.provider.request({ method: 'eth_accounts' }), wallet.provider.request({ method: 'eth_chainId' }),
+  ]);
+  if (BigInt(chain) !== BigInt(CHAIN) || !same(accounts[0], wallet.address)) throw new Error('Reconnect the owner before signing.');
+  return wallet.provider.request({ method: 'personal_sign', params: [hexlify(toUtf8Bytes(rejectionMessage(decision))), wallet.address] });
 }
 
 export async function confirmReceipt(id, attempts = 12) {

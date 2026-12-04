@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { approvalCalldata, verifyOwnerApproval } from '../desk-approval.mjs';
+import { Wallet } from 'ethers';
+import { rejectionMessage } from '../desk-authorization.mjs';
+import { approvalCalldata, verifyOwnerApproval, verifyOwnerRejection } from '../desk-approval.mjs';
 
 const owner = '0.0.11720073';
 const vault = '0.0.11722277';
@@ -42,4 +44,18 @@ test('a different signer, vault or calldata cannot authorize the decision', asyn
 
 test('an unverified transaction reference is rejected before any request', async () => {
   await assert.rejects(verifyOwnerApproval({ decision, transactionId: 'chat-approved' }), /Invalid owner approval/);
+});
+
+test('only the owner can reject the exact decision, vault and terms', async () => {
+  const signer = Wallet.createRandom();
+  const outsider = Wallet.createRandom();
+  const row = { ...decision, id: 'desk:decision-one' };
+  const query = async () => ({ account: owner, evm_address: signer.address });
+  const signature = await signer.signMessage(rejectionMessage(row));
+  await verifyOwnerRejection({ decision: row, signature }, query);
+  await assert.rejects(verifyOwnerRejection({ decision: row }, query), /signed owner/);
+  const wrong = await outsider.signMessage(rejectionMessage(row));
+  await assert.rejects(verifyOwnerRejection({ decision: row, signature: wrong }, query), /signer/);
+  await assert.rejects(verifyOwnerRejection({ decision: { ...row, id: 'desk:another' }, signature }, query), /signer/);
+  await assert.rejects(verifyOwnerRejection({ decision: { ...row, termsHash: 'c'.repeat(64) }, signature }, query), /signer/);
 });

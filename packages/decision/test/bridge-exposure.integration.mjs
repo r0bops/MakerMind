@@ -6,7 +6,7 @@ import { Pool } from 'pg';
 import { openBridgeActivityReader, openVenueShiftActivityReader } from '../bridge-activity-reader.mjs';
 import { submitBridgeTransfer } from '../bridge-executor.mjs';
 import { claimExposureSigning, initializeBudget, prepareExposureStorage, readExposureBudget, reconcileBridgeExposure,
-  readBridgeSubmission, readVenueShiftSettlement, reconcileExposure, reconcileVenueShiftExposure, recordExposureSubmission, renewExposureValuation, reserveBridgeExposure,
+  readBridgeSubmission, readVenueShiftSettlement, reconcileExposure, reconcileVenueShiftExposure, recordVenueShiftAudit, recordExposureSubmission, renewExposureValuation, reserveBridgeExposure,
   reserveExposure } from '../exposure-budget.mjs';
 import { bridgePlanHash, buildBridgePlan, LAYERZERO_TESTNETS } from '../layerzero-bridge.mjs';
 
@@ -237,12 +237,21 @@ test('a verified venue shift is recorded once for its owner with both receipt ha
     assert.equal(rows.length, 1);
     assert.deepEqual(rows[0].payload, { ...event, destinationTx: destinationHash, exposure: '74001' });
     assert.deepEqual(await read(rows[0].sequence), []);
+    const publication = { verified: true, topic: '0.0.11720113', sequence: '12', sourceTx: sourceHash,
+      destinationTx: destinationHash, evidenceHash: result.evidence };
+    await assert.rejects(recordVenueShiftAudit(pool, { owner, id }, { ...publication, destinationTx: hash(999) }), /differs/);
+    await recordVenueShiftAudit(pool, { owner, id }, publication);
+    await recordVenueShiftAudit(pool, { owner, id }, publication);
+    const stored = await readVenueShiftSettlement(pool, { owner, id });
+    assert.deepEqual(stored.hcsPublication, { topic: publication.topic, sequence: publication.sequence });
+    await assert.rejects(recordVenueShiftAudit(pool, { owner, id }, { ...publication, sequence: '13' }), /already recorded/);
+
     assert.deepEqual(await openVenueShiftActivityReader(connectionString, randomUUID())(null), []);
     assert.deepEqual((await readExposureBudget(pool, owner)).exposures, [{ kind: 'position', state: 'live', amount: '74001' }]);
     await renewExposureValuation(pool, { owner, previousValuation: 'v1', valuation: 'v2',
       validUntil: new Date(Date.now() + 60_000).toISOString(), observed: [{ id, amount: '95000', sequence: '50', evidence: 'new mark' }] });
     assert.deepEqual((await readExposureBudget(pool, owner)).exposures, [{ kind: 'position', state: 'live', amount: '95000' }]);
-    assert.deepEqual(await readVenueShiftSettlement(pool, { owner, id }), rows[0].payload);
+    assert.deepEqual(await readVenueShiftSettlement(pool, { owner, id }), stored);
     assert.equal(await readVenueShiftSettlement(pool, { owner: randomUUID(), id }), null);
   } finally {
     await pool.end();

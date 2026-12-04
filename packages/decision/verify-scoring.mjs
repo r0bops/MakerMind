@@ -9,7 +9,7 @@
 import { deepStrictEqual } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { scoreFixture } from './quant-scoring.mjs';
-import { scoringManifest } from './scoring-fingerprint.mjs';
+import { scoringManifest, scoringCommitHash } from './scoring-fingerprint.mjs';
 
 const fixturePath = process.argv[2] ?? new URL('./fixtures/quant-scoring.json', import.meta.url);
 const fixture = JSON.parse(readFileSync(fixturePath, 'utf8'));
@@ -31,7 +31,13 @@ try {
   failures.push(`Recorded scores do not reproduce.\n  expected ${JSON.stringify(fixture.expected)}\n  actual   ${JSON.stringify(output)}`);
 }
 
-const commitMatches = !fixture.recorded?.commit || fixture.recorded.commit === manifest.commit;
+let commitMatches = false;
+try {
+  commitMatches = scoringCommitHash(fixture.recorded?.commit) === fixture.recorded?.sha256;
+} catch {
+  failures.push('The recorded commit or scoring files are unavailable. Run the verifier from a checkout with the recorded revision.');
+}
+if (!commitMatches) failures.push('The recorded commit does not contain the fingerprinted scoring sources.');
 const report = {
   verified: failures.length === 0,
   fixture: String(fixturePath),

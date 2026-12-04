@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatUnits } from 'ethers';
-import { confirmReceipt, connectBrowserWallet, connectHashPack, matchesVaultOwner, parseDeposit, submitOwnerAction } from '../lib/wallet.js';
+import { confirmReceipt, connectBrowserWallet, connectHashPack, matchesVaultOwner, parseDeposit, signDecisionRejection, submitOwnerAction } from '../lib/wallet.js';
 import EventStream from './event-stream.jsx';
 
 const presets = [
@@ -188,6 +188,8 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
   const [feedback, setFeedback] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [decision, setDecision] = useState(null);
+  const [pendingApproval, setPendingApproval] = useState(null);
+  const decisionLock = useRef(false);
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [decisionError, setDecisionError] = useState(null);
   const connectAttempt = useRef(0);
@@ -243,7 +245,12 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
         if (stop) return;
         if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
         setDecision(body.decision);
-        setDecisionError(null);
+        if (body.decision?.status === 'pending-approval') {
+          try {
+            const pendingId = localStorage.getItem('makermind.decision-approval:' + id);
+            if (pendingId) setPendingApproval(pendingId);
+          } catch { /* Browser storage may be unavailable. */ }
+        }
       } catch (reason) { if (!stop) setDecisionError(reason.message); }
     };
     load();
@@ -360,44 +367,75 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
     }
   }
 
+  const verifiedDecision = decision?.proposal?.source === 'verified-testnet-operator';
+  const correctVault = verifiedDecision && decision.owner === vault.owner && decision.vault === vault.vault &&
+    decision.network === 'hedera:testnet';
+
+  async function recordApproval(transactionId) {
+    const storageKey = 'makermind.decision-approval:' + decision.id;
+    const receipt = await confirmReceipt(transactionId);
+    if (receipt.status === 'pending') throw new Error('Approval is pending. Check the same transaction again.');
+    if (receipt.status === 'failed') {
+      try { localStorage.removeItem(storageKey); } catch { /* Browser storage may be unavailable. */ }
+      setPendingApproval(null);
+      throw new Error('The owner approval transaction failed on Hedera.');
+    }
+    const response = await fetch('/api/desk/decisions', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ intent: 'approve', id: decision.id, owner: decision.owner, termsHash: decision.termsHash, transactionId }) });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error ?? `Approval record returned HTTP ${response.status}`);
+    setDecision(body.decision);
+    setFeedback({ type: 'success', message: 'Owner approval recorded for the exact decision terms.', link: receipt.link });
+    try { localStorage.removeItem(storageKey); } catch { /* Browser storage may be unavailable. */ }
+    setPendingApproval(null);
+  }
+
   async function approveDecision() {
-    if (!decision || decisionBusy || decision.status !== 'pending-approval') return;
-    if (!isOwner) { setDecisionError('Connect the verified owner before approving this decision.'); return; }
+    if (decisionLock.current || !correctVault || decision.status !== 'pending-approval') return;
+    if (!pendingApproval && (!isOwner || decision.expired)) return;
+    decisionLock.current = true;
     setDecisionBusy(true);
     setDecisionError(null);
     try {
-      const latest = await refresh();
-      if (!latest?.live) throw new Error('Refresh the live vault before signing the exact decision terms.');
-      if (!latest.capabilities?.mandateReadback) throw new Error('The selected vault has no readable mandate; owner approval cannot be bound on chain.');
-      const transactionId = await submitOwnerAction(wallet, latest, { type: 'approveReduction',
-        nonce: decision.terms.nonce, terms: decision.terms });
-      try { localStorage.setItem('makermind.decision-approval', JSON.stringify({ decisionId: decision.id, owner: decision.owner, transactionId })); } catch { /* private mode */ }
-      const receipt = await confirmReceipt(transactionId);
-      if (receipt.status !== 'success') throw new Error(receipt.status === 'failed' ? 'The owner approval transaction failed on Hedera.' : 'The approval is still pending; reload and check again.');
-      const response = await fetch('/api/desk/decisions', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ intent: 'approve', id: decision.id, owner: decision.owner, termsHash: decision.termsHash, transactionId }) });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? `Approval record returned HTTP ${response.status}`);
-      setDecision(body.decision);
-      setFeedback({ type: 'success', message: 'Owner approval recorded for the exact decision terms.', link: receipt.link });
-      try { localStorage.removeItem('makermind.decision-approval'); } catch { /* private mode */ }
+      let transactionId = pendingApproval;
+      if (!transactionId) {
+        const latest = await refresh();
+        if (!latest?.live || latest.vault !== decision.vault || latest.owner !== decision.owner || latest.withdrawOnly) {
+          throw new Error('The selected vault must be active and match the decision before signing.');
+        }
+        transactionId = await submitOwnerAction(wallet, latest, { type: 'approveReduction',
+          nonce: decision.terms.nonce, terms: decision.terms });
+        setPendingApproval(transactionId);
+        try { localStorage.setItem('makermind.decision-approval:' + decision.id, transactionId); } catch { /* Browser storage may be unavailable. */ }
+      }
+      await recordApproval(transactionId);
     } catch (error) {
       setDecisionError(receiptError(error));
-    } finally { setDecisionBusy(false); }
+    } finally {
+      decisionLock.current = false;
+      setDecisionBusy(false);
+    }
   }
 
   async function rejectDecision() {
-    if (!decision || decisionBusy || decision.status !== 'pending-approval') return;
+    if (decisionLock.current || !correctVault || !isOwner || pendingApproval || decision.status !== 'pending-approval') return;
+    decisionLock.current = true;
     setDecisionBusy(true);
     setDecisionError(null);
     try {
+      const signature = await signDecisionRejection(wallet, vault, decision);
       const response = await fetch('/api/desk/decisions', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ intent: 'reject', id: decision.id, owner: decision.owner }) });
+        body: JSON.stringify({ intent: 'reject', id: decision.id, owner: decision.owner, signature }) });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
+      if (!response.ok) throw new Error(body.error ?? `Reject record returned HTTP ${response.status}`);
       setDecision(body.decision);
-      setFeedback({ type: 'info', message: 'Decision rejected. It cannot reach the restricted executor.' });
-    } catch (error) { setDecisionError(error.message); } finally { setDecisionBusy(false); }
+      setFeedback({ type: 'info', message: 'Decision rejected.' });
+    } catch (error) {
+      setDecisionError(receiptError(error));
+    } finally {
+      decisionLock.current = false;
+      setDecisionBusy(false);
+    }
   }
 
   const [base, quote] = vault.assets;
@@ -465,10 +503,11 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
         </dl>
         {decisionError && <p className="dialog-error" role="alert">{decisionError}</p>}
         {decision.status === 'pending-approval' && <div className="dialog-actions">
-          <button type="button" className="button primary" disabled={!isOwner || decisionBusy || decision.owner !== vault.owner}
-            onClick={approveDecision} data-testid="approve-decision">{decisionBusy ? 'Waiting for wallet…' : 'Approve exact terms in wallet'}</button>
-          <button type="button" className="button secondary" disabled={decisionBusy} onClick={rejectDecision} data-testid="reject-decision">Reject decision</button>
+          <button type="button" className="button primary" disabled={!correctVault || decisionBusy || (!pendingApproval && (!isOwner || decision.expired || vault.withdrawOnly))}
+            onClick={approveDecision} data-testid="approve-decision">{decisionBusy ? 'Checking approval…' : pendingApproval ? 'Check approval receipt' : 'Approve exact terms in wallet'}</button>
+          <button type="button" className="button secondary" disabled={!correctVault || !isOwner || wallet?.kind !== 'browser' || decisionBusy || !!pendingApproval} onClick={rejectDecision} data-testid="reject-decision">Reject decision</button>
         </div>}
+        {wallet?.kind === 'native' && decision.status === 'pending-approval' && <p>Recording a rejection requires the owner’s EVM browser wallet.</p>}
         {decision.status === 'approved' && <p className="notice notice-info" role="status">Owner approval is recorded. The restricted executor still rechecks the vault mandate and expiry; this page cannot sign for it.</p>}
         {decision.status === 'submitted' && <p className="notice notice-info" role="status">Submitted. The receipt is not final yet; the decision stays pending until a terminal receipt exists.</p>}
         {decision.status === 'settled' && <p className="notice notice-success" role="status">Settled with a terminal receipt.

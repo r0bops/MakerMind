@@ -49,11 +49,10 @@ The command recomputes the recorded fixture and fails if the source SHA-256 diff
 
 The decision lifecycle is:
 
-1. `POST /api/desk/decisions` with `intent: "create"` stores the exact terms, deterministic score, fingerprint, verdict and expiry.
-2. The owner opens `/vault?decision=…`, reviews the exact terms and signs `approveReduction(nonce, terms)` with the existing wallet flow.
-3. The server verifies the Mirror Node contract result: success, selected vault, owner signer and exact calldata. A chat phrase cannot record an approval.
-4. `packages/decision/desk-executor.mjs` claims the approved decision, rechecks the vault mandate and owner approval digest, journals the exact transaction before broadcasting, and reconciles the terminal receipt. A retry returns the journaled transaction instead of signing twice.
-5. A rejection, veto, expiry or non-approval keeps the decision out of the executor path. The desk shows the authoritative status.
+1. The operator runs `node packages/decision/desk-executor.mjs create operator-plan.json` with the decision ledger configured. The plan contains `owner`, `vault`, `asset`, `terms` (serial, liquidity, token minima and deadline) and the scoring inputs from the decision worker. The CLI reads the owner, custody, live position size, mandate and next nonce from Hedera, and simulates the exact approval before storing the decision. Rehearsal rows and rows from before this change require a fresh operator proposal.
+2. The owner reviews `/vault?decision=…` and signs the exact numbered `approveReduction` transaction. The API verifies the vault, signer, calldata and receipt. After a reload, **Check approval receipt** resumes a pending approval using its saved transaction ID. An owner using an EVM browser wallet can explicitly reject a pending decision with a signature bound to that decision. HashPack can decline its approval prompt.
+3. The restricted executor uses the per-action approval path. It rechecks the live size cap and custody and matches the exact approval digest. It saves the signed transaction bytes and ID before broadcast. Retrying `submit` uses those same bytes while valid. If a saved transaction expires, reconcile its original ID before replacing the action. The dashboard receives only the submission reference.
+4. The contract enforces the exact numbered approval on chain. The standing-mandate automatic reduction method is a separate contract entry point. The desk requires an active size cap as an additional check for the numbered action.
 
 The browser test uses a simulated owner wallet. A public testnet submission requires an executor-enabled vault, the owner's approval key, and `MAKERMIND_EXECUTOR_ID`/`MAKERMIND_EXECUTOR_KEY` in the worker environment. Those are not in the dashboard. The handback records this as an owner/operator action, not as a completed public transaction.
 
@@ -61,7 +60,7 @@ The browser test uses a simulated owner wallet. A public testnet submission requ
 
 The budget panel reads the existing owner-scoped PostgreSQL ledger. It shows capacity, reserved, settled, released and available exposure plus each ledger entry. The integration test proves two independent workers contend on the owner row, only one reservation can win, a cancelled unsigned reservation is released, a repeated settlement is idempotent, and older evidence cannot replace a newer balance.
 
-The shift panel reads the venue settlement journal. A reconciled row links the SaucerSwap reduction, the Robinhood Chain Uniswap mint and the combined HCS record. The payload now carries the HCS record only when the destination is a public testnet execution. If the journal has no row, the panel says so and does not treat the standalone NFT 1103185 mint as a coordinated shift.
+The shift panel reads the venue settlement journal. A reconciled row links the SaucerSwap reduction, the Robinhood Chain Uniswap mint and the combined HCS record. After the topic publisher submits the combined message, run the venue-shift CLI’s `verify-audit` with the returned sequence. It validates and saves the published topic and sequence for the desk. If the journal has no row, the panel says so and does not treat the standalone NFT 1103185 mint as a coordinated shift.
 
 The planner fixture includes the required declined recentre: expected gain `1.25` USD against a cost of `1.87` USD, so the decision is `HOLD · COST_EXCEEDS_EXPECTED_GAIN`. It is labelled as a recorded planner fixture, not a fill.
 

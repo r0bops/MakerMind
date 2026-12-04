@@ -59,3 +59,23 @@ test('owner isolation is explicit in normalized events', () => {
   assert.equal(normalized[0].owner, '0.0.2');
   assert.equal(normalized[0].network, 'hedera:testnet');
 });
+
+test('the live stream refuses vault receipts for a different owner and excludes another owner’s x402 budget', async () => {
+  const { hederaActivity } = await import('../lib/hedera-activity.js');
+  const paths = [];
+  const poll = hederaActivity({
+    owner: '0.0.55555',
+    vault: '0.0.11722277',
+    readVaultOwner: async () => '0.0.11720073',
+    readBudget: async () => { throw new Error('The unrelated budget must not be queried'); },
+    query: async (path) => {
+      paths.push(path);
+      throw new Error('Public RPC is disabled in this test');
+    },
+  });
+  const result = await poll();
+  assert.deepEqual(result.events, []);
+  assert.equal(result.budget, null);
+  assert.equal(result.producers.x402, 'pending');
+  assert.equal(paths.some((path) => path.startsWith('topics/') || path.includes('0.0.11722277')), false);
+});

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Pool } from 'pg';
-import { prepareExposureStorage } from './exposure-budget.mjs';
+import { prepareExposureStorage, recordVenueShiftAudit } from './exposure-budget.mjs';
 import { preflightUniswapMint, robinhoodTestnetRpc } from './uniswap-v4-position.mjs';
 import { prepareVenueShiftAudit, verifyVenueShiftAudit } from './venue-shift-audit.mjs';
 import { journalVenueShiftMint, planVenueShift, prepareVenueShiftMint, reconcileVenueShift, stageVenueShift } from './venue-shift.mjs';
@@ -55,9 +55,16 @@ switch (mode) {
     break;
   case 'prepare-audit':
   case 'verify-audit': {
-    const evidence = await withLedger((pool) => reconcileVenueShift(pool, plan, readJson(record).staged,
-      robinhoodTestnetRpc, undefined, { verifyOnly: true }), { prepareStorage: false });
-    result = mode === 'prepare-audit' ? await prepareVenueShiftAudit(evidence) : await verifyVenueShiftAudit(evidence, extra);
+    result = await withLedger(async (pool) => {
+      const staged = readJson(record).staged;
+      const evidence = await reconcileVenueShift(pool, plan, staged, robinhoodTestnetRpc, undefined, { verifyOnly: true });
+      if (mode === 'prepare-audit') return prepareVenueShiftAudit(evidence);
+      const publication = await verifyVenueShiftAudit(evidence, extra);
+      await recordVenueShiftAudit(pool, {
+        owner: plan.owner, id: `robinhood-testnet:uniswap-v4:shift:${publication.sourceTx}`,
+      }, publication);
+      return publication;
+    }, { prepareStorage: false });
     break;
   }
 }

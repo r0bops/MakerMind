@@ -1,5 +1,5 @@
 import { openDeskDecisionStore } from '../../../../../decision/desk-decisions.mjs';
-import { verifyOwnerApproval } from '../../../../../decision/desk-approval.mjs';
+import { verifyOwnerApproval, verifyOwnerRejection } from '../../../../../decision/desk-approval.mjs';
 import { verifiedOwner } from '../../../../lib/verified.js';
 
 export const dynamic = 'force-dynamic';
@@ -30,34 +30,33 @@ export async function GET(request) {
 export async function POST(request) {
   let body;
   try { body = await request.json(); } catch { return json({ status: 'error', error: 'JSON body required' }, 400); }
+  if (!body || !['approve', 'reject'].includes(body.intent)) {
+    return json({ status: 'error', error: 'Decisions are created by the trusted operator' }, 405);
+  }
   const owner = body.owner ?? verifiedOwner(request);
-  const intent = body.intent ?? 'create';
+  if (!/^0\.0\.[1-9]\d*$/.test(owner ?? '') || typeof body.id !== 'string') {
+    return json({ status: 'error', error: 'An owner account and decision ID are required' }, 400);
+  }
   let database;
   try {
     database = store();
-    if (intent === 'create') {
-      const decision = await database.create({ ...body, owner });
-      return json({ status: 'ok', decision, owner }, 201);
+    const decision = await database.read({ owner, id: body.id });
+    if (!decision) return json({ status: 'error', error: 'Unknown owner decision' }, 404);
+    if (decision.proposal?.source !== 'verified-testnet-operator') {
+      return json({ status: 'error', error: 'This decision requires a fresh proposal from the trusted operator' }, 409);
     }
-    if (!body.id) return json({ status: 'error', error: 'A decision ID is required' }, 400);
-    if (intent === 'reject') {
-      const decision = await database.reject({ owner, id: body.id, reason: body.reason ?? 'OWNER_REJECTED' });
-      return json({ status: 'ok', decision, owner });
+    if (body.intent === 'reject') {
+      await verifyOwnerRejection({ decision, signature: body.signature });
+      return json({ status: 'ok', decision: await database.reject({ owner, id: body.id }), owner });
     }
-    if (intent === 'approve') {
-      const decision = await database.read({ owner, id: body.id });
-      if (!decision) return json({ status: 'error', error: 'Unknown owner decision' }, 404);
-      if (decision.owner !== owner) return json({ status: 'error', error: 'Wrong owner' }, 403);
-      if (decision.status === 'vetoed') return json({ status: 'error', error: 'A vetoed decision cannot be approved', decision }, 409);
-      if (decision.expired || Date.parse(decision.expiresAt) <= Date.now()) {
-        const expired = await database.expire(owner);
-        return json({ status: 'error', error: 'Decision approval expired', decision: expired.find(({ id }) => id === body.id) ?? decision }, 409);
-      }
-      const approval = await verifyOwnerApproval({ decision, transactionId: body.transactionId });
-      const updated = await database.approve({ owner, id: body.id, termsHash: body.termsHash ?? decision.termsHash, approval });
-      return json({ status: 'ok', decision: updated, owner });
+    if (decision.status === 'vetoed') return json({ status: 'error', error: 'A vetoed decision cannot be approved', decision }, 409);
+    if (decision.expired || Date.parse(decision.expiresAt) <= Date.now()) {
+      const expired = await database.expire(owner);
+      return json({ status: 'error', error: 'Decision approval expired', decision: expired.find(({ id }) => id === body.id) ?? decision }, 409);
     }
-    return json({ status: 'error', error: 'Unsupported intent' }, 400);
+    const approval = await verifyOwnerApproval({ decision, transactionId: body.transactionId });
+    const updated = await database.approve({ owner, id: body.id, termsHash: body.termsHash ?? decision.termsHash, approval });
+    return json({ status: 'ok', decision: updated, owner });
   } catch (error) {
     return json({ status: 'error', error: error.message, owner }, /not configured|Unknown owner/.test(error.message) ? 503 : 400);
   } finally {

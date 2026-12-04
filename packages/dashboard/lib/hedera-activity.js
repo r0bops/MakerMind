@@ -7,7 +7,7 @@ import { SIGNAL_BUYER, SIGNAL_MERCHANT, validateSignalTransfer } from '../../dec
 import { hasRecordSignature } from '../../decision/trail.mjs';
 import { openWorkerActivityReader } from '../../decision/worker-activity.mjs';
 import inventory from '../../decision/fixtures/hedera-inventory-run.json' with { type: 'json' };
-import { hedgeActivity, rangeActivity } from './hedera-portfolio.js';
+import { hedgeActivity, rangeActivity, readActivityVaultOwner } from './hedera-portfolio.js';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const NETWORK = 'hedera:testnet';
@@ -229,7 +229,7 @@ function workerReader(readWorkers, owner) {
   };
 }
 
-export function hederaActivity({ query = mirror, readBudget, readBridge, readShifts, readWorkers, owner, vault, includeShared = !owner } = {}) {
+export function hederaActivity({ query = mirror, readBudget, readBridge, readShifts, readWorkers, owner, vault, includeShared = !owner, readVaultOwner = readActivityVaultOwner } = {}) {
   const proposals = new Map();
   const coordination = topicReader(COORDINATION.topic, async (get) => {
     await verifyConnection(COORDINATION, get);
@@ -241,7 +241,7 @@ export function hederaActivity({ query = mirror, readBudget, readBridge, readShi
     configuredBudget ??= openSignalBudgetReader(process.env.MAKERMIND_X402_DATABASE_URL, SIGNAL_BUYER, SIGNAL_MERCHANT);
     readBudget = configuredBudget;
   }
-  const payments = readBudget ? paymentReader(readBudget) : null;
+  const payments = readBudget && (!owner || owner === paymentOwner) ? paymentReader(readBudget) : null;
   const activityOwner = owner ?? process.env.MAKERMIND_BRIDGE_ACTIVITY_OWNER ?? inventory.owner;
   if (!readBridge && process.env.MAKERMIND_BRIDGE_ACTIVITY_DATABASE_URL) {
     if (!configuredBridge.has(activityOwner)) configuredBridge.set(activityOwner,
@@ -262,19 +262,33 @@ export function hederaActivity({ query = mirror, readBudget, readBridge, readShi
     readWorkers = configuredWorkers.get(workerOwner);
   }
   const workerEvents = readWorkers ? workerReader(readWorkers, owner) : null;
-  const ranges = rangeActivity();
+  const ranges = rangeActivity(vault ?? undefined);
   const hedge = hedgeActivity();
+  let vaultOwner;
+  const attachOwner = (result, sourceOwner) => (result.value ?? []).map((event) => ({ ...event, owner: sourceOwner }));
   return async (signal) => {
     const get = (path) => query(path, signal);
+    const verifyScope = owner && vault
+      ? Promise.resolve(vaultOwner ?? readVaultOwner(vault, get, signal)).then((actual) => {
+        vaultOwner = actual;
+        return actual === owner;
+      })
+      : Promise.resolve(!owner);
+    const verifiedVault = (reader) => verifyScope.then((matches) => matches ? reader(get) : []);
     const [agents, trail, spend, bridge, venueShift, workers, positions, exposure] = await Promise.allSettled([
-      coordination(get), audit(get), payments?.(get), transfers?.(), shifts?.(), workerEvents?.(), ranges(get), hedge(get, signal),
+      includeShared ? coordination(get) : undefined, verifiedVault(audit), payments?.(get), transfers?.(), shifts?.(),
+      workerEvents?.(), verifiedVault(ranges), hedge(get, signal),
     ]);
     const state = (result) => result.status === 'fulfilled' ? 'polling' : 'retrying';
     const observedAt = new Date().toISOString();
     const scopedOwner = owner ?? inventory.owner;
-    const events = [...(agents.value ?? []), ...(trail.value ?? []), ...(spend.value?.events ?? []), ...(bridge.value ?? []),
-      ...(venueShift.value ?? []), ...(workers.value ?? []), ...(positions.value ?? []), ...(exposure.value ?? [])]
-      .map((event) => ({ ...event, owner: event.owner ?? scopedOwner, vault: event.vault ?? vault ?? (event.payload?.vault ?? null) }));
+    const events = [
+      ...(agents.value ?? []), ...(trail.value ?? []).map((event) => ({ ...event, owner: vaultOwner, vault })),
+      ...(spend.value?.events ?? []).map((event) => ({ ...event, owner: paymentOwner })),
+      ...attachOwner(bridge, activityOwner), ...attachOwner(venueShift, activityOwner),
+      ...attachOwner(workers, owner ?? inventory.owner), ...attachOwner(positions, vaultOwner),
+      ...(exposure.value ?? []),
+    ];
     // The public HCS topic is append-only and includes every MakerMind owner. A
     // dashboard request for one owner must not receive another owner's events.
     // Shared coordination/worker records are suppressed unless explicitly asked

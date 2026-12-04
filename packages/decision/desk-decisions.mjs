@@ -75,7 +75,7 @@ function checkVerdict({ mandate, terms, vault, owner, network, now = Date.now() 
   return { status: 'APPROVE', reason: 'WITHIN_MANDATE' };
 }
 
-export async function createDeskDecision(pool, input) {
+export async function createDeskDecision(pool, input, { verifiedOperator = false } = {}) {
   await (ready ??= prepareDeskDecisionStorage(pool));
   const { owner, vault, network = 'hedera:testnet', asset, action, terms, mandate, scoreInput, expiresAt } = input;
   assert(typeof owner === 'string' && owner.length, 'The verified owner is required');
@@ -86,17 +86,18 @@ export async function createDeskDecision(pool, input) {
   assert(scoreInput && typeof scoreInput === 'object', 'The deterministic score input is required');
   assert(expiresAt && Number.isFinite(Date.parse(expiresAt)), 'An expiry is required');
   const termsHash = sha256(exactTerms);
-  const id = `desk:${sha256({ owner, vault, network, asset: asset ?? null, action, terms: exactTerms })}`;
+  const id = deskDecisionId({ owner, vault, network, asset, action, terms: exactTerms, verifiedOperator });
   const scores = scoreFixture(scoreInput);
   const verdict = checkVerdict({ mandate, terms: exactTerms, vault, owner, network });
   const quant = scoringManifest();
   const proposal = {
     summary: input.proposal ?? `Reduce SaucerSwap position ${exactTerms.serial} by the exact approved liquidity`,
     action, venue: 'SaucerSwap V2', owner, vault, network, asset: asset ?? null,
-    terms: exactTerms, termsHash, expiresAt,
+    terms: exactTerms, termsHash, expiresAt, source: verifiedOperator ? 'verified-testnet-operator' : 'rehearsal',
   };
   const status = verdict.status === 'VETO' ? 'vetoed' : 'pending-approval';
   return transaction(pool, async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [id]);
     const { rows: [existing] } = await client.query('SELECT * FROM desk_decision WHERE id = $1', [id]);
     if (existing) {
       assert(existing.owner_id === owner && existing.terms_hash === termsHash, 'Decision ID was already bound to different terms');
@@ -118,7 +119,7 @@ function serialize(row) {
     id: row.id, owner: row.owner_id, vault: row.vault_id, network: row.network, asset: row.asset,
     action: row.action, terms: row.terms, termsHash: row.terms_hash, status: row.status,
     proposal: row.proposal, scores: row.scores, verdict: row.verdict, quant: row.quant,
-    approval: row.approval, submission: row.submission, receipt: row.receipt, error: row.error,
+    approval: row.approval, submission: row.submission && { transactionId: row.submission.transactionId, recordedAt: row.submission.recordedAt }, receipt: row.receipt, error: row.error,
     createdAt: row.created_at, updatedAt: row.updated_at, expiresAt: row.expires_at,
     expired: Date.parse(row.expires_at) <= Date.now() && !['settled', 'failed', 'rejected', 'vetoed'].includes(row.status),
   };
@@ -188,20 +189,28 @@ export async function claimDeskSubmission(pool, { owner, id, termsHash }) {
   });
 }
 
-export async function recordDeskSubmission(pool, { owner, id, transactionId }) {
+export async function recordDeskSubmission(pool, { owner, id, transactionId, signedBytes }) {
   await (ready ??= prepareDeskDecisionStorage(pool));
   assert(typeof transactionId === 'string' && transactionId.length, 'The signed transaction reference is required');
   return transaction(pool, async (client) => {
     const { rows: [row] } = await client.query('SELECT * FROM desk_decision WHERE owner_id=$1 AND id=$2 FOR UPDATE', [owner, id]);
     assert(row, 'Unknown owner decision');
-    if (row.submission?.transactionId === transactionId) return serialize(row);
+    if (row.submission?.transactionId === transactionId) {
+      assert(row.submission.signedBytes === signedBytes, 'Signed transaction bytes changed');
+      return serialize(row);
+    }
     assert(!row.submission, 'A different transaction is already journaled for this decision');
     assert(row.status === 'submitting', 'Only a claimed decision can record a submission');
     const { rows: [updated] } = await client.query(`UPDATE desk_decision SET status='submitted', submission=$3,
       updated_at=clock_timestamp() WHERE owner_id=$1 AND id=$2 RETURNING *`,
-    [owner, id, { transactionId, recordedAt: new Date().toISOString() }]);
+    [owner, id, { transactionId, signedBytes, recordedAt: new Date().toISOString() }]);
     return serialize(updated);
   });
+}
+
+export async function readSignedDeskSubmission(pool, { owner, id }) {
+  const { rows: [row] } = await pool.query('SELECT submission FROM desk_decision WHERE owner_id=$1 AND id=$2', [owner, id]);
+  return row?.submission ?? null;
 }
 
 export async function reconcileDeskDecision(pool, { owner, id, receipt }) {
@@ -237,7 +246,7 @@ export function openDeskDecisionStore(connectionString) {
   return {
     pool,
     close: () => pool.end(),
-    create: (input) => createDeskDecision(pool, input),
+    create: (input, options) => createDeskDecision(pool, input, options),
     read: (input) => readDeskDecision(pool, input),
     list: (owner, limit) => readDeskDecisions(pool, owner, limit),
     reject: (input) => rejectDeskDecision(pool, input),
@@ -249,4 +258,4 @@ export function openDeskDecisionStore(connectionString) {
   };
 }
 
-export const deskDecisionId = ({ owner, vault, network, asset, action, terms }) => `desk:${sha256({ owner, vault, network, asset: asset ?? null, action, terms })}`;
+export const deskDecisionId = ({ owner, vault, network, asset, action, terms, verifiedOperator = false }) => `desk:${sha256({ owner, vault, network, asset: asset ?? null, action, terms, ...(verifiedOperator ? { verifiedOperator } : {}) })}`;

@@ -10,6 +10,23 @@ const EXPLORER = 'https://hashscan.io/testnet/transaction/';
 const HASH = /^0x[a-f0-9]{64}$/;
 const TIMESTAMP = /^\d{10}\.\d{9}$/;
 const token = new Interface(['function balanceOf(address) view returns (uint256)']);
+const vaultOwner = new Interface(['function owner() view returns(address)']);
+
+export async function readActivityVaultOwner(vault, query, signal) {
+  if (!/^0\.0\.\d+$/.test(vault)) throw new Error('Invalid activity vault account ID');
+  const contract = await query(`contracts/${vault}`);
+  if (contract.contract_id !== vault || contract.deleted || !/^0x[0-9a-f]{40}$/i.test(contract.evm_address)) {
+    throw new Error('Activity vault metadata did not match');
+  }
+  const [chainId, result] = await Promise.all([rpc('eth_chainId', [], signal),
+    rpc('eth_call', [{ to: contract.evm_address, data: vaultOwner.encodeFunctionData('owner') }, 'latest'], signal)]);
+  if (chainId !== '0x128') throw new Error('Testnet activity RPC required');
+  const [address] = vaultOwner.decodeFunctionResult('owner', result);
+  const account = await query(`accounts/${address}`);
+  if (account.deleted || !/^0\.0\.\d+$/.test(account.account)) throw new Error('Activity vault owner unavailable');
+  return account.account;
+}
+
 const nativeId = (id) => id.replace('@', '-').replace(/\.(\d{9})$/, '-$1');
 const consensusIso = (timestamp) => new Date(Number(timestamp) * 1000).toISOString();
 
@@ -51,7 +68,7 @@ export function rangeActivity(vault = process.env.MAKERMIND_RANGE_VAULT_ID || '0
       if (!change) continue;
       const id = `range:${row.transaction_hash}`;
       events.push({ id, decisionId: id, type: 'position.changed', actor: 'Executor', network: NETWORK, scope: 'owner-vault',
-        source: 'hedera-mirror-node', at: consensusIso(row.timestamp), payload: { ...change, venue: 'SaucerSwap V2' },
+        source: 'hedera-mirror-node', vault, at: consensusIso(row.timestamp), payload: { ...change, venue: 'SaucerSwap V2' },
         txUrl: EXPLORER + row.transaction_hash });
     }
     cursor = latest;
@@ -88,7 +105,7 @@ export function hedgeActivity() {
     }
     emitted = true;
     return [{ id: `hedge:${swap.hash}`, decisionId: 'spot-hedge-testnet', type: 'hedge.updated', actor: 'Quant engine',
-      network: NETWORK, scope: 'owner-vault', source: 'hedera-mirror-node', at: consensusIso(swap.timestamp), txUrl: EXPLORER + swap.hash,
+      network: NETWORK, scope: 'owner-vault', source: 'hedera-mirror-node', vault: desk.vault, owner: plan.owner, at: consensusIso(swap.timestamp), txUrl: EXPLORER + swap.hash,
       payload: { beforePct: (Number(beforeBps) / 100).toFixed(2), afterPct: (Number(afterBps) / 100).toFixed(2),
         unit: 'base exposure', reference: 'Recorded USDC/USD price' } }];
   };

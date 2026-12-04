@@ -12,11 +12,11 @@ export async function readDeskVenueShifts({ connectionString, owner }) {
     destinationTx: payload.destinationTx,
     exposure: payload.exposure,
     tokenId: payload.tokenId,
-    hcs: payload.hcs ?? null,
+    hcs: payload.hcsPublication ?? null,
     sourceUrl: payload.sourceTx ? `https://hashscan.io/testnet/transaction/${payload.sourceTx}` : null,
     destinationUrl: payload.destinationTx ? `https://explorer.testnet.chain.robinhood.com/tx/${payload.destinationTx}` : null,
-    hcsUrl: payload.hcs?.topic && payload.hcs?.sequence
-      ? `https://testnet.mirrornode.hedera.com/api/v1/topics/${payload.hcs.topic}/messages/${payload.hcs.sequence}` : null,
+    hcsUrl: payload.hcsPublication?.topic && payload.hcsPublication?.sequence
+      ? `https://testnet.mirrornode.hedera.com/api/v1/topics/${payload.hcsPublication.topic}/messages/${payload.hcsPublication.sequence}` : null,
   }));
   return { status: shifts.length ? 'live' : 'empty', shifts, recenter, observedAt: new Date().toISOString(), source: 'venue-settlement-journal' };
 }

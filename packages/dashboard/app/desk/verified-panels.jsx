@@ -118,11 +118,11 @@ export function VaultPanel({ vault, draft = null }) {
 
 export function ScoringPanel({ scoring }) {
   if (!scoring) return <figure className="chartcard verified-card" data-testid="scoring-panel"><figcaption><b>Quant fingerprint</b></figcaption><p className="position-wait">Reading the shared scoring implementation…</p></figure>;
-  const status = scoring.verified ? 'verified' : scoring.recorded ? 'mismatch' : 'unavailable';
+  const status = scoring.verified ? 'verified' : scoring.commitVerified === false ? 'mismatch' : 'unavailable';
   return <figure className="chartcard verified-card" data-testid="scoring-panel">
     <figcaption><b>Quant code fingerprint</b><Info>The desk and the worker import one deterministic scoring module. The recorded SHA-256 and Git commit make the scores reproducible and detectable if the code changes.</Info>
       <SourceBadge descriptor={{ status }} /></figcaption>
-    <div className="position-meta"><span>SHA-256 <b data-testid="scoring-hash">{scoring.sha256}</b></span><span>Commit <b data-testid="scoring-commit">{scoring.commit}</b></span></div>
+    <div className="position-meta"><span>SHA-256 <b data-testid="scoring-hash">{scoring.sha256}</b></span><span>Commit <b data-testid="scoring-commit">{scoring.recorded?.commit ?? scoring.commit}</b></span></div>
     <p className="position-note">Verify with <code>{scoring.verifyCommand}</code>. The command reproduces the fixture scores or fails on a fingerprint mismatch.</p>
     <details className="position-raw"><summary>Recorded scores</summary><pre>{JSON.stringify(scoring.scores, null, 2)}</pre></details>
   </figure>;

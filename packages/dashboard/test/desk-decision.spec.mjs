@@ -10,7 +10,7 @@ const abi = new Interface(['function approveReduction(uint256 nonce,(uint256 ser
 const terms = { serial: '493', liquidity: '3000000000', amount0Min: '1', amount1Min: '1', deadline: 1893456000, nonce: '7' };
 const decision = (overrides = {}) => ({ id: 'desk:dec-1', owner, vault, network: 'hedera:testnet', asset: 'tsla', action: 'reduction',
   terms, termsHash: 'a'.repeat(64), status: 'pending-approval',
-  proposal: { summary: 'Reduce the recorded SaucerSwap position by the exact liquidity.' },
+  proposal: { source: 'verified-testnet-operator', summary: 'Reduce the recorded SaucerSwap position by the exact liquidity.' },
   scores: { output: { expectedNet: -1.123379 } }, verdict: { status: 'APPROVE', reason: 'WITHIN_MANDATE' },
   quant: { sha256: 'b'.repeat(64), commit: 'c'.repeat(40) }, approval: null, submission: null, receipt: null,
   expiresAt: '2030-01-01T00:00:00.000Z', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), ...overrides });
@@ -108,4 +108,23 @@ test('a vetoed or expired decision exposes no submission control', async ({ page
   await page.goto(`/vault?decision=desk:dec-1&owner=${owner}&vault=${vault}`);
   await expect(page.getByTestId('approve-decision')).toHaveCount(0);
   await expect(page.getByText(/No submission is allowed/)).toBeVisible();
+});
+
+test('an approval survives reload before the backend records it', async ({ page }) => {
+  const state = await mock(page);
+  await page.addInitScript(({ hash }) => localStorage.setItem('makermind.decision-approval:desk:dec-1', hash), { hash });
+  await page.goto(`/vault?decision=desk:dec-1&owner=${owner}&vault=${vault}`);
+  await expect(page.getByTestId('approve-decision')).toHaveText('Check approval receipt');
+  await page.getByTestId('approve-decision').click();
+  await expect(page.getByTestId('decision-approval')).toContainText('approved');
+  expect(state.posts[0]).toMatchObject({ intent: 'approve', transactionId: hash });
+  expect(await page.evaluate(() => window.testWalletSubmissions)).toEqual([]);
+});
+
+test('a decision for another vault cannot prompt the connected owner to sign', async ({ page }) => {
+  await mock(page, { decision: { vault: '0.0.987' } });
+  await page.goto(`/vault?decision=desk:dec-1&owner=${owner}&vault=${vault}`);
+  await connect(page);
+  await expect(page.getByTestId('approve-decision')).toBeDisabled();
+  await expect(page.getByTestId('reject-decision')).toBeDisabled();
 });

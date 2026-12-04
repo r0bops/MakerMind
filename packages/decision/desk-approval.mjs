@@ -1,5 +1,8 @@
-import { Interface, getAddress } from 'ethers';
+import { Interface, getAddress, verifyMessage } from 'ethers';
 
+import { rejectionMessage } from './desk-authorization.mjs';
+
+const ACCOUNT = /^0\.0\.[1-9]\d*$/;
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const HASH = /^0x[a-f0-9]{64}$/i;
 const NATIVE = /^0\.0\.\d+@\d{10}\.\d{9}$/;
@@ -22,8 +25,17 @@ async function json(url) {
   return response.json();
 }
 
-// Verify the owner's numbered approval against the exact decision terms, not a
-// chat phrase and not a generic wallet connection.
+export async function verifyOwnerRejection({ decision, signature }, query = json) {
+  if (decision.network !== 'hedera:testnet' || !ACCOUNT.test(decision.owner) ||
+      !/^0x[0-9a-f]{130}$/i.test(signature ?? '')) throw new Error('A signed owner rejection is required');
+  const account = await query(`${MIRROR}/accounts/${decision.owner}`);
+  if (account.deleted || account.account !== decision.owner ||
+      getAddress(account.evm_address) !== verifyMessage(rejectionMessage(decision), signature)) {
+    throw new Error('Rejection signer does not match the verified owner');
+  }
+}
+
+// Verify the numbered approval against the successful Hedera contract call.
 export async function verifyOwnerApproval({ decision, transactionId }) {
   if (decision.network !== 'hedera:testnet') throw new Error('Owner approval is only supported on Hedera testnet');
   if (!HASH.test(transactionId) && !NATIVE.test(transactionId)) throw new Error('Invalid owner approval transaction ID');
@@ -34,7 +46,14 @@ export async function verifyOwnerApproval({ decision, transactionId }) {
   ]);
   if (receipt.result !== 'SUCCESS') throw new Error(`Owner approval ended ${receipt.result}`);
   if (getAddress(receipt.to) !== getAddress(vault.evm_address)) throw new Error('Owner approval was not sent to the selected vault');
-  if (getAddress(receipt.from) !== getAddress(owner.evm_address)) throw new Error('Owner approval signer does not match the verified owner');
+  if (!ACCOUNT.test(decision.owner) || owner.deleted || (owner.account && owner.account !== decision.owner)) {
+    throw new Error('Owner account could not be verified');
+  }
+  const longZero = getAddress('0x' + BigInt(decision.owner.split('.')[2]).toString(16).padStart(40, '0'));
+  const sender = getAddress(receipt.from);
+  if (sender !== longZero && (!owner.evm_address || sender !== getAddress(owner.evm_address))) {
+    throw new Error('Owner approval signer does not match the verified owner');
+  }
   if (String(receipt.function_parameters).toLowerCase() !== approvalCalldata(decision).toLowerCase()) {
     throw new Error('Owner approval calldata does not match the decision terms');
   }
