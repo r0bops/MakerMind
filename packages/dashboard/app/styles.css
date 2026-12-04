@@ -550,3 +550,33 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard .limits-edit > p b { color: #f5f5f5; font-weight: 500; }
 .onboard .limits-edit > p button { padding: 4px 12px; border: 1px solid #34343c; border-radius: 999px; background: none; color: #d6d6db; font: inherit; font-size: 12px; cursor: pointer; }
 .onboard .agents em a { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+
+/* Chart ranges: thin edges on the chart, one row per venue underneath. */
+.desk3 .chartcard .envelope { fill: #ffffff; opacity: .035; transition: y .6s ease, height .6s ease; }
+.desk3 .chartcard .range line { stroke-width: 1.3; opacity: .9; transition: y1 .6s ease, y2 .6s ease; }
+.desk3 .chartcard .ranges { display: grid; gap: 7px; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid #1c1c21; list-style: none; }
+.desk3 .chartcard .ranges li { display: grid; grid-template-columns: 112px minmax(60px, 1fr) 54px 84px; align-items: center; gap: 12px; font-size: 11.5px; color: #d6d6db; }
+.desk3 .chartcard .ranges .who { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.desk3 .chartcard .ranges img { width: 15px; height: 15px; object-fit: contain; }
+.desk3 .chartcard .ranges .track { position: relative; height: 6px; border-radius: 3px; background: #1c1c21; }
+.desk3 .chartcard .ranges .track i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--venue); transition: left .6s ease, width .6s ease; }
+.desk3 .chartcard .ranges .track b { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: #f5f5f5; }
+.desk3 .chartcard .ranges .width { color: #9a9aa3; font-variant-numeric: tabular-nums; text-align: right; }
+.desk3 .chartcard .ranges .state { font-size: 10.5px; font-weight: 600; text-align: right; color: #6f6f78; }
+.desk3 .chartcard .ranges .state.in { color: #3ddc97; } .desk3 .chartcard .ranges .state.out { color: #f26d85; }
+.desk3 .chartcard .ranges .off { opacity: .45; }
+.desk3 .focus-chart .chartcard .ranges li { font-size: 14px; grid-template-columns: 160px minmax(60px, 1fr) 70px 110px; }
+.desk3 .stat.live { display: inline-flex; align-items: center; color: #d6d6db; }
+/* Payoff: price or volatility. */
+.desk3 .chartcard .toggle { display: inline-flex; margin-left: auto; padding: 2px; border: 1px solid #26262b; border-radius: 7px; }
+.desk3 .chartcard .toggle button { padding: 2px 9px; border: 0; border-radius: 5px; background: none; color: #8b8b93; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.desk3 .chartcard .toggle button.on { background: #f5f5f5; color: #000; }
+.desk3 .chartcard figcaption .toggle + em { margin-left: 0; }
+.desk3 .chartcard .zero { stroke: #55555e; }
+.desk3 .chartcard .earn { fill: #3ddc97; opacity: .16; } .desk3 .chartcard .pay { fill: #f26d85; opacity: .16; }
+.desk3 .chartcard .even line { stroke: #f26d85; stroke-dasharray: 2 3; }
+.desk3 .chartcard .even text { fill: #f26d85; font-size: 9.5px; }
+.desk3 .stat.live { gap: .35em; white-space: nowrap; }
+.desk3 .chartcard .ranges { gap: 5px; margin-top: 8px; padding-top: 8px; }
+.desk3 .chartcard figcaption b { white-space: nowrap; }
+.desk3 .chartcard figcaption em { white-space: nowrap; }
