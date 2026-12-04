@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AbiCoder, Interface, ZeroHash, getCreateAddress, toQuantity, zeroPadValue } from 'ethers';
-import { buildBridgePlan, LAYERZERO_TESTNETS, prepareBridgeAction, prepareBridgeVaultDeployment } from '../layerzero-bridge.mjs';
+import { buildBridgePlan, findBridgeDestination, LAYERZERO_TESTNETS, prepareBridgeAction, prepareBridgeVaultDeployment } from '../layerzero-bridge.mjs';
 
 const abi = AbiCoder.defaultAbiCoder();
 const account = (id) => '0x' + BigInt(id).toString(16).padStart(40, '0');
@@ -86,4 +86,45 @@ test('rejects changed peers, excessive fees, expired terms and amounts that lose
   await assert.rejects(prepareBridgeAction({ ...request, sourceRpc: reader(sourceEid, { timestamp: 5001 }) }), /expired/);
   const dusty = buildBridgePlan({ ...args, sourceEid: destinationEid, destinationEid: sourceEid, amount: '20000000000001' });
   await assert.rejects(prepareBridgeAction({ ...request, plan: dusty, sourceRpc: reader(destinationEid), destinationRpc: reader(sourceEid) }), /OFT dust/);
+});
+
+const sourceHash = `0x${'a1'.repeat(32)}`;
+const guid = `0x${'b2'.repeat(32)}`;
+const destinationHash = `0x${'c3'.repeat(32)}`;
+const scanRequest = { sourceEid, destinationEid, sourceHash, guid };
+const indexedMessage = { guid, pathway: { srcEid: sourceEid, dstEid: destinationEid },
+  source: { tx: { txHash: sourceHash } }, destination: { tx: { txHash: destinationHash } }, status: { name: 'DELIVERED' } };
+const scanMessages = (data) => async () => Response.json({ data });
+
+test('discovers a destination candidate only for the same GUID, source transaction and direction', async () => {
+  const unrelated = [
+    { ...indexedMessage, guid: ZeroHash },
+    { ...indexedMessage, pathway: { ...indexedMessage.pathway, srcEid: 40161 } },
+    { ...indexedMessage, pathway: { ...indexedMessage.pathway, dstEid: 40161 } },
+    { ...indexedMessage, source: { tx: { txHash: ZeroHash } } },
+  ];
+  assert.deepEqual(await findBridgeDestination(scanRequest, scanMessages(unrelated)),
+    { scanStatus: 'NOT_INDEXED', destinationHash: null });
+
+  const result = await findBridgeDestination(scanRequest, async (url, options) => {
+    assert.equal(url, `https://scan-testnet.layerzero-api.com/v1/messages/tx/${sourceHash}`);
+    assert.equal(options.redirect, 'error');
+    const destination = { tx: { txHash: `0x${destinationHash.slice(2).toUpperCase()}` } };
+    return Response.json({ data: [...unrelated, { ...indexedMessage, destination }] });
+  });
+  assert.deepEqual(result, { scanStatus: 'DELIVERED', destinationHash });
+});
+
+test('distinguishes indexing and delivery waits from scan errors or ambiguous evidence', async () => {
+  const missing = async () => Response.json({ code: 4040 }, { status: 404 });
+  assert.deepEqual(await findBridgeDestination(scanRequest, missing), { scanStatus: 'NOT_INDEXED', destinationHash: null });
+  for (const name of ['INFLIGHT', 'FAILED']) {
+    const messages = [{ ...indexedMessage, status: { name } }];
+    assert.deepEqual(await findBridgeDestination(scanRequest, scanMessages(messages)), { scanStatus: name, destinationHash: null });
+  }
+  const outage = async () => Response.json({ error: 'unavailable' }, { status: 503 });
+  await assert.rejects(findBridgeDestination(scanRequest, outage), /HTTP 503/);
+  await assert.rejects(findBridgeDestination(scanRequest, scanMessages(null)), /invalid message list/);
+  await assert.rejects(findBridgeDestination(scanRequest, scanMessages([indexedMessage, indexedMessage])), /ambiguous/);
+  await assert.rejects(findBridgeDestination(scanRequest, scanMessages([{ ...indexedMessage, destination: null }])), /without a valid destination/);
 });

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { Transaction } from 'ethers';
 import { tokenUnits } from './price-mark.mjs';
 import { transaction } from './postgres.mjs';
 import { bridgePlanHash, verifyBridgeTransfer } from './layerzero-bridge.mjs';
@@ -112,6 +113,50 @@ export function reserveBridgeExposure(pool, { owner, id, valuation, amount, plan
     venue: `layerzero:${plan.sourceEid}`, termsHash: bridgePlanHash(plan) });
 }
 
+async function findBridgeSubmission(client, { owner, id, valuation, amount, plan }) {
+  const { rows: [entry] } = await client.query(`
+    SELECT e.state, e.valuation_id, e.original_amount, e.terms_hash, e.transaction_id, s.signed_transaction
+    FROM exposure_entry e JOIN bridge_submission s USING (owner_id, action_id)
+    WHERE e.owner_id = $1 AND e.action_id = $2
+  `, [owner, id]);
+  if (!entry) return null;
+  assert(entry.valuation_id === valuation && BigInt(entry.original_amount) === tokenUnits(amount, 'bridge exposure amount') &&
+    entry.terms_hash === bridgePlanHash(plan), 'Action ID was already bound to different bridge terms');
+  return { state: entry.state, sourceHash: entry.transaction_id, signedTransaction: entry.signed_transaction };
+}
+
+export function readBridgeSubmission(pool, job) {
+  return findBridgeSubmission(pool, job);
+}
+
+export async function journalSignedBridge(pool, job, { sender, unsigned, sign }) {
+  const { owner, id, valuation, amount, plan } = job;
+  const venue = `layerzero:${plan.sourceEid}`;
+  const candidate = { id, venue, kind: 'bridge', amount, termsHash: bridgePlanHash(plan) };
+  validateEntry(candidate);
+  return locked(pool, owner, async (client, mandate) => {
+    const existing = await findBridgeSubmission(client, job);
+    if (existing) return existing;
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bridge-executor:${plan.sourceEid}:${sender}`]);
+    const { rowCount } = await client.query(`SELECT 1 FROM bridge_submission WHERE source_eid = $1 AND sender = $2 AND sender_nonce = $3`,
+      [plan.sourceEid, sender, unsigned.nonce]);
+    if (rowCount !== 0) return { state: 'EXECUTOR_NONCE_RESERVED' };
+    const { rows: [{ fresh }] } = await client.query('SELECT $1::timestamptz > clock_timestamp() AS fresh', [mandate.valid_until]);
+    const reservation = await reserveLocked(client, { ...mandate, fresh }, { owner, valuation, ...candidate });
+    if (!reservation.accepted) return { state: reservation.reason ?? reservation.state };
+    if (BigInt(await usedAmount(client, owner)) > BigInt(mandate.capacity)) return { state: 'EXPOSURE_LIMIT' };
+    const raw = await sign(unsigned);
+    const signed = Transaction.from(raw);
+    assert(signed.hash && signed.from?.toLowerCase() === sender && signed.unsignedHash === Transaction.from(unsigned).unsignedHash,
+      'Signed bridge transaction differs from the prepared call');
+    await client.query(`INSERT INTO bridge_submission(owner_id, action_id, source_eid, sender, sender_nonce, signed_transaction)
+      VALUES ($1, $2, $3, $4, $5, $6)`, [owner, id, plan.sourceEid, sender, unsigned.nonce, raw]);
+    await client.query(`UPDATE exposure_entry SET state = 'submitted', transaction_id = $3 WHERE owner_id = $1 AND action_id = $2`,
+      [owner, id, signed.hash]);
+    return { state: 'submitted', sourceHash: signed.hash, signedTransaction: raw };
+  });
+}
+
 export async function claimExposureSigning(pool, { owner, id, termsHash }) {
   return locked(pool, owner, async (client, mandate) => {
     if (!mandate.fresh || BigInt(await usedAmount(client, owner)) > BigInt(mandate.capacity)) return false;
@@ -151,6 +196,19 @@ export function reconcileExposure(pool, request) {
   return reconcileConfirmed(pool, request);
 }
 
+export function reconcileVenueShiftExposure(pool, request, { sourceTx, tokenId }) {
+  const { id, transactionId: destinationTx, finalAmount: exposure, expectedTermsHash } = request;
+  assert(/^0x[a-f0-9]{64}$/.test(sourceTx) && /^0x[a-f0-9]{64}$/.test(destinationTx) && hashFormat.test(expectedTermsHash) &&
+    id === `robinhood-testnet:uniswap-v4:shift:${sourceTx}` && tokenUnits(tokenId, 'destination position ID') > 0n &&
+    tokenUnits(exposure, 'venue shift exposure') > 0n, 'Invalid verified venue shift activity');
+  return reconcileConfirmed(pool, request, undefined, async (client, entry) => {
+    assert(entry.kind === 'position' && entry.venue === 'robinhood-testnet:uniswap-v4', 'Venue shift does not match a Uniswap position');
+    await client.query(`INSERT INTO venue_shift_activity(owner_id, action_id, payload)
+      VALUES ($1, $2, $3) ON CONFLICT(owner_id, action_id) DO NOTHING`,
+    [request.owner, id, { sourceTx, destinationTx, exposure, tokenId }]);
+  });
+}
+
 export async function reconcileBridgeExposure(pool, { owner, id, ...evidence }) {
   const verified = await verifyBridgeTransfer(evidence);
   const termsHash = bridgePlanHash(evidence.plan);
@@ -184,7 +242,7 @@ async function journalBridgeActivity(client, owner, id, { plan, verified }) {
   }
 }
 
-async function reconcileConfirmed(pool, { owner, id, transactionId, finalAmount, evidence, sequence, expectedTermsHash }, bridge) {
+async function reconcileConfirmed(pool, { owner, id, transactionId, finalAmount, evidence, sequence, expectedTermsHash }, bridge, journalSettlement) {
   const amount = tokenUnits(finalAmount, 'reconciled amount');
   const checkpoint = tokenUnits(sequence, 'venue evidence sequence');
   assert(typeof evidence === 'string' && evidence.length && evidence !== 'unsigned' && checkpoint > 0n,
@@ -204,6 +262,7 @@ async function reconcileConfirmed(pool, { owner, id, transactionId, finalAmount,
       assert(BigInt(entry.amount) === amount && BigInt(entry.terminal_sequence) === checkpoint,
         'Same evidence cannot settle to two amounts or sequences');
       if (bridge) await journalBridgeActivity(client, owner, id, bridge);
+      if (journalSettlement) await journalSettlement(client, entry);
       return;
     }
     assert(entry.state === 'submitted' || entry.state === 'live', 'Execution is still unconfirmed');
@@ -214,6 +273,7 @@ async function reconcileConfirmed(pool, { owner, id, transactionId, finalAmount,
       [owner, id, amount === 0n ? 'closed' : 'live', finalAmount, evidence, sequence],
     );
     if (bridge) await journalBridgeActivity(client, owner, id, bridge);
+    if (journalSettlement) await journalSettlement(client, entry);
   });
 }
 
@@ -260,4 +320,9 @@ export async function readExposureAction(pool, { owner, id }) {
   const entry = await findEntry(pool, owner, id);
   if (!entry) return null;
   return { state: entry.state, venue: entry.venue, termsHash: entry.terms_hash, transactionId: entry.transaction_id };
+}
+
+export async function readVenueShiftSettlement(pool, { owner, id }) {
+  const { rows: [settlement] } = await pool.query('SELECT payload FROM venue_shift_activity WHERE owner_id = $1 AND action_id = $2', [owner, id]);
+  return settlement?.payload ?? null;
 }

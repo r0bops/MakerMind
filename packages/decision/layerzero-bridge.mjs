@@ -186,7 +186,7 @@ export async function prepareBridgeAction({ plan, sourceRpc, destinationRpc, sta
   assert(stage === 'approve' ? proposedNonce === currentNonce + 1n : proposedNonce === currentNonce && approval === expectedApproval,
     'The on-chain approval is missing or the bridge nonce differs');
   const value = stage === 'approve' ? 0n : fee * (chainId === 296 ? 10_000_000_000n : 1n);
-  return { stage, planHash: bridgePlanHash(plan), approval: expectedApproval, sourceBlock: height,
+  return { stage, planHash: bridgePlanHash(plan), approval: expectedApproval, owner: address(owner), sourceBlock: height,
     destinationBlock: receiver.block.number, destinationAmount: (sharedAmount * receiver.scale).toString(),
     transaction: { chainId, from: address(stage === 'approve' ? owner : executor), to: source.vault,
       data: bridge.encodeFunctionData(stage === 'approve' ? 'approveTransfer' : 'execute', [nonce, terms]), value: toQuantity(value) } };
@@ -265,6 +265,34 @@ export async function verifyBridgeTransfer({ plan, sourceRpc, destinationRpc, so
   assert(Number.isSafeInteger(elapsedSeconds) && elapsedSeconds >= 0, 'Destination block predates the source send');
   return { state: 'delivered', sourceHash, destinationHash, guid: outbound.guid, amount: delivered[0].amountReceivedLD.toString(),
     sourceTimestamp, destinationTimestamp, elapsedSeconds, sequence: BigInt(arrived.blockNumber).toString() };
+}
+
+export async function findBridgeDestination({ sourceEid, destinationEid, sourceHash, guid }, request = fetch) {
+  assert(Number.isSafeInteger(sourceEid) && Number.isSafeInteger(destinationEid) && sourceEid !== destinationEid &&
+    LAYERZERO_TESTNETS[sourceEid] && LAYERZERO_TESTNETS[destinationEid] &&
+    isHexString(sourceHash, 32) && isHexString(guid, 32), 'Expected a LayerZero testnet route, source transaction and GUID');
+  const response = await request(`https://scan-testnet.layerzero-api.com/v1/messages/tx/${sourceHash}`,
+    { redirect: 'error', signal: AbortSignal.timeout(12_000) });
+  if (response.status === 404 && (await response.json().catch(() => null))?.code === 4040) {
+    return { scanStatus: 'NOT_INDEXED', destinationHash: null };
+  }
+  assert(response.ok, `LayerZero Scan testnet: HTTP ${response.status}`);
+  const { data } = await response.json();
+  assert(Array.isArray(data), 'LayerZero Scan testnet returned an invalid message list');
+  const matchesHash = (value, expected) => isHexString(value, 32) && value.toLowerCase() === expected.toLowerCase();
+  const matches = data.filter((message) => matchesHash(message?.guid, guid) &&
+    message.pathway?.srcEid === sourceEid && message.pathway?.dstEid === destinationEid &&
+    matchesHash(message.source?.tx?.txHash, sourceHash));
+  assert(matches.length <= 1, 'LayerZero Scan testnet returned ambiguous messages for this GUID');
+  if (!matches.length) return { scanStatus: 'NOT_INDEXED', destinationHash: null };
+
+  const [message] = matches;
+  const scanStatus = message.status?.name;
+  assert(typeof scanStatus === 'string' && scanStatus.length > 0, 'LayerZero Scan testnet returned an invalid message status');
+  if (scanStatus !== 'DELIVERED') return { scanStatus, destinationHash: null };
+  const destinationHash = message.destination?.tx?.txHash;
+  assert(isHexString(destinationHash, 32), 'LayerZero Scan testnet marked delivery without a valid destination transaction');
+  return { scanStatus, destinationHash: destinationHash.toLowerCase() };
 }
 
 export const bridgePlanHash = (plan) => sha256(plan);

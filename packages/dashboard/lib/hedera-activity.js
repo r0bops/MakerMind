@@ -1,6 +1,6 @@
 import { PublicKey } from '@hiero-ledger/sdk';
 import { formatUnits } from 'ethers';
-import { openBridgeActivityReader } from '../../decision/bridge-activity-reader.mjs';
+import { openBridgeActivityReader, openVenueShiftActivityReader } from '../../decision/bridge-activity-reader.mjs';
 import { readAgentMessage, verifyConnection } from '../../decision/coordination.mjs';
 import { openSignalBudgetReader } from '../../decision/signal-budget-reader.mjs';
 import { SIGNAL_BUYER, SIGNAL_MERCHANT, validateSignalTransfer } from '../../decision/signal-receipt.mjs';
@@ -21,6 +21,7 @@ const DATA_LABELS = new Map([
 ]);
 let configuredBudget;
 let configuredBridge;
+let configuredVenueShifts;
 let configuredWorkers;
 const BRIDGE_CHAINS = {
   40285: { name: 'Hedera testnet', explorer: 'https://hashscan.io/testnet/transaction/' },
@@ -180,6 +181,25 @@ function bridgeReader(readBridge) {
   };
 }
 
+function venueShiftReader(readShifts) {
+  let cursor = null;
+  return async () => {
+    const rows = await readShifts(cursor);
+    const events = [];
+    for (const { observed_at: at, payload: { sourceTx, destinationTx, exposure, tokenId } } of rows) {
+      if (![sourceTx, destinationTx].every((hash) => /^0x[a-f0-9]{64}$/.test(hash)) ||
+          !DECIMAL.test(exposure) || !DECIMAL.test(tokenId)) continue;
+      const id = `venue-shift:${destinationTx}`;
+      events.push({ id, decisionId: id, type: 'venue.transfer', actor: 'Executor', at: at.toISOString(),
+        source: 'venue-settlement-journal', network: BRIDGE_CHAINS[40451].name,
+        payload: { status: 'SETTLED', from: 'SaucerSwap V2', venue: 'Uniswap V4', amount: formatUnits(exposure, 6), asset: 'USD', tokenId },
+        sourceTxUrl: BRIDGE_CHAINS[40285].explorer + sourceTx, txUrl: BRIDGE_CHAINS[40451].explorer + destinationTx });
+    }
+    cursor = rows.at(-1)?.sequence ?? cursor;
+    return events;
+  };
+}
+
 function workerReader(readWorkers) {
   let known = new Set();
   return async () => {
@@ -198,7 +218,7 @@ function workerReader(readWorkers) {
   };
 }
 
-export function hederaActivity({ query = mirror, readBudget, readBridge, readWorkers } = {}) {
+export function hederaActivity({ query = mirror, readBudget, readBridge, readShifts, readWorkers } = {}) {
   const proposals = new Map();
   const coordination = topicReader(COORDINATION.topic, async (get) => {
     await verifyConnection(COORDINATION, get);
@@ -216,6 +236,12 @@ export function hederaActivity({ query = mirror, readBudget, readBridge, readWor
     readBridge = configuredBridge;
   }
   const transfers = readBridge ? bridgeReader(readBridge) : null;
+  if (!readShifts && process.env.MAKERMIND_VENUE_SHIFT_DATABASE_URL && process.env.MAKERMIND_VENUE_SHIFT_ACTIVITY_OWNER) {
+    configuredVenueShifts ??= openVenueShiftActivityReader(process.env.MAKERMIND_VENUE_SHIFT_DATABASE_URL,
+      process.env.MAKERMIND_VENUE_SHIFT_ACTIVITY_OWNER);
+    readShifts = configuredVenueShifts;
+  }
+  const shifts = readShifts ? venueShiftReader(readShifts) : null;
   if (!readWorkers && process.env.MAKERMIND_WORKER_ACTIVITY_DATABASE_URL) {
     configuredWorkers ??= openWorkerActivityReader(process.env.MAKERMIND_WORKER_ACTIVITY_DATABASE_URL);
     readWorkers = configuredWorkers;
@@ -225,15 +251,16 @@ export function hederaActivity({ query = mirror, readBudget, readBridge, readWor
   const hedge = hedgeActivity();
   return async (signal) => {
     const get = (path) => query(path, signal);
-    const [agents, trail, spend, bridge, workers, positions, exposure] = await Promise.allSettled([
-      coordination(get), audit(get), payments?.(get), transfers?.(), workerEvents?.(), ranges(get), hedge(get, signal),
+    const [agents, trail, spend, bridge, venueShift, workers, positions, exposure] = await Promise.allSettled([
+      coordination(get), audit(get), payments?.(get), transfers?.(), shifts?.(), workerEvents?.(), ranges(get), hedge(get, signal),
     ]);
     const state = (result) => result.status === 'fulfilled' ? 'polling' : 'retrying';
     const events = [...(agents.value ?? []), ...(trail.value ?? []), ...(spend.value?.events ?? []), ...(bridge.value ?? []),
-      ...(workers.value ?? []), ...(positions.value ?? []), ...(exposure.value ?? [])];
+      ...(venueShift.value ?? []), ...(workers.value ?? []), ...(positions.value ?? []), ...(exposure.value ?? [])];
     return { events: events.sort((a, b) => a.at.localeCompare(b.at)), budget: spend.value?.budget ?? null,
       producers: { agents: state(agents), trail: state(trail), x402: payments ? state(spend) : 'pending',
         bridge: transfers ? state(bridge) : 'pending', workers: workerEvents ? state(workers) : 'pending',
+        'venue shifts': shifts ? state(venueShift) : 'pending',
         range: state(positions), hedge: exposure.status === 'fulfilled' ? 'verified' : 'retrying' } };
   };
 }

@@ -30,6 +30,7 @@ function eventText(event) {
       if (p.status === 'IN_TRANSIT') return `${amount} in transit · ${route}`;
       if (p.status === 'DELIVERED') return `${amount} delivered · ${route}`;
       if (p.status === 'REVERTED') return `Bridge send reverted · ${route}`;
+      if (p.status === 'SETTLED') return `Liquidity moved · ${route} · ${amount} reserved exposure · NFT ${p.tokenId}`;
       return `${event.actor} moved ${amount} to ${p.venue ?? 'another venue'} · ${p.status ?? 'pending'}`;
     }
     case 'hedge.updated': return `Hedge exposure ${p.beforePct ?? '—'}% → ${p.afterPct ?? '—'}%`;
@@ -133,7 +134,9 @@ export default function EventStream({ paymentCap = null, initialEvents = [] }) {
         {payments.map((event) => <p className="stream-detail-row" key={event.id}>{eventText(event)}
           {event.txUrl && <a href={event.txUrl} target="_blank" rel="noreferrer">Receipt ↗</a>}</p>)}</div>
       <div><h3>Portfolio changes</h3>{events.filter(({ type }) => ['position.changed', 'venue.transfer', 'execution.receipt'].includes(type)).slice(-5).map((event) =>
-        <p className="stream-detail-row" key={event.id}>{eventText(event)}{event.txUrl && <a href={event.txUrl} target="_blank" rel="noreferrer">Receipt ↗</a>}</p>)}
+        <p className="stream-detail-row" key={event.id}>{eventText(event)}
+          {event.sourceTxUrl && <a href={event.sourceTxUrl} target="_blank" rel="noreferrer">Source receipt ↗</a>}
+          {event.txUrl && <a href={event.txUrl} target="_blank" rel="noreferrer">{event.sourceTxUrl ? 'Destination receipt ↗' : 'Receipt ↗'}</a>}</p>)}
         {!events.some(({ type }) => ['position.changed', 'venue.transfer', 'execution.receipt'].includes(type)) && <p>No new movement recorded.</p>}
       </div>
       <div><h3>Hedge</h3><p>{hedge ? `${hedge.afterPct ?? '—'}% base exposure (from ${hedge.beforePct ?? '—'}%)` : 'No hedge event in this run'}</p>

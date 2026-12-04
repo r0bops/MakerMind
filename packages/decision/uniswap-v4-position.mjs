@@ -21,12 +21,24 @@ const position = new Interface([
 const pool = new Interface(['function extsload(bytes32 slot) view returns (bytes32)',
   'event ModifyLiquidity(bytes32 indexed id,address indexed sender,int24 tickLower,int24 tickUpper,int256 liquidityDelta,bytes32 salt)']);
 const token = new Interface(['function approve(address spender,uint256 amount) returns (bool)',
-  'function balanceOf(address owner) view returns (uint256)', 'event Transfer(address indexed from,address indexed to,uint256 value)']);
-const permit = new Interface(['function approve(address token,address spender,uint160 amount,uint48 expiration)']);
+  'function balanceOf(address owner) view returns (uint256)', 'function allowance(address owner,address spender) view returns (uint256)',
+  'event Transfer(address indexed from,address indexed to,uint256 value)']);
+const permit = new Interface(['function approve(address token,address spender,uint160 amount,uint48 expiration)',
+  'function allowance(address owner,address token,address spender) view returns (uint160 amount,uint48 expiration,uint48 nonce)']);
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const comparable = (address) => getAddress(address).toLowerCase();
 const UINT128_MAX = 2n ** 128n - 1n;
 const MINT_AND_SETTLE_PAIR = '0x020d';
+
+export async function robinhoodTestnetRpc(method, params) {
+  const endpoint = process.env.MAKERMIND_RHC_RPC_URL ?? 'https://rpc.testnet.chain.robinhood.com';
+  const response = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new Error(`Robinhood testnet RPC returned HTTP ${response.status}`);
+  const result = await response.json();
+  if (result.error || result.result === undefined) throw new Error(`${method}: ${result.error?.message ?? 'missing result'}`);
+  return result.result;
+}
 
 async function call(rpc, address, iface, method, args = [], block = 'latest') {
   const value = await rpc('eth_call', [{ to: address, data: iface.encodeFunctionData(method, args) }, block]);
@@ -74,18 +86,64 @@ export function prepareUniswapMint({ owner, tickLower, tickUpper, liquidity, cap
   return { approvals, mint: { to: robinhoodPool.manager, data, value: '0x0' } };
 }
 
+export async function preflightUniswapMint(rpc, terms) {
+  const prepared = prepareUniswapMint(terms);
+  const owner = comparable(terms.owner);
+  const block = await rpc('eth_getBlockByNumber', ['latest', false]);
+  assert(block?.number && block.hash && block.timestamp, 'Robinhood testnet did not return a complete head block');
+  const { manager, permit2, key, chainId } = robinhoodPool;
+  const state = block.number;
+  const [network, gasBalance, assets] = await Promise.all([
+    inspectUniswapPool(rpc, state), rpc('eth_getBalance', [owner, state]).then(BigInt),
+    Promise.all(key.slice(0, 2).map(async (address, index) => {
+      const cap = BigInt(terms.caps[index]);
+      const [[balance], [allowance], [permitted, expiration]] = await Promise.all([
+        call(rpc, address, token, 'balanceOf', [owner], state),
+        call(rpc, address, token, 'allowance', [owner, permit2], state),
+        call(rpc, permit2, permit, 'allowance', [owner, address, manager], state),
+      ]);
+      const approvals = [];
+      if (allowance < cap) approvals.push(prepared.approvals[index * 2]);
+      if (permitted < cap || expiration < BigInt(terms.deadline)) approvals.push(prepared.approvals[index * 2 + 1]);
+      return { address, cap, balance, missing: balance >= cap ? 0n : cap - balance, approvals };
+    })),
+  ]);
+  const approvals = assets.flatMap((asset) => asset.approvals);
+  const blockers = [];
+  if (BigInt(block.timestamp) >= BigInt(terms.deadline)) blockers.push('MINT_DEADLINE_EXPIRED');
+  if (gasBalance === 0n) blockers.push('NO_TEST_ETH');
+  if (assets.some(({ missing }) => missing > 0n)) blockers.push('INSUFFICIENT_TOKEN_BALANCE');
+  let gasEstimate = null;
+  if (!blockers.length) {
+    const nextTransactions = approvals.length ? approvals : [prepared.mint];
+    const [gasPrice, units] = await Promise.all([rpc('eth_gasPrice', []).then(BigInt),
+      Promise.all(nextTransactions.map((transaction) => rpc('eth_estimateGas', [{ from: owner, ...transaction }]).then(BigInt)))]);
+    const total = units.reduce((sum, gas) => sum + gas, 0n);
+    gasEstimate = { stage: approvals.length ? 'approvals' : 'mint', units: total, gasPrice, estimatedWei: total * gasPrice };
+    if (gasBalance < gasEstimate.estimatedWei) blockers.push('INSUFFICIENT_TEST_ETH');
+  }
+  if (approvals.length) blockers.push('PERMIT2_APPROVALS_PENDING');
+  return { owner, chainId, block: state, blockHash: block.hash, tick: network.tick, gasBalance,
+    assets: assets.map(({ approvals: _, ...asset }) => asset), blockers, gasEstimate, approvals, mint: prepared.mint };
+}
+
 export async function reconcileUniswapMint(rpc, terms, hash, { localFork = false } = {}) {
   const manifest = prepareUniswapMint(terms);
   const expectedOwner = comparable(terms.owner);
   const { manager, poolManager, key, id } = robinhoodPool;
   const [receipt, tx] = await Promise.all([rpc('eth_getTransactionReceipt', [hash]), rpc('eth_getTransactionByHash', [hash])]);
-  assert(receipt?.status === '0x1' && tx?.blockHash === receipt.blockHash && comparable(tx.to) === manager &&
+  const targetHash = hash.toLowerCase();
+  assert(receipt?.status === '0x1' && receipt.transactionHash?.toLowerCase() === targetHash &&
+    tx?.hash?.toLowerCase() === targetHash && tx.blockHash === receipt.blockHash && tx.blockNumber === receipt.blockNumber && comparable(tx.to) === manager &&
     comparable(tx.from) === expectedOwner && tx.input === manifest.mint.data && BigInt(tx.value) === 0n,
   'Receipt does not match the prepared mint');
-  const [network, boundary] = await Promise.all([
-    inspectUniswapPool(rpc, receipt.blockNumber), rpc('eth_getBlockByNumber', [localFork ? receipt.blockNumber : 'finalized', false]),
+  const [network, canonicalBlock, boundary] = await Promise.all([
+    inspectUniswapPool(rpc, receipt.blockNumber), rpc('eth_getBlockByNumber', [receipt.blockNumber, false]),
+    localFork ? null : rpc('eth_getBlockByNumber', ['finalized', false]),
   ]);
-  assert(network.sqrtPriceX96 && boundary?.number && BigInt(boundary.number) >= BigInt(receipt.blockNumber), 'Destination receipt is not finalized');
+  assert(canonicalBlock?.hash === receipt.blockHash, 'Destination receipt differs from the canonical block');
+  assert(network.sqrtPriceX96 && (localFork || (boundary?.number && BigInt(boundary.number) >= BigInt(receipt.blockNumber))),
+    'Destination receipt is not finalized');
   const minted = decodeEvents(receipt, manager, position, 'Transfer');
   const modified = decodeEvents(receipt, poolManager, pool, 'ModifyLiquidity');
   assert(minted.length === 1 && minted[0].from === ZeroAddress && comparable(minted[0].to) === expectedOwner && modified.length === 1,

@@ -18,9 +18,40 @@ The Hedera contract fee cap uses tinybars. A sender using the JSON-RPC Relay mul
 
 ## Hedera token choice and delivery status
 
-SaucerSwap V2's pool constructor associates both assets through HTS and requires that association to succeed. The Hedera side of this route therefore needs the HTS-backed OFT connector. The vendor's bridge template configures 18 local token decimals. For a larger mock supply, configure six Hedera token decimals before deployment while keeping compatible shared decimals across peers. HTS counts supply in signed 64-bit base units. The selected connector and token must still be deployed and exercised with the pool. [SaucerSwap pool source](https://github.com/saucerswaplabs/saucerswaplabs-v2-core/blob/master/contracts/UniswapV3Pool.sol#L104-L115) · [HTS association helper](https://github.com/saucerswaplabs/saucerswaplabs-v2-core/blob/master/contracts/libraries/AssociateHelper.sol) · [Scaffold HBAR connector](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/foundry/contracts/layerzero/hts/HTSConnector.sol) · [Hedera supply limit](https://github.com/hashgraph/hedera-protobufs/blob/main/services/basic_types.proto)
+SaucerSwap V2's pool constructor associates both assets through HTS and requires that association to succeed. The Hedera side uses the HTS-backed OFT connector with six local decimals to keep the mock supply within HTS's signed 64-bit base units. A public test using this exact connector asset in the pool is still pending. [SaucerSwap pool source](https://github.com/saucerswaplabs/saucerswaplabs-v2-core/blob/master/contracts/UniswapV3Pool.sol#L104-L115) · [HTS association helper](https://github.com/saucerswaplabs/saucerswaplabs-v2-core/blob/master/contracts/libraries/AssociateHelper.sol) · [Scaffold HBAR connector](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/foundry/contracts/layerzero/hts/HTSConnector.sol) · [Hedera supply limit](https://github.com/hashgraph/hedera-protobufs/blob/main/services/basic_types.proto)
 
-The configured default relayer is the first route to exercise. The scaffold also provides a team-operated relay for an isolated test setup, and Axelar lists a separate Robinhood testnet configuration. MakerMind's three OFT deployments, vault peer setup, live Hedera → Robinhood → Hedera transfer, and measured delivery times are pending funded testnet wallets. [Scaffold relay](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/nextjs/app/api/bridge/layerzero/relay/route.ts) · [Axelar deployment reference](https://docs.axelar.dev/infrastructure/network/chains-and-contracts)
+The configured default relayer is the first route to exercise. The scaffold also provides a team-operated relay for an isolated test setup, and Axelar lists a separate Robinhood testnet configuration. Public OFT deployments, vault peer setup, the Hedera → Robinhood → Hedera transfer, and measured delivery times are pending funded testnet wallets. [Scaffold relay](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/nextjs/app/api/bridge/layerzero/relay/route.ts) · [Axelar deployment reference](https://docs.axelar.dev/infrastructure/network/chains-and-contracts)
+
+## Prepare and wire the token contracts
+
+Build the pinned Scaffold HBAR and LayerZero contracts into a new local artifact directory. The build verifies the Scaffold source blobs, compiles with Solidity 0.8.24, and sets the Hedera connector to six decimals. Sepolia and Robinhood use 18 local decimals and the same six shared decimals.
+
+```sh
+bash packages/decision/build-bridge-tokens.sh /tmp/makermind-bridge-artifacts
+node packages/decision/bridge-testnet.mjs token-deployment token-deployment.json /tmp/makermind-bridge-artifacts
+node packages/decision/bridge-testnet.mjs token-wiring deployed-tokens.json
+```
+
+Set `name`, `symbol`, `seedShared`, `htsCreateHbar` and `chains` in `token-deployment.json`. Use decimal strings for `seedShared` in six-decimal token units and `htsCreateHbar` in whole test HBAR. Give each EID `40161`, `40285` and `40451` its `owner` and `deployer` address under `chains`. The command reads pending nonces, checks the endpoint, and returns creation transactions and predicted addresses. Submit through the configured testnet deployers and check the receipts. The deployer needs gas in addition to the constructor value.
+
+Under `chains` in `deployed-tokens.json`, give each EID its confirmed `adapter` and `owner` address and set `receiveGas` as a decimal string. Include the gas for minting and transferring HTS tokens on Hedera. Apply the returned owner transactions and run `token-wiring` again. All three `ready` fields should be true before funding. The command checks peer addresses, Type 3 receive options and the effective default LayerZero libraries and policies.
+
+Run `bridge-testnet.mjs deployment` with the confirmed OFTs and fresh deployer nonces to prepare the vault transactions. Set the restricted executor in each deployed vault and associate the Hedera vault with the HTS token. Deployment mints the configured seed on Sepolia. Use a small Sepolia OFT transfer to seed the Hedera vault, then transfer from Hedera to Robinhood and back to Hedera. Measure each delivery from its source and destination receipts. In the isolated rehearsal, the compiled OFTs and vaults reconciled both directions with simulated HTS and LayerZero delivery. [Bridge issue and evidence](https://github.com/r0bops/MakerMind/issues/36#issuecomment-7401594389)
+
+## Submit and recover an approved transfer
+
+Generate the owner transaction with `bridge-testnet.mjs approve plan.json` and confirm its receipt. Put the same `plan` in `reservation.json` alongside the exposure ledger's `owner`, a unique `id`, the current `valuation` identifier, and `amount` in USD micro-units. Use the source vault owner's EVM address or its Hedera account ID as the ledger owner. Set `MAKERMIND_BRIDGE_ACTIVITY_DATABASE_URL` to the shared ledger and `MAKERMIND_BRIDGE_EXECUTOR_KEY` to the restricted source testnet signer in your local environment.
+
+```sh
+node packages/decision/bridge-testnet.mjs submit reservation.json
+node packages/decision/bridge-testnet.mjs reconcile reservation.json "$makermind_source_hash"
+node packages/decision/bridge-testnet.mjs discover plan.json "$makermind_source_hash"
+node packages/decision/bridge-testnet.mjs reconcile reservation.json "$makermind_source_hash" "$makermind_destination_hash"
+```
+
+Use the `sourceHash` returned by `submit`. If the RPC loses the response, repeat `submit` with the same reservation file. The ledger keeps the original signed transaction and checks its hash before any retry. A missing receipt retains the reservation. Delivery or a verified source revert releases it.
+
+`discover` verifies the finalized source receipt and queries LayerZero Scan testnet for the matching source hash, GUID and direction. While Scan is indexing or reports pending delivery, the command reports `in-transit` with `scanStatus`. When Scan supplies a delivery hash, `discover` verifies the finalized destination receipt and reports `destinationHash` and `elapsedSeconds`. Use that hash with `reconcile` to update the ledger. During a Scan outage, you can pass an independently located destination hash directly to `reconcile`. [LayerZero Scan API example](https://github.com/LayerZero-Labs/devtools/blob/main/examples/oft-solana/tasks/solana/endpoint/burn.ts)
 
 ## Settlement RPC preflight
 

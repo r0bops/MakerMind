@@ -4,11 +4,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { Interface, Wallet, keccak256, toQuantity } from 'ethers';
 import { Pool } from 'pg';
-import { claimExposureSigning, initializeBudget, prepareExposureStorage, readExposureBudget,
-  recordExposureSubmission } from '../exposure-budget.mjs';
+import { initializeBudget, prepareExposureStorage, readExposureBudget } from '../exposure-budget.mjs';
 import { positionAmounts } from '../pool-price.mjs';
-import { inspectUniswapPool, prepareUniswapMint, reconcileUniswapMint, robinhoodPool } from '../uniswap-v4-position.mjs';
-import { planVenueShift, reconcileVenueShift, sourceExposureId, stageVenueShift } from '../venue-shift.mjs';
+import { inspectUniswapPool, preflightUniswapMint, prepareUniswapMint, reconcileUniswapMint, robinhoodPool } from '../uniswap-v4-position.mjs';
+import { journalVenueShiftMint, planVenueShift, prepareVenueShiftMint, reconcileVenueShift,
+  sourceExposureId, stageVenueShift } from '../venue-shift.mjs';
 
 const port = Number(process.env.MAKERMIND_UNISWAP_FORK_PORT ?? 8556);
 assert.ok(Number.isSafeInteger(port) && port >= 1 && port <= 65535, 'Invalid local fork port');
@@ -63,21 +63,32 @@ async function rehearseVenueShift(wallet, terms, transaction) {
     assert.deepEqual(planVenueShift({ ...input, expectedGain: input.totalCost }), { action: 'HOLD', reason: 'COST_EXCEEDS_EXPECTED_GAIN' });
     assert.equal((await readExposureBudget(pool, owner)).used, '14000000');
     const plan = planVenueShift(input);
-    const stage = await stageVenueShift(pool, plan, hederaPlan);
+    await assert.rejects(stageVenueShift(pool, { ...plan, destinationExposure: '1' }, hederaPlan, { localFork: true }),
+      /differs from the plan calculated from its inputs/);
+    await assert.rejects(stageVenueShift(pool, plan, hederaPlan), /recipient must match the verified Hedera owner/);
+    assert.equal((await readExposureBudget(pool, owner)).used, '14000000');
+    const stage = await stageVenueShift(pool, plan, hederaPlan, { localFork: true });
     assert.equal(stage.status.accepted, true);
-    assert.deepEqual((await stageVenueShift(pool, plan, hederaPlan)).reservation, stage.reservation);
+    assert.deepEqual((await stageVenueShift(pool, plan, hederaPlan, { localFork: true })).reservation, stage.reservation);
     assert.equal(stage.sourceRemainingExposure, '4000001');
     assert.equal((await readExposureBudget(pool, owner)).used, '8074001');
     const [gas, gasPrice, nonce] = await Promise.all([rpc('eth_estimateGas', [{ from: wallet.address, ...transaction }]),
       rpc('eth_gasPrice'), rpc('eth_getTransactionCount', [wallet.address, 'pending'])]);
-    assert.equal(await claimExposureSigning(pool, { owner, id: stage.reservation.id, termsHash: stage.reservation.termsHash }), true);
-    const signed = await wallet.signTransaction({ ...transaction, chainId: robinhoodPool.chainId, type: 0,
-      gasLimit: BigInt(gas) * 12n / 10n, gasPrice: BigInt(gasPrice), nonce: Number(nonce) });
+    const ready = await prepareVenueShiftMint(pool, plan, stage, rpc, { localFork: true });
+    assert.equal(ready.state, 'SIGNING');
+    assert.deepEqual(ready.transaction, transaction);
+    const envelope = { ...ready.transaction, chainId: ready.chainId, type: 0,
+      gasLimit: BigInt(gas) * 12n / 10n, gasPrice: BigInt(gasPrice), nonce: Number(nonce) };
+    const changed = await wallet.signTransaction({ ...envelope, data: '0x' });
+    await assert.rejects(journalVenueShiftMint(pool, plan, stage, changed, { localFork: true }), /differs from the reserved mint/);
+    const signed = await wallet.signTransaction(envelope);
     const pendingHash = keccak256(signed);
-    await recordExposureSubmission(pool, { owner, id: stage.reservation.id, transactionId: pendingHash });
+    assert.deepEqual(await journalVenueShiftMint(pool, plan, stage, signed, { localFork: true }), { state: 'submitted', hash: pendingHash });
+    assert.deepEqual(await prepareVenueShiftMint(pool, plan, stage, rpc, { localFork: true }), { state: 'submitted', hash: pendingHash });
     assert.equal(await rpc('eth_sendRawTransaction', [signed]), pendingHash);
     await confirm(pendingHash);
-    const shift = await reconcileVenueShift(pool, plan, stage, rpc, pendingHash, { localFork: true });
+    await assert.rejects(reconcileVenueShift(pool, plan, stage, rpc, pendingHash), /no longer matches its reservation/);
+    const shift = await reconcileVenueShift(pool, plan, stage, rpc, undefined, { localFork: true });
     assert.equal(shift.hcs, null);
     assert.equal((await readExposureBudget(pool, owner)).used, '8074001');
     console.log(JSON.stringify({ source: shift.source.transactionHash, sourceRemainingExposure: stage.sourceRemainingExposure,
@@ -104,6 +115,8 @@ test('the verified Uniswap V4 contracts mint and reconcile one owner-bound posit
   const latest = await rpc('eth_getBlockByNumber', ['latest', false]);
   const terms = { owner, tickLower, tickUpper, liquidity, caps, deadline: Number(latest.timestamp) + 1800 };
   const prepared = prepareUniswapMint(terms);
+  const unfunded = await preflightUniswapMint(rpc, terms);
+  assert.deepEqual(unfunded.blockers, ['NO_TEST_ETH', 'INSUFFICIENT_TOKEN_BALANCE', 'PERMIT2_APPROVALS_PENDING']);
 
   // These local-only calls seed a fresh Anvil wallet with balances from the published test fixture.
   await rpc('anvil_setBalance', [FIXTURE_ACCOUNT, toQuantity(10n ** 18n)]);
@@ -120,6 +133,10 @@ test('the verified Uniswap V4 contracts mint and reconcile one owner-bound posit
   let hash;
   try {
     for (const approval of prepared.approvals) await submit(owner, approval);
+    const funded = await preflightUniswapMint(rpc, terms);
+    assert.deepEqual(funded.blockers, []);
+    assert.equal(funded.gasEstimate.stage, 'mint');
+    assert.ok(funded.gasEstimate.units > 0n);
     hash = database ? await rehearseVenueShift(wallet, terms, prepared.mint) : await submit(owner, prepared.mint);
   } finally {
     await rpc('anvil_stopImpersonatingAccount', [owner]);
