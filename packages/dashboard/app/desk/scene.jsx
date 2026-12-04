@@ -8,25 +8,12 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 export const AGENT_COLOR = { Analyst: '#5aa9ff', Quant: '#b08cff', 'Risk Officer': '#ffb454', Owner: '#f5f5f5', Executor: '#4ade80', Data: '#8fe3ff', Hub: '#f5f5f5' };
 export const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3', vault: '#f5f5f5' };
-const UP = '#19d27c', DOWN = '#ff4057';
-const HUB = [5.7, 6.9, 0], RADIUS = 3.1;
+const HUB = [6.0, 6.3, 0], RADIUS = 3.6;
 const ring = (degrees) => [HUB[0] + RADIUS * Math.cos(degrees * Math.PI / 180), HUB[1] + RADIUS * Math.sin(degrees * Math.PI / 180), 0];
 // A pentagon around the topic. The Executor sits lowest, nearest the capital it moves.
-const AGENT_AT = { Hub: HUB, Analyst: ring(126), Quant: ring(54), 'Risk Officer': ring(-18), Executor: ring(-90), Owner: ring(-162), Data: [2.6, 11.2, 0] };
-const VENUE_AT = { saucerswap: [-9, 0, 3], robinhood: [-5.2, 0, 3], uniswap: [-1.4, 0, 3], vault: [2.5, 0, 3] };
-const WALL = { left: -11.4, right: 0.9, bottom: 3.4, top: 11, z: 0 };
+const AGENT_AT = { Hub: HUB, Analyst: ring(126), Quant: ring(54), 'Risk Officer': ring(-18), Executor: ring(-90), Owner: ring(-162), Data: [0.2, 8.5, 0] };
+const VENUE_AT = { saucerswap: [-10.3, 0, 3.6], robinhood: [-7.2, 0, 3.6], uniswap: [-4.1, 0, 3.6], vault: [-1.0, 0, 3.6] };
 const vec = (triple) => new THREE.Vector3(...triple);
-
-function candles(data, [from, to], count) {
-  const width = (to - from) / count, out = [];
-  for (const [time, price] of data) {
-    const slot = Math.min(count - 1, Math.max(0, Math.floor((time - from) / width)));
-    const last = out.at(-1);
-    if (last && last.slot === slot) { last.high = Math.max(last.high, price); last.low = Math.min(last.low, price); last.close = price; }
-    else out.push({ slot, open: last ? last.close : price, high: Math.max(price, last ? last.close : price), low: Math.min(price, last ? last.close : price), close: price });
-  }
-  return out;
-}
 
 function build(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -35,9 +22,9 @@ function build(container) {
   container.prepend(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
-  camera.position.set(-0.7, 6.3, 25.5);
+  camera.position.set(-1.5, 6.3, 25.5);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(-0.7, 4.5, 0);
+  controls.target.set(-1.5, 4.5, 0);
   controls.enableDamping = true; controls.enablePan = false;
   controls.minDistance = 14; controls.maxDistance = 44; controls.maxPolarAngle = Math.PI * 0.5;
   controls.minAzimuthAngle = -0.5; controls.maxAzimuthAngle = 0.5;
@@ -82,56 +69,6 @@ function build(container) {
     if (id !== 'vault') line([new THREE.Vector3(at[0], 0.02, at[2]), new THREE.Vector3(VENUE_AT.vault[0], 0.02, VENUE_AT.vault[2])], 0x1d1d23);
   }
 
-  // The market wall.
-  const wall = new THREE.Group(); scene.add(wall);
-  for (let step = 0; step <= 4; step += 1) { const y = WALL.bottom + (WALL.top - WALL.bottom) * step / 4;
-    line([new THREE.Vector3(WALL.left, y, WALL.z), new THREE.Vector3(WALL.right, y, WALL.z)], 0x16161b); }
-  let wallItems = [], head = new THREE.Vector3(WALL.right, 5, WALL.z);
-
-  function setChart(chart) {
-    for (const item of wallItems) { wall.remove(item); item.geometry.dispose(); item.material.dispose(); }
-    wallItems = [];
-    const put = (item) => { wall.add(item); wallItems.push(item); return item; };
-    const points = chart.lines.flatMap(({ data }) => data);
-    if (points.length < 2) return;
-    const xs = chart.extent?.x ?? [Math.min(...points.map(([x]) => x)), Math.max(...points.map(([x]) => x))];
-    const values = points.map(([, y]) => y).concat(chart.bands.flatMap(({ lower, upper }) => [lower, upper]), chart.extent?.y ?? []);
-    let low = Math.min(...values), high = Math.max(...values);
-    const pad = (high - low || 1) * 0.06; low -= pad; high += pad;
-    const mx = (x) => WALL.left + (Math.min(Math.max(x, xs[0]), xs[1]) - xs[0]) / (xs[1] - xs[0] || 1) * (WALL.right - WALL.left);
-    const my = (y) => WALL.bottom + (y - low) / (high - low) * (WALL.top - WALL.bottom);
-    container.querySelectorAll('[data-axis]').forEach((label) => { label.textContent = (chart.format ?? ((value) => value.toFixed(2)))(low + (high - low) * Number(label.dataset.axis) / 4); });
-
-    for (const band of chart.bands.slice(-90)) {
-      const left = mx(band.from), right = mx(band.to); if (right - left < 0.01) continue;
-      const top = my(band.upper), bottom = my(band.lower);
-      const slab = put(flat(new THREE.PlaneGeometry(right - left, Math.max(0.02, top - bottom)), band.color, (band.opacity ?? 0.1) * 0.9));
-      slab.position.set((left + right) / 2, (top + bottom) / 2, WALL.z - 0.05);
-      for (const y of [top, bottom]) put(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(left, y, WALL.z - 0.04), new THREE.Vector3(right, y, WALL.z - 0.04)]),
-        new THREE.LineBasicMaterial({ color: band.color, transparent: true, opacity: 0.9 })));
-    }
-    if (chart.kind === 'lines') {
-      for (const series of chart.lines) put(new THREE.Line(new THREE.BufferGeometry().setFromPoints(series.data.map(([x, y]) => new THREE.Vector3(mx(x), my(y), WALL.z))), new THREE.LineBasicMaterial({ color: series.color })));
-      const last = chart.lines[0].data[Math.floor(chart.lines[0].data.length / 2)]; head.set(mx(last[0]), my(last[1]), WALL.z);
-    } else {
-      const count = 46, slot = (WALL.right - WALL.left) / count;
-      const set = candles(chart.lines[0].data, xs, count);
-      for (const candle of set) {
-        const x = WALL.left + (candle.slot + 0.5) * slot, color = candle.close >= candle.open ? UP : DOWN;
-        const body = put(flat(new THREE.PlaneGeometry(slot * 0.68, Math.max(0.035, Math.abs(my(candle.close) - my(candle.open)))), color, 1));
-        body.position.set(x, (my(candle.close) + my(candle.open)) / 2, WALL.z + 0.02);
-        const wick = put(flat(new THREE.PlaneGeometry(slot * 0.09, Math.max(0.035, my(candle.high) - my(candle.low))), color, 1));
-        wick.position.set(x, (my(candle.high) + my(candle.low)) / 2, WALL.z + 0.01);
-      }
-      const last = set.at(-1);
-      if (last) { head.set(WALL.left + (last.slot + 1) * slot, my(last.close), WALL.z);
-        put(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(WALL.left, my(last.close), WALL.z + 0.03), new THREE.Vector3(WALL.right, my(last.close), WALL.z + 0.03)]),
-          new THREE.LineDashedMaterial({ color: 0x8b8b93, dashSize: 0.12, gapSize: 0.12 }))).computeLineDistances(); }
-    }
-    for (const marker of chart.markers ?? []) put(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(mx(marker.x), WALL.bottom, WALL.z + 0.04), new THREE.Vector3(mx(marker.x), WALL.top, WALL.z + 0.04)]),
-      new THREE.LineBasicMaterial({ color: marker.color, transparent: true, opacity: 0.75 })));
-  }
-
   // Messages and capital in motion.
   const moving = [], fading = [];
   const dot = new THREE.CircleGeometry(0.075, 16), block = new THREE.BoxGeometry(0.16, 0.16, 0.16);
@@ -143,32 +80,45 @@ function build(container) {
       item.position.z = 0.05; moving.push({ item, from: from.clone(), to: to.clone(), arc, duration, start: clock.getElapsedTime() + i * 0.12 });
     }
   }
+  // A message is a labelled chip that travels along the line from speaker to listener.
+  const chips = [];
+  function post(fromId, toId, { label, color, delay = 0, duration = 1.05, kind = 'info' }) {
+    if (!AGENT_AT[fromId] || !AGENT_AT[toId]) return;
+    const element = document.createElement('div');
+    element.className = `packet ${kind}`; element.textContent = label; element.style.setProperty('--tone', color); element.style.opacity = '0';
+    container.appendChild(element);
+    chips.push({ element, from: vec(AGENT_AT[fromId]), to: vec(AGENT_AT[toId]), start: clock.getElapsedTime() + delay, duration, color, traced: false });
+  }
   const state = { active: null, waiting: false };
 
   const api = {
     update(view) {
       state.active = view.active; state.waiting = Boolean(view.pending);
-      setChart(view.chart);
       const total = Math.max(view.total, 1);
       for (const venue of view.venues) venues[venue.id].target = Math.max(0.05, venue.value / total * 2.9);
       venues.vault.target = Math.max(0.05, view.vault / total * 2.9);
     },
     flow(flow) {
-      if (!flow || !AGENT_AT[flow.from]) return;
+      if (!flow) return;
       const now = clock.getElapsedTime();
-      const color = flow.kind === 'pay' ? '#ffd66b' : flow.kind === 'veto' ? '#ff4057' : AGENT_COLOR[flow.from];
-      const targets = flow.to === 'all' ? mesh.filter((id) => id !== flow.from) : [flow.to];
-      for (const to of targets) if (AGENT_AT[to]) send(vec(AGENT_AT[flow.from]), vec(AGENT_AT[to]), color);
+      const tone = (kind, from) => kind === 'pay' ? '#ffd66b' : kind === 'veto' ? '#ff5c7a' : kind === 'test' ? '#ffb454' : AGENT_COLOR[from] ?? '#f5f5f5';
+      const list = flow.packets ?? [flow];
+      for (const packet of list) {
+        const targets = packet.to === 'all' ? mesh.filter((id) => id !== packet.from) : [packet.to];
+        for (const to of targets) post(packet.from, to, { label: packet.label ?? 'MESSAGE', color: tone(packet.kind, packet.from), delay: packet.delay ?? 0, kind: packet.kind ?? 'info' });
+      }
       if (agents[flow.from]) agents[flow.from].spokeAt = now;
-      // Everything said between agents is also written to the Hedera topic.
-      if (flow.from !== 'Data' && flow.to !== 'Data') { send(vec(AGENT_AT[flow.from]), vec(HUB), '#f5f5f5', { count: 1, highlight: false }); agents.Hub.spokeAt = now + 0.5; }
+      // Agent-to-agent messages are also written to the Hedera topic: flash the line to it.
+      if (flow.from !== 'Data' && flow.to !== 'Data' && AGENT_AT[flow.from]) {
+        fading.push({ item: line([vec(AGENT_AT[flow.from]), vec(HUB)], '#f5f5f5', 0.7), start: now, life: 1.1 }); agents.Hub.spokeAt = now + 0.3;
+      }
     },
     capital(capital) {
       if (!capital) return;
       const now = clock.getElapsedTime();
       const touched = capital.venues.filter((id) => venues[id]);
       const top = (id) => venues[id].top.clone();
-      for (const id of touched) { venues[id].pulseAt = now; send(vec(AGENT_AT.Executor), top(id), AGENT_COLOR.Executor, { count: 2, duration: 0.6 }); }
+      for (const id of touched) { venues[id].pulseAt = now; fading.push({ item: line([vec(AGENT_AT.Executor), top(id)], AGENT_COLOR.Executor, 0.9), start: now, life: 1.4 }); }
       const flowing = { count: 10, arc: 1.6, duration: 1.2, geometry: block, highlight: false };
       if (capital.direction === 'toVault') for (const id of touched) send(top(id), top('vault'), VENUE_COLOR[id], flowing);
       if (capital.direction === 'fromVault') for (const id of touched) send(top('vault'), top(id), VENUE_COLOR[id], flowing);
@@ -179,11 +129,10 @@ function build(container) {
       const { clientWidth: width, clientHeight: height } = container;
       renderer.setSize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix();
     },
-    dispose() { cancelAnimationFrame(frameId); controls.dispose(); renderer.dispose(); renderer.domElement.remove(); },
+    dispose() { for (const chip of chips) chip.element.remove(); cancelAnimationFrame(frameId); controls.dispose(); renderer.dispose(); renderer.domElement.remove(); },
   };
 
-  const anchors = () => ({ head,
-    ...Object.fromEntries([0, 1, 2, 3, 4].map((step) => [`axis:${step}`, new THREE.Vector3(WALL.right + 0.15, WALL.bottom + (WALL.top - WALL.bottom) * step / 4, WALL.z)])),
+  const anchors = () => ({
     ...Object.fromEntries(Object.entries(AGENT_AT).map(([id, at]) => [`agent:${id}`, new THREE.Vector3(at[0], at[1] - (id === 'Hub' ? 0.78 : 0.52), at[2])])),
     ...Object.fromEntries(Object.entries(venues).map(([id, venue]) => [`venue:${id}`, new THREE.Vector3(venue.at[0], venue.top.y + 0.25, venue.at[2])])) });
 
@@ -226,6 +175,17 @@ function build(container) {
       trace.item.material.opacity = 0.9 * (1 - t);
     }
     renderer.render(scene, camera);
+    const size = { width: container.clientWidth, height: container.clientHeight };
+    for (let i = chips.length - 1; i >= 0; i -= 1) {
+      const chip = chips[i], t = (now - chip.start) / chip.duration;
+      if (t < 0) continue;
+      if (t >= 1) { chip.element.remove(); chips.splice(i, 1); continue; }
+      if (!chip.traced) { chip.traced = true; fading.push({ item: line([chip.from, chip.to], chip.color, 0.9), start: now, life: chip.duration + 0.4 }); }
+      const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      projected.lerpVectors(chip.from, chip.to, 0.12 + eased * 0.76).project(camera);
+      chip.element.style.transform = `translate(-50%, -50%) translate(${((projected.x + 1) / 2 * size.width).toFixed(1)}px, ${((1 - projected.y) / 2 * size.height).toFixed(1)}px)`;
+      chip.element.style.opacity = String(Math.min(1, t * 6, (1 - t) * 6));
+    }
 
     const { clientWidth: width, clientHeight: height } = container;
     const places = anchors();

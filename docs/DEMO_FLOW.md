@@ -16,16 +16,19 @@ The whole demo is one page. A dropdown in the header picks the mode:
 
 The layout is identical in all three modes. Only the data source changes, and the header names the event when a backtest is playing. The mode is also kept in the address (`/desk?mode=depeg`, `/desk?mode=hims`).
 
-The screen is a still 3D space on the left and a chat rail on the right. The header carries "Powered by Hedera".
+The site has a landing page at `/` (pitch line, "Open the dashboard", "Install the plugin"), the demo desk at `/desk`, and the owner's vault page with testnet receipts at `/vault`.
+
+The desk is a still 3D space on the left and a chat rail on the right. The header carries "Powered by Hedera".
 
 | Part | What it shows |
 |---|---|
-| **Market** | Candlesticks, green and red, with each venue's range as a band in that venue's colour and a line for every action. In live mode it can switch to the payoff curve. |
-| **Agents** | A mesh: Analyst, Quant, Risk Officer, You and Executor around a Hedera HCS node, with a Data service beside the Analyst. Every agent is linked to every other. When one speaks, its line to the listener lights, a dot travels along it, and a second dot goes to the Hedera node, because every message is recorded there. The speaker shows who it is addressing and what it said. Vetoes travel in red, payments in gold. The Executor reports back to everyone when it settles. |
+| **Chart card** | Top left. *Price and ranges*: candlesticks that arrive one at a time, each venue's active range as a band, and the same ranges as a ladder of bars beside the price axis. *Payoff* (live only): the desk's value against simply holding at each price, with the cost of a move shaded and a line saying whether fees cover it at the current volatility. Each chart has a title and a one-line explanation. |
+| **Agents** | A mesh: Analyst, Quant, Risk Officer, You and Executor around a Hedera HCS node. Messages are labelled chips that travel from speaker to listener: PROPOSAL, SCORES, ROUTE, APPROVED, VETO, APPROVE?, GO, SETTLED. The speaker shows who it is addressing and what it said. The HCS node counts messages recorded. |
+| **x402 payment** | Between the Analyst and the Data service, in order: `GET /volatility`, `402 Payment Required`, `PAY 0.005 ℏ`, `200 OK · σ …`. The Data service shows the running spend against the budget. |
 | **Capital** | A bar each for SaucerSwap, Robinhood, Uniswap and the vault, with logos and amounts. Capital moving is a stream of blocks from one bar to another. |
-| **Chat rail** | Every step, in the agents' colours. The owner types guardrails and approval rules here ("conservative", "ask me before hedges", "max 30% per action", "inject 3% volatility") and approves or rejects when asked. |
+| **Chat rail** | Every step, in the agents' colours. The owner types guardrails and approval rules here and approves or rejects when asked. |
 
-The view does not move on its own; it can be dragged a little. The chat understands a fixed set of phrases; it is not a language model.
+The view does not move on its own. The chat understands a fixed set of phrases; it is not a language model.
 
 ## 2. The walkthrough
 
