@@ -35,10 +35,10 @@ function read(event) {
   if (type === 'payment.settled') return say(`x402: asked the data service for the volatility forecast, got "402 Payment Required", paid ${payload.amount} ${payload.asset}`,
     { from: 'Analyst', to: 'Data', kind: 'pay', amount: payload.amount, packets: [
       { from: 'Analyst', to: 'Data', label: 'GET /volatility', kind: 'info' },
-      { from: 'Data', to: 'Analyst', label: '402 Payment Required', kind: 'veto', delay: 0.75 },
-      { from: 'Analyst', to: 'Data', label: `PAY ${payload.amount} ℏ`, kind: 'pay', delay: 1.5 }] });
+      { from: 'Data', to: 'Analyst', label: '402 Payment Required', kind: 'veto', delay: 1.5 },
+      { from: 'Analyst', to: 'Data', label: `PAY ${payload.amount} ℏ`, kind: 'pay', delay: 3.0 }] }, { hold: 5200 });
   if (type === 'signal') return say(`Hourly volatility ${payload.value}${payload.source === 'injected' ? ' (test reading you injected)' : payload.source === 'paid' ? ' (paid forecast delivered)' : ' (free estimate)'}`,
-    payload.source === 'paid' ? { from: 'Data', to: 'Analyst', kind: 'data', label: `200 OK · σ ${payload.value}`, delay: 1.1 }
+    payload.source === 'paid' ? { from: 'Data', to: 'Analyst', kind: 'data', label: `200 OK · σ ${payload.value}` }
       : payload.source === 'injected' ? { from: 'Owner', to: 'Analyst', kind: 'test', label: `TEST σ ${payload.value}` } : null);
   if (type === 'proposal') return say(payload.task, { from: 'Analyst', to: 'Quant', kind: 'info', label: 'PROPOSAL' });
   if (type === 'score') { const best = payload.options.find(({ chosen }) => chosen) ?? payload.options[0];
@@ -76,7 +76,7 @@ function Chat({ title, sub, messages, chips, onSend, placeholder }) {
 
 // ---------------------------------------------------------------- live
 
-const STEP_MS = 1150, PASS_MS = 9000;
+const STEP_MS = 2100, PASS_MS = 5000;   // one message at a time, with time to read it
 const DIAL_MIN = 0.0005, DIAL_MAX = 0.05;
 const toDial = (vol) => Math.log(vol / DIAL_MIN) / Math.log(DIAL_MAX / DIAL_MIN) * 100;
 const fromDial = (position) => DIAL_MIN * (DIAL_MAX / DIAL_MIN) ** (position / 100);
@@ -119,20 +119,25 @@ function useLive(enabled) {
 
   useEffect(() => {
     if (!enabled) return undefined;
-    const timer = setInterval(() => {
+    let timer = 0;
+    // Reveal one queued event at a time. Quiet steps pass quickly; a step with a message holds long enough to read.
+    const reveal = () => {
       const item = queue.current.shift();
-      if (!item) { setActive(null); setFlow(null); setCapital(null); setIdle(true); return; }
-      if (item.after) { setShown(item.after); setHistory((current) => [...current, { at: Date.now(), desk: item.after }].slice(-200)); return; }
+      if (!item) { setActive(null); setFlow(null); setCapital(null); setIdle(true); return 500; }
+      if (item.after) { setShown(item.after); setHistory((current) => [...current, { at: Date.now(), desk: item.after }].slice(-200)); return 60; }
       const { event } = item;
       const line = read(event);
       setActive(event.type === 'agent.completed' ? null : event.actor);
-      if (!line) return;
+      if (!line) return 250;
       setLatest((current) => ({ ...current, [event.actor]: line.text }));
       setFlow(line.flow); setCapital(line.capital ?? null);
       say(event.actor, line.text, { veto: line.veto, ask: line.ask, test: event.payload.source === 'injected' || event.payload.injected });
       if (line.capital && event.type !== 'venue.transfer') setMarkers((current) => [...current, { x: Date.now(), label: event.payload.change ?? 'hedge', color: '#4ade80' }].slice(-8));
-    }, STEP_MS);
-    return () => clearInterval(timer);
+      return line.hold ?? (line.capital ? STEP_MS + 1400 : STEP_MS);
+    };
+    const step = () => { timer = setTimeout(step, reveal()); };
+    timer = setTimeout(step, 400);
+    return () => clearTimeout(timer);
   }, [enabled, say]);
 
   useEffect(() => {
@@ -231,7 +236,7 @@ function useBacktest(mode) {
     fetch(`/backtests/${mode}.json`).then((response) => response.json()).then(setRun).catch(() => setRun(null)); }, [mode, enabled]);
   useEffect(() => {
     if (!enabled || !playing || !run) return undefined;
-    const timer = setInterval(() => setIndex((current) => { if (current >= run.series.length - 1) { setPlaying(false); return current; } return Math.min(run.series.length - 1, current + speed); }), 50);
+    const timer = setInterval(() => setIndex((current) => { if (current >= run.series.length - 1) { setPlaying(false); return current; } return Math.min(run.series.length - 1, current + speed); }), 85);
     return () => clearInterval(timer);
   }, [enabled, playing, run, speed]);
 
@@ -268,7 +273,7 @@ function useBacktest(mode) {
   const seen = run.series.slice(0, index + 1);
   const rows = derived.rows.filter(({ at }) => at <= now);
   const last = rows.at(-1);
-  const fresh = last && now - last.at < (end - start) / 45;
+  const fresh = last && now - last.at < (end - start) / 28;
   const step = derived.steps.filter(({ at }) => at <= now).at(-1);
   const done = index >= run.series.length - 1;
   const value = point[6];

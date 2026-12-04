@@ -428,3 +428,14 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .focus-venues .tag3.venue img { width: 26px; height: 26px; }
 .landing section { justify-self: center; justify-items: center; text-align: center; }
 .landing .venues, .landing nav { justify-content: center; }
+
+/* Landing buttons: same size, both filled. */
+.landing nav a { min-width: 232px; padding: 14px 24px; border: 1px solid #34343c; background: #1a1b21; text-align: center; box-shadow: inset 0 1px 0 rgb(255 255 255 / 6%); }
+.landing nav a:hover { background: #24252c; border-color: #55555e; }
+.landing nav a.primary { border-color: #8fdcb0; background: #8fdcb0; }
+/* The venues zone includes the vault. */
+.desk3 .zone.agents { left: 60%; bottom: 30%; }
+.desk3 .zone.venues { width: 62%; top: 58%; z-index: 3; }
+.desk3 .chartcard .candle { animation-duration: .9s; }
+.desk3 .tag3.agent p { animation: bubble-in .5s ease-out both; }
+@keyframes bubble-in { from { opacity: 0; } }
