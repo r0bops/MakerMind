@@ -499,7 +499,7 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard .agents { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; border: 1px solid #26272e; border-radius: 12px; overflow: hidden; background: #26272e; }
 .onboard .agents li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; background: #0c0d11; }
 .onboard .agents b { display: block; font-family: var(--font-display), sans-serif; font-weight: 500; }
-.onboard .agents span { color: #8b8b93; font-size: 13px; }
+.onboard .agents li > div > span { color: #8b8b93; font-size: 13px; }
 .onboard .agents a { color: #8fdcb0; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
 .onboard .agents em { color: #8b8b93; font-style: normal; font-size: 13px; }
 .onboard .review { display: grid; gap: 1px; margin: 0; border: 1px solid #26272e; border-radius: 12px; overflow: hidden; background: #26272e; }
@@ -528,3 +528,21 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .setup + .mm-powered { margin-left: 0; }
 .onboard .added { display: grid; gap: 6px; margin: -8px 0 0; padding: 0; list-style: none; }
 .onboard .added li { padding-left: 14px; border-left: 2px solid #8fdcb0; color: #f5f5f5; font-size: 14px; }
+
+.onboard .limits-edit { display: grid; gap: 1px; border: 1px solid #26272e; border-radius: 12px; overflow: visible; background: #26272e; }
+.onboard .limits-edit > p { margin: 0; padding: 12px 18px; border-radius: 12px 12px 0 0; background: #0c0d11; color: #8b8b93; font-size: 13px; }
+.onboard .limits-edit > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 18px; background: #0c0d11; }
+.onboard .limits-edit > div:last-child { border-radius: 0 0 12px 12px; }
+.onboard .limits-edit label { display: inline-flex; align-items: center; gap: 10px; }
+.onboard .pair { display: inline-flex; align-items: center; gap: 8px; color: #8b8b93; }
+.onboard .pair i { font-style: normal; font-size: 13px; }
+.onboard .pair em { min-width: 38px; font-style: normal; font-size: 13px; }
+.onboard .pair input { width: 76px; padding: 8px 10px; border: 1px solid #34343c; border-radius: 8px; background: #06070b; color: #f5f5f5; font: inherit; font-variant-numeric: tabular-nums; text-align: right; outline: none; }
+.onboard .pair input:focus { border-color: #8fdcb0; }
+.onboard .or { margin: 4px 0 -8px; color: #8b8b93; font-size: 13px; }
+.onboard .agents li { align-items: flex-start; }
+.onboard .agents li > i { flex: none; width: 12px; height: 12px; margin-top: 6px; border: 2px solid var(--tone); border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 18%, transparent); }
+.onboard .agents li > div { flex: 1; }
+.onboard .agents b { color: var(--tone); }
+.onboard .agents li > div > span { display: block; max-width: 46ch; }
+.onboard .agents em { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }

@@ -17,13 +17,26 @@ const GOALS = [
   { id: 'balanced', title: 'Steady fee income', text: 'Room to act, with limits on size and concentration.' },
   { id: 'active', title: 'Maximise fees', text: 'Widest limits. The desk can move everything at once.' },
 ];
-// The testnet identities this demo desk runs under. They are real accounts and topics on Hedera testnet.
+// The testnet identities this demo desk runs under. They are real accounts and a real topic on Hedera testnet.
+// Colours match the desk.
 const AGENTS = [
-  { name: 'Analyst', role: 'Reads the market and buys data', id: '0.0.11720934', kind: 'account' },
-  { name: 'Quant', role: 'Scores every action against holding', id: 'Runs inside the desk', kind: null },
-  { name: 'Risk Officer', role: 'Checks your rules and can veto', id: '0.0.11720937', kind: 'account' },
-  { name: 'Executor', role: 'Moves capital, inside your limits only', id: '0.0.11719995', kind: 'account' },
-  { name: 'Message record', role: 'Hedera topic the agents write to', id: '0.0.11720942', kind: 'topic' },
+  { name: 'Analyst', color: '#5aa9ff', role: 'Watches prices and warning signs on every venue, pays for forecasts, and proposes what to do next.', id: '0.0.11720934', kind: 'account' },
+  { name: 'Quant', color: '#b08cff', role: 'Works out what each possible action is expected to earn or cost compared with simply holding.', id: null,
+    why: 'The Quant is a fixed calculation, not an AI model. It does not sign or send anything itself, so it needs no Hedera account, and anyone can re-run its numbers to check them.' },
+  { name: 'Risk Officer', color: '#ffb454', role: 'Checks every proposal against your rules and blocks anything that breaks them.', id: '0.0.11720937', kind: 'account' },
+  { name: 'Executor', color: '#4ade80', role: 'The only agent that can move funds, and only between your vault and your venues, inside your limits.', id: '0.0.11719995', kind: 'account' },
+  { name: 'Message record', color: '#f5f5f5', role: 'The Hedera topic where every proposal, score, verdict and action is written, so anyone can audit the desk.', id: '0.0.11720942', kind: 'topic' },
+];
+// Each limit, why it exists, and what moving it does.
+const LIMITS = [
+  { key: 'band', label: 'Share held in the stock token', unit: '%',
+    why: 'How much of your money may sit in the stock token rather than in dollars. When the mix drifts outside this band the desk hedges it back. A narrower band means less exposure to the stock price, but more hedging trades and their cost.' },
+  { key: 'maxVenueShare', label: 'Most on one venue', unit: '%', min: 20, max: 100, step: 5,
+    why: 'Caps how much of your liquidity can sit on a single venue, so one venue failing or one chain stalling cannot affect everything. Lower is safer; higher lets the desk follow trading volume more freely.' },
+  { key: 'maxActionShare', label: 'Most moved in one action', unit: '%', min: 10, max: 100, step: 5,
+    why: 'Caps how much the desk can move in a single step, so one wrong decision cannot move the whole position. Lower is safer; higher lets the desk get out faster when it needs to.' },
+  { key: 'dataBudget', label: 'Data budget', unit: 'HBAR', min: 0, max: 2, step: 0.05, raw: true,
+    why: 'The most the Analyst may spend buying forecasts. A reading costs 0.005 HBAR, so 0.25 HBAR buys 50 readings. When it runs out the desk falls back to its own free estimate.' },
 ];
 const STEPS = ['Capital', 'Asset', 'Venues', 'Goal', 'Rules', 'Agents', 'Review'];
 const money = (value) => Math.round(value).toLocaleString('en-US');
@@ -50,6 +63,7 @@ export default function Onboard() {
     if (!result) { setMissed(true); return; }
     setMissed(false); setGuardrail(result.guardrail); setApproval(result.approval); setRules((current) => [...current.filter((rule) => rule !== text), text]); setDraft('');
   };
+  const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
   const launch = () => { saveSetup({ capital, asset, shares, goal, guardrail, approval, rules }); window.location.href = '/desk'; };
   const last = step === STEPS.length - 1;
@@ -83,7 +97,21 @@ export default function Onboard() {
             <b>{item.title}</b><span>{item.text}</span></button>)}</div>
         </>}
         {step === 4 && <>
-          <h1>Your rules <Info>Type a rule in your own words or pick an example. The Risk Officer enforces these on every action. The desk understands limits on token share, action size, venue share, data budget, and when to ask you.</Info></h1>
+          <h1>Your rules <Info>The Risk Officer checks every action against these limits and blocks anything outside them. Set them directly, or type a rule and the desk will fill it in.</Info></h1>
+          <div className="limits-edit">
+            <p>Starting values come from your goal ({GOALS.find(({ id }) => id === goal).title.toLowerCase()}). Change any of them.</p>
+            {LIMITS.map((limit) => <div key={limit.key}>
+              <label>{limit.label} <Info>{limit.why}</Info></label>
+              {limit.key === 'band' ? <span className="pair">
+                <input type="number" min="0" max="95" step="5" value={Math.round(guardrail.baseBand[0] * 100)} aria-label="Lowest share" onChange={(event) => setLimit('baseBand', [Math.min(Number(event.target.value), guardrail.baseBand[1] * 100 - 5) / 100, guardrail.baseBand[1]])} />
+                <i>to</i>
+                <input type="number" min="5" max="100" step="5" value={Math.round(guardrail.baseBand[1] * 100)} aria-label="Highest share" onChange={(event) => setLimit('baseBand', [guardrail.baseBand[0], Math.max(Number(event.target.value), guardrail.baseBand[0] * 100 + 5) / 100])} />
+                <em>%</em></span>
+                : <span className="pair"><input type="number" min={limit.min} max={limit.max} step={limit.step} value={limit.raw ? guardrail[limit.key] : Math.round(guardrail[limit.key] * 100)} aria-label={limit.label}
+                  onChange={(event) => setLimit(limit.key, limit.raw ? Math.max(0, Number(event.target.value)) : Math.min(100, Math.max(limit.min, Number(event.target.value))) / 100)} /><em>{limit.unit}</em></span>}
+            </div>)}
+          </div>
+          <p className="or">Or say it in your own words</p>
           <form className="rule" onSubmit={(event) => { event.preventDefault(); if (draft.trim()) addRule(draft.trim()); }}>
             <input value={draft} onChange={(event) => { setDraft(event.target.value); setMissed(false); }} placeholder="For example: max 30% per action" aria-label="Type a rule" />
             <button type="submit">Add rule</button>
@@ -96,8 +124,9 @@ export default function Onboard() {
         </>}
         {step === 5 && <>
           <h1>Your agents <Info>These are the Hedera testnet identities this demo desk runs under. Each agent signs its own messages, and every message is written to the topic. Your own agent accounts are created when you deploy the Scaffold HBAR template.</Info></h1>
-          <ul className="agents">{AGENTS.map((agent) => <li key={agent.name}><div><b>{agent.name}</b><span>{agent.role}</span></div>
-            {agent.kind ? <a href={`https://hashscan.io/testnet/${agent.kind}/${agent.id}`} target="_blank" rel="noreferrer">{agent.id} ↗</a> : <em>{agent.id}</em>}</li>)}</ul>
+          <ul className="agents">{AGENTS.map((agent) => <li key={agent.name} style={{ '--tone': agent.color }}><i />
+            <div><b>{agent.name}</b><span>{agent.role}</span></div>
+            {agent.id ? <a href={`https://hashscan.io/testnet/${agent.kind}/${agent.id}`} target="_blank" rel="noreferrer">{agent.id} ↗</a> : <em>No account needed <Info side="left">{agent.why}</Info></em>}</li>)}</ul>
         </>}
         {last && <>
           <h1>Ready to launch</h1>
