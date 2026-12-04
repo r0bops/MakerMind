@@ -6,7 +6,8 @@ Values marked **(proposed)** are defaults for Adrija to confirm or change. Nothi
 
 | Issue | Status after this document |
 |---|---|
-| [#2](https://github.com/r0bops/MakerMind/issues/2) Define the 60% action | Answered. Ready to close once Adrija confirms. |
+| [#2](https://github.com/r0bops/MakerMind/issues/2) Define the 60% action | Decided on 4 December 2026 (section 1). |
+| [#23](https://github.com/r0bops/MakerMind/issues/23) Choose the demo scenario | Proposed in section 6: both markets, with early-warning triggers. Still needs the two dated events chosen. |
 | [#6](https://github.com/r0bops/MakerMind/issues/6) When a price is safe for sizing | Rules defined. Still needs the three fixtures and a test. |
 | [#15](https://github.com/r0bops/MakerMind/issues/15) Order-book fill economics | Documented from the SaucerSwap RFC. Still needs measured fills. |
 | [#18](https://github.com/r0bops/MakerMind/issues/18) Treasury approval and recovery | Default policy drafted. Still needs a real treasury to agree it. |
@@ -37,6 +38,16 @@ At a fixed price and fixed ticks, removing 60% of `L` releases 60% of each token
 - **After the action the two parts behave differently.** The 40% still in the pool keeps rebalancing as the price moves (it buys the stock token as the price falls). The 60% in the vault stays fixed.
 
 So the honest one-line description is: *"cut our liquidity-provision risk by 60%; our stock-token holding is unchanged."*
+
+### Why 60% and not everything
+
+The size is an output of the quant engine, not a fixed rule. The engine scores a grid of sizes (keep all, remove 30%, 60% or 100%) against holding, and the demo fixture is built so that 60% wins. Three things stop the answer from being "remove everything":
+
+- **Fees are not all lost.** Our share of the pool's fees falls by less than 60% when other LPs also pull back, and the remaining 40% still earns from ordinary traders.
+- **The position stays open.** Keeping the NFT means liquidity can be added back with `increaseLiquidity` once the risk has passed, with no burn and no new mint fee.
+- **The risk penalty grows faster than the position.** The first units removed take away the most risk; the last units cost more in lost fees than they save.
+
+The decision card in the demo shows all four sizes with their scores, so a judge can see that the number was chosen.
 
 ### What a hedge would change
 
@@ -198,11 +209,68 @@ As of this document nothing has run on testnet. Update this table as issues clos
 
 ---
 
+## 6. Demo scenario and what triggers the agent (#23)
+
+**Proposed.** The demo shows both markets with one desk and one mandate: a forex-stablecoin position, which is what the 17 interviewees run, and a stock-token position, which is the "why now". Each scene shows a different kind of early warning.
+
+### Acting early: four kinds of trigger
+
+The agent is early when it acts on **information about future volatility**, before the pool price has moved. A scheduled announcement or a closing hedge route tells you the next hour will be riskier without telling you the direction, and that is enough: the loss to arbitrageurs grows with the square of the price move, in either direction.
+
+| # | Trigger | Known in advance? | Source | When the agent acts |
+|---|---|---|---|---|
+| 1 | **Scheduled event**: central-bank rate decision, inflation release, company earnings | Yes | Event calendar (central-bank and exchange calendars; a fixture file in the repo for the demo) | 15–60 minutes before |
+| 2 | **A hedge or redemption route is about to close**: forex market close on Friday, stock-token mint/burn window closing on Saturday 02:00 CET, bank holidays | Yes | Issuer and market calendars | Before the route closes, while exits are still cheap |
+| 3 | **Primary-source headline**: a company's regulatory filing, a central-bank statement, a stablecoin issuer's notice | No | Official feeds (SEC EDGAR filings, central-bank press feeds, issuer notices). *Check each endpoint and its access rules at build time.* | After the headline, before the pool price moves |
+| 4 | **On-chain warning**: pool price drifting from the reference, depth falling, one-sided flow | No | Pool and oracle | As it happens. This is the reactive backstop. |
+
+Each trigger gives the quant engine two numbers: an **expected move** and a **time window**. The engine re-scores every option with the higher volatility for that window. It acts only if the best option beats holding after the fees given up and the cost of removing and later restoring liquidity. If it doesn't, the agent does nothing and records why.
+
+For triggers 1 and 2 the Analyst buys an expected-move signal over x402 only when the calendar flags an event. That is the paid-data story: the agent pays for evidence when the evidence can change the decision.
+
+### Rules for news
+
+- **A headline can only make the desk safer.** News may trigger holding, removing liquidity, or widening and cancelling quotes. Adding risk needs a valid price (section 2), never a headline alone. A fake or planted story can therefore cost some fees and nothing more.
+- **Primary sources act alone; secondary headlines need two sources.** A single unconfirmed headline allows at most a partial reduction.
+- **Headline text is untrusted input.** The Analyst turns it into a fixed structure (asset, direction, materiality, source type, confidence). The Risk Officer and the engine see only that structure.
+- **Selling is never triggered by news.** A swap is a separate, sized action that must pass the price rules.
+
+### The two scenes
+
+Both positions are on SaucerSwap V2 testnet, in the same vault. Market data is replayed from two real, dated past events and labelled as replay on screen. The transactions are real testnet transactions.
+
+**Scene 1: forex stablecoin, before a scheduled decision (trigger 1).**
+Position: `tEUR`/USDC in a tight range. The calendar shows a rate decision in 45 minutes.
+1. An earlier minor data release appears first. The engine scores it, holding wins, and the agent does nothing. This is the control case.
+2. For the rate decision, the Analyst buys the expected-move signal. The expected move is larger than the range, so the position would end up entirely in the losing currency.
+3. The desk removes most of its liquidity **before the announcement**.
+4. After the announcement, volatility settles and the desk adds the liquidity back.
+
+What it shows: the full cycle of stepping back and returning, on the interviewees' own market. A fixed-range strategy would have sat through the announcement.
+
+**Scene 2: stock token, a weekend headline (triggers 2 and 3).**
+Position: `tSTOCK`/USDC. It is Saturday: the stock market is closed and the token cannot be minted or redeemed. A primary-source headline arrives. The pool price has not moved yet, because nobody has traded on it.
+1. The Analyst proposes withdrawing everything and selling the stock tokens.
+2. The Risk Officer vetoes it: selling into a thin pool costs more than the risk it removes, and a headline may not trigger a sale.
+3. The approved action is the one in section 1: **remove 60% of the position's liquidity, no swap.** The decision card shows the four sizes and their scores.
+
+What it shows: the veto changing the outcome, and the agent acting before informed traders reach the pool.
+
+**Close: safety.** A larger reallocation waits for the owner's signature. The agent process is killed and the vault switches to withdraw-only. The owner withdraws.
+
+### Choices still to make
+- **Which two past events to replay.** Pick real, dated ones with public price history, so nobody has to trust invented numbers. Don't attach an invented negative headline to a real company.
+- **Whether `tEUR` should stand for a specific euro stablecoin.** A generic test token is safer unless a partner wants to be named.
+- **Whether the stock-token scene also runs on Robinhood Chain.** That depends on [#12](https://github.com/r0bops/MakerMind/issues/12).
+
+---
+
 ## Open questions
 
-1. **Which scenario opens the demo?** (tracked in [#23](https://github.com/r0bops/MakerMind/issues/23)) The 17 interviews were with forex-stablecoin LPs, but the headline scenario is a weekend equity shock. An FX version (a widening gap between on-chain and bank FX rates, or a redemption delay) tests the pain the interviewees described. Either keep the equity story and say why, or add the FX case to the replay.
+None at the moment. The remaining demo choices are listed at the end of section 6.
 
 ## Decided
 
+- **The 60% action (4 Dec 2026).** Remove 60% of the position's liquidity units, same ticks, tokens to the vault, no swap. See section 1.
 - **One stack (4 Dec 2026).** scaffold-hbar with Foundry and the Docker Compose services with PostgreSQL are layers of the same system. The template supplies the contracts and the Next.js app; the decision and executor workers and PostgreSQL run beside them under Docker Compose. See [TECH_STACK.md](TECH_STACK.md).
 - **No ENS track (4 Dec 2026).** Agent identity uses Hedera's standards (HCS-14 identifiers linked to HCS-11 profiles). ENS is removed from [TRACKS.md](TRACKS.md).

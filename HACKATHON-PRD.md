@@ -56,12 +56,11 @@ MakerMind is a desk of AI agents that makes markets under an owner-defined **man
 
 The Analyst and Risk Officer **talk to each other on-chain over an HCS-10 connection topic**, so the coordination itself is consensus-ordered. Every proposal, veto, approval and receipt is also recorded on the mandate's **HCS audit topic**, including actions on Robinhood Chain. Hedera is the desk's control plane, not just one venue.
 
-**Headline demo: one news shock, three venues, three different decisions, one audit trail.** A tokenized-stock earnings headline lands on a weekend, when the mint/burn window is closed. MakerMind:
-- **removes 60% of the liquidity** from the SaucerSwap V2 position on Hedera (same ticks; the collected tokens stay in the owner's vault),
-- **widens and skews** its SaucerSwap V3 order-book quotes,
-- **holds** (rather than recentring) the Uniswap v3 stock-token position on Robinhood Chain, because the hedge route is closed.
+**Headline demo: two markets, and the agent moves before the price does.** One desk and one mandate hold a forex-stablecoin position and a stock-token position on SaucerSwap V2.
+- **Before a scheduled rate decision**, MakerMind removes most of the liquidity from the forex position, then adds it back once the announcement has passed. A minor data release earlier in the day triggers nothing, because holding scores higher.
+- **On a weekend headline**, with the stock market closed and the token unredeemable, the Analyst proposes withdrawing everything and selling. The Risk Officer vetoes the sale. The desk **removes 60% of the position's liquidity** and keeps the tokens in the owner's vault.
 
-Each decision shows the alternatives it rejected and their scores against holding.
+Each decision shows the alternatives it rejected and their scores against holding. The triggers and the rules for acting on news are in [docs/DECISIONS.md](docs/DECISIONS.md), section 6. If the order-book and Robinhood Chain adapters are ready, the same headline also widens the order-book quotes and leaves the Robinhood Chain position unchanged.
 
 ### Track alignment
 
@@ -71,7 +70,7 @@ Each decision shows the alternatives it rejected and their scores against holdin
 | ✅ Public repo with README (setup, architecture, decision logic) | README includes the decision-value formula, agent roles, an HCS message schema, example decisions with HashScan links, and backtest results |
 | ✅ Demo video | 2–4 minutes (ETHGlobal's upload limit; the bounty itself allows up to 5). Scripted weekend-shock scenario (§10), with live and replayed parts labelled |
 | 💡 Bounty ideas matched | **Order manager** (places, moves and cancels SaucerSwap limit orders), **Treasury agent** (proposals executed after owner signature), **Smart DCA**-style sizing by volatility |
-| ⭐ Reacts to live data | Pool `slot0` and QuoterV2, Chainlink feeds for stock tokens [S6], V3 order-book WebSocket, news feed |
+| ⭐ Reacts to live data | Event calendar (rate decisions, earnings, closing hedge routes), primary-source headlines (regulatory filings, central-bank statements), oracle and pool prices. It acts on scheduled risk **before** the price moves. |
 | ⭐ Guardrails | Vault caps, Risk Officer veto, **owner approval via a scheduled transaction signed in HashPack**, **HIP-1215 heartbeat that pauses the vault if the agent goes silent** [S12] |
 | ⭐ HCS audit trail | Signed, compact (under 1 KB) decision records with alternatives, scores, veto reasons and x402 receipts; topic writable only by the agents |
 | ⭐ Multiple agents coordinating | Analyst ↔ Risk Officer over **HCS-10**; the Executor is bound by the verdict [S13] |
@@ -502,15 +501,12 @@ These are **customer discovery**. They show the problem is real; they are not ye
 The uploaded video must be 2–4 minutes, and live finalist judging allows 4 minutes plus 3 for questions. Say on screen which parts are live on testnet and which are replayed.
 
 1. **Problem (25s):** "Uniswap v3 LPs were **$60.8M worse off than if they'd just held**. Fees don't cover what arbitrageurs take. On Hedera, SaucerSwap's market maker quoted for **25 days without one fill**. We interviewed 17 LPs managing $100k to millions: they run fixed rules and can't afford a quant desk."
-2. **Why now (10s):** "This Sunday, Nasdaq goes 23/5. Stock tokens trade 24/7 on Hedera and Robinhood Chain, but they can only be minted or redeemed on weekdays. Someone has to price the weekend."
-3. **Demo (2 min 15s):**
-   - Owner sets a mandate in HashPack.
-   - *Saturday, mint/burn closed:* an earnings headline arrives. The Analyst buys a volatility signal via x402 (receipt shown) and proposes "recentre and tighten".
-   - The quant engine scores every option against holding. The Risk Officer **vetoes over HCS-10**: the hedge route is closed and depth is thin.
-   - The approved plan: **remove 60% of the SaucerSwap V2 position's liquidity** (HashScan link; show the liquidity before and after, the tokens collected and the vault balance), **widen and skew the V3 order-book quotes**, **hold the Robinhood Chain Uniswap position**. All of it is in one HCS audit topic. Show only the venues that actually run.
-   - Revoke the executor and withdraw as the owner.
-   - A large reallocation becomes a scheduled transaction, and the owner signs it in HashPack.
-   - Kill the agent process; the HIP-1215 heartbeat switches the vault to withdraw-only.
+2. **Why now (10s):** "Forex stablecoins and stock tokens trade around the clock, but banks, FX desks and redemption windows don't. This Sunday Nasdaq goes 23/5, and stock tokens still can't be redeemed at weekends. Someone has to price the gaps."
+3. **Demo (2 min 15s).** Market data is replayed from two real, dated events and labelled on screen. The transactions are live on testnet.
+   - **Setup (15s):** the owner sets one mandate in HashPack. The vault holds a `tEUR`/USDC position and a `tSTOCK`/USDC position.
+   - **Scene 1, forex stablecoin (45s):** a minor data release comes up on the calendar, and the agent holds. Then: rate decision in 45 minutes. The Analyst buys an expected-move signal via x402 (receipt shown). The desk removes most of its liquidity *before* the announcement and adds it back afterwards. HashScan links for both.
+   - **Scene 2, stock token (50s):** Saturday, market closed, token unredeemable. A primary-source headline arrives; the pool price hasn't moved. The Analyst proposes "withdraw everything and sell". The Risk Officer **vetoes over HCS-10**: selling into a thin pool costs more than the risk, and a headline may not trigger a sale. Approved: **remove 60% of the position's liquidity**, no swap. Show the four sizes scored, the liquidity before and after, and the tokens arriving in the vault.
+   - **Safety (25s):** a larger reallocation waits as a scheduled transaction until the owner signs in HashPack. Kill the agent process; the HIP-1215 heartbeat switches the vault to withdraw-only. The owner withdraws.
 4. **Hedera (20s):** "Hedera is the control plane: HCS-10 for the agents' debate, HCS for the audit, scheduled transactions for human approval and the kill switch, HCS-14 identities, x402 payments."
 5. **Traction and network impact (25s):** 17 discovery interviews; Aqua0 and a second protocol partner; N outside LPs who ran a shadow report this weekend, with quotes; replay results vs holding. **Live counter:** "Each desk generates about 1,500 Hedera transactions a day. In our 200-mandate scenario that's about 400k a day and $50M of Hedera DeFi TVL."
 6. **Opportunity and ask (25s):** "A $1M mandate adds about 6% to SaucerSwap's TVL. 200 LPs at $1M is $2M ARR before the API. We're looking for pilot LPs, SaucerSwap market-maker programme access, and introductions to protocols."
