@@ -1,0 +1,92 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from '@playwright/test';
+
+const position = JSON.parse(readFileSync(new URL('./fixtures/robinhood-position.json', import.meta.url), 'utf8'));
+const now = Date.now();
+const market = (asset = 'nvda') => ({
+  asset, live: true, price: asset === 'eth' ? 3300 : 190.5, at: now - 60_000, hourlyVol: 0.012,
+  closes: Array.from({ length: 80 }, (_, index) => [now - (80 - index) * 60_000, (asset === 'eth' ? 3300 : 190.5) + Math.sin(index / 7) * 2]),
+});
+const chain = (robinhoodPosition = position) => ({
+  at: now, pool: { name: 'NVDA / USDG', volume1h: 120000, volume24h: 2400000, liquidity: 9000000, trades1h: 142 },
+  messages: { topic: '0.0.11720942', count: 12, lastAt: now }, decisions: { topic: '0.0.11720113', count: 11, lastAt: now },
+  position: { id: '1102981', liquidity: '978432938475734', open: true }, robinhoodPosition, quotes: {}, venues: {},
+});
+
+async function mockDesk(page, robinhoodPosition) {
+  await page.route('**/api/desk/market**', async (route) => {
+    const asset = new URL(route.request().url()).searchParams.get('asset') ?? 'nvda';
+    await route.fulfill({ json: market(asset) });
+  });
+  await page.route('**/api/desk/chain**', (route) => route.fulfill({ json: chain(robinhoodPosition) }));
+}
+
+const openReport = async (page) => {
+  await expect(page.getByTestId('funded-tab')).toBeVisible();
+  await page.getByTestId('funded-tab').click();
+  await expect(page.getByTestId('funded-position')).toBeVisible();
+};
+
+test('the funded USDG/TSLA position stays separate from both selector assets', async ({ page }) => {
+  await mockDesk(page, position);
+  await page.goto('/desk?asset=nvda');
+  await expect(page.getByTestId('funded-summary')).toContainText('USDG/TSLA');
+  await openReport(page);
+
+  const report = page.getByTestId('funded-position');
+  await expect(report).toContainText('Robinhood Chain testnet');
+  await expect(report).toContainText('NFT #1103185');
+  await expect(page.getByTestId('funded-status')).toHaveText('LIVE');
+  await expect(page.getByTestId('funded-block')).toHaveText(position.asOf.block);
+  await expect(page.getByTestId('funded-amount-usdg')).toContainText('2339 raw');
+  await expect(page.getByTestId('funded-amount-tsla')).toContainText('15999999998131 raw');
+  await expect(page.getByTestId('funded-fees')).toContainText('0.000000 USDG');
+  await expect(page.getByTestId('funded-hold-basis')).toContainText('0.002339 USDG');
+  await expect(page.getByTestId('funded-hold-basis')).toContainText('0.000015999999998131 TSLA');
+  await expect(page.getByTestId('funded-difference')).toContainText('0.000000 USDG');
+  await expect(report).not.toContainText('NVDA');
+  await expect(report).not.toContainText('WETH');
+  await expect(report.locator('a', { hasText: 'Mint receipt' })).toHaveAttribute('href', /0x11f1abd0/);
+  await expect(report.locator('a', { hasText: 'Hedera audit message' })).toHaveAttribute('href', /0\.0\.11720113\/messages\/11/);
+
+  await page.getByLabel('Asset').selectOption('eth');
+  await expect(page).toHaveURL(/asset=eth/);
+  await expect(page.getByTestId('funded-summary')).toContainText('USDG/TSLA');
+  await openReport(page);
+  await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
+  await expect(page.getByTestId('funded-position')).toContainText('Robinhood Chain testnet');
+  await expect(page.getByTestId('funded-position')).not.toContainText('WETH');
+});
+
+test('an unavailable position read is not rendered as zero P&L or a fresh block', async ({ page }) => {
+  const unavailable = {
+    schemaVersion: 1, status: 'unavailable', stale: false, source: 'rpc', readAt: null, servedAt: new Date(now).toISOString(),
+    error: 'connect ECONNREFUSED 127.0.0.1:8545', asOf: null,
+    network: { name: 'Robinhood Chain testnet', chainId: '46630' }, venue: 'Uniswap v4',
+    pair: { label: 'USDG / TSLA' }, manager: position.manager, poolId: position.poolId, tokenId: '1103185',
+    owner: { expected: position.owner.expected, observed: null, matches: null },
+    amounts: null, fees: { status: 'unavailable', usdg: null, tsla: null }, valuation: null, costs: null,
+    custody: { managedIdle: { status: 'not-established', note: 'Not counted.' } }, evidence: position.evidence,
+  };
+  await mockDesk(page, unavailable);
+  await page.goto('/desk?asset=nvda');
+  await expect(page.getByTestId('funded-summary')).toContainText('read unavailable');
+  await openReport(page);
+  await expect(page.getByTestId('position-unavailable')).toContainText('not a zero balance');
+  await expect(page.getByTestId('position-unavailable')).toContainText('ECONNREFUSED');
+  await expect(page.getByTestId('funded-difference')).toHaveCount(0);
+  await expect(page.getByTestId('funded-block')).toHaveCount(0);
+});
+
+test('a stale cached snapshot keeps its original block and timestamp', async ({ page }) => {
+  const cached = { ...position, status: 'cached', stale: true, source: 'cache', servedFromCache: true,
+    error: 'Robinhood testnet RPC returned HTTP 503', servedAt: new Date(now).toISOString() };
+  await mockDesk(page, cached);
+  await page.goto('/desk?asset=nvda');
+  await openReport(page);
+  await expect(page.getByTestId('funded-status')).toHaveText('CACHED');
+  await expect(page.getByTestId('position-cache')).toContainText('originally read');
+  await expect(page.getByTestId('position-cache')).toContainText('HTTP 503');
+  await expect(page.getByTestId('funded-block')).toHaveText(position.asOf.block);
+  await expect(page.getByTestId('funded-difference')).toContainText('0.000000 USDG');
+});

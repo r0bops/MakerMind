@@ -1,0 +1,250 @@
+{
+  "schemaVersion": 1,
+  "status": "live",
+  "stale": false,
+  "source": "rpc",
+  "readAt": "2026-12-04T20:31:05.502Z",
+  "servedAt": "2026-12-04T20:31:05.504Z",
+  "error": null,
+  "asOf": {
+    "block": "161044303",
+    "hash": "0xc2614db8c3cb759fa47353d1a8e6fd04358c2ababc1b86e9bb594d563adf8b65",
+    "timestamp": "2026-12-04T20:31:02.000Z",
+    "timestampSeconds": "1796416262"
+  },
+  "network": {
+    "name": "Robinhood Chain testnet",
+    "chainId": "46630",
+    "chainIdDecimal": 46630
+  },
+  "venue": "Uniswap v4",
+  "pair": {
+    "label": "USDG / TSLA",
+    "quote": {
+      "symbol": "USDG",
+      "address": "0x7e955252e15c84f5768b83c41a71f9eba181802f",
+      "decimals": 6
+    },
+    "base": {
+      "symbol": "TSLA",
+      "address": "0xc9f9c86933092bbbfff3ccb4b105a4a94bf3bd4e",
+      "decimals": 18
+    },
+    "tokenOrder": [
+      "0x7e955252e15c84f5768b83c41a71f9eba181802f",
+      "0xc9f9c86933092bbbfff3ccb4b105a4a94bf3bd4e"
+    ],
+    "price": {
+      "usdgPerTsla": "134.384902258403568198",
+      "tslaPerUsdg": "0.007441312105709154"
+    }
+  },
+  "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+  "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+  "tokenId": "1103185",
+  "owner": {
+    "expected": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+    "observed": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+    "matches": true
+  },
+  "pool": {
+    "sqrtPriceX96": "6834462168473891761293881326696142",
+    "tick": 227314,
+    "liquidity": "5168512057572",
+    "protocolFee": 0,
+    "lpFee": 3000
+  },
+  "position": {
+    "tickLower": 226740,
+    "tickUpper": 227940,
+    "liquidity": "6550625171",
+    "inRange": true,
+    "rangeStatus": "in",
+    "positionKey": "0xb03304109994b82380827479478f4dad4b9369936c4a067b3e0c407199909f12",
+    "salt": "1103185",
+    "liquidityMatchesOpening": true,
+    "ticksMatchOpening": true,
+    "flowsReconciled": true
+  },
+  "amounts": {
+    "status": "live",
+    "rounding": "up",
+    "withdrawableRounding": "down",
+    "usdg": {
+      "raw": "2339",
+      "decimals": 6,
+      "formatted": "0.002339"
+    },
+    "tsla": {
+      "raw": "15999999998131",
+      "decimals": 18,
+      "formatted": "0.000015999999998131"
+    },
+    "withdrawable": {
+      "usdg": "2338",
+      "tsla": "15999999998130"
+    }
+  },
+  "fees": {
+    "status": "zero",
+    "usdg": {
+      "raw": "0",
+      "decimals": 6,
+      "formatted": "0"
+    },
+    "tsla": {
+      "raw": "0",
+      "decimals": 18,
+      "formatted": "0"
+    },
+    "accounting": {
+      "positionKey": "0xb03304109994b82380827479478f4dad4b9369936c4a067b3e0c407199909f12",
+      "salt": "1103185",
+      "feeGrowthInside0X128": "0",
+      "feeGrowthInside1X128": "0",
+      "feeGrowthInside0LastX128": "0",
+      "feeGrowthInside1LastX128": "0"
+    }
+  },
+  "evidence": {
+    "transaction": "https://explorer.testnet.chain.robinhood.com/tx/0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a",
+    "block": "https://explorer.testnet.chain.robinhood.com/block/161016101",
+    "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185",
+    "hcs": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/11",
+    "manager": "https://explorer.testnet.chain.robinhood.com/address/0x58daec3116aae6d93017baaea7749052e8a04fa7",
+    "pool": "https://explorer.testnet.chain.robinhood.com/address/0x8366a39cc670b4001a1121b8f6a443a643e40951"
+  },
+  "opening": {
+    "block": "161016101",
+    "hash": "0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a",
+    "blockHash": "0x1b2870520097f4b39f7cb0297bfbe03a3d8f169bcd1989a61c1815d2461605dc",
+    "tokenId": "1103185",
+    "liquidity": "6550625171",
+    "tickLower": 226740,
+    "tickUpper": 227940,
+    "amounts": {
+      "usdg": {
+        "raw": "2339",
+        "decimals": 6,
+        "formatted": "0.002339"
+      },
+      "tsla": {
+        "raw": "15999999998131",
+        "decimals": 18,
+        "formatted": "0.000015999999998131"
+      }
+    }
+  },
+  "custody": {
+    "managedIdle": {
+      "status": "not-established",
+      "includedInBenchmark": false,
+      "note": "No Robinhood desk vault or custody proof links wallet balances to the desk, so idle inventory is not counted."
+    },
+    "ownerWallet": {
+      "status": "context-only",
+      "includedInBenchmark": false,
+      "usdg": {
+        "raw": "99997661",
+        "decimals": 6,
+        "formatted": "99.997661"
+      },
+      "tsla": {
+        "raw": "4999984000000001869",
+        "decimals": 18,
+        "formatted": "4.999984000000001869"
+      }
+    }
+  },
+  "valuation": {
+    "status": "complete",
+    "quote": "USDG",
+    "unit": "USDG base units (6 decimals)",
+    "priceBasis": "Same block pool price for the LP and the opening basket.",
+    "holdBasis": "Actual mint deposit, not the Permit2 approval caps.",
+    "openingHold": {
+      "usdgRaw": "2339",
+      "tslaRaw": "15999999998131"
+    },
+    "lpPrincipalRaw": "4489",
+    "lpFeesRaw": "0",
+    "lpTotalRaw": "4489",
+    "holdRaw": "4489",
+    "differenceRaw": "0",
+    "principalDifferenceRaw": "0",
+    "differencePct": "0.000000",
+    "formatted": {
+      "lpPrincipal": "0.004489",
+      "lpFees": "0",
+      "lpTotal": "0.004489",
+      "hold": "0.004489",
+      "difference": "0"
+    }
+  },
+  "costs": {
+    "status": "complete",
+    "native": {
+      "wei": "9897400000000",
+      "eth": "0.000009897400000000"
+    },
+    "transactions": [
+      {
+        "hash": "0xd163f0c618d7f8eb064be7637d30317dab2e3944fe1b9421cd06d2e88d03581b",
+        "label": "Approve USDG for Permit2",
+        "gasUsed": "114807",
+        "effectiveGasPrice": "10000000",
+        "feeWei": "1148070000000",
+        "status": "settled"
+      },
+      {
+        "hash": "0xc4f20e5d3967721e0d96295734c095fa317f005ebd227e056134fc29237f863d",
+        "label": "Permit2 approval for USDG",
+        "gasUsed": "124381",
+        "effectiveGasPrice": "10000000",
+        "feeWei": "1243810000000",
+        "status": "settled"
+      },
+      {
+        "hash": "0xf8600c465e053623fddc89fbb75b99b1df5382faeac5ced5e9212d5c9dfefabb",
+        "label": "Approve TSLA for Permit2",
+        "gasUsed": "117407",
+        "effectiveGasPrice": "10000000",
+        "feeWei": "1174070000000",
+        "status": "settled"
+      },
+      {
+        "hash": "0x6b879b331e46da261d9e68efd7ad2d61cb4ec7be9a64e1f1ff40182b92ba75de",
+        "label": "Permit2 approval for TSLA",
+        "gasUsed": "124405",
+        "effectiveGasPrice": "10000000",
+        "feeWei": "1244050000000",
+        "status": "settled"
+      },
+      {
+        "hash": "0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a",
+        "label": "Mint NFT 1103185",
+        "gasUsed": "508740",
+        "effectiveGasPrice": "10000000",
+        "feeWei": "5087400000000",
+        "status": "settled"
+      }
+    ],
+    "missing": [],
+    "note": "Every attributable setup and mint receipt was read."
+  },
+  "net": {
+    "status": "missing-conversion",
+    "gasUsdgRaw": null,
+    "netRaw": null,
+    "conversion": null,
+    "note": "No time-aligned ETH to USDG conversion is configured. The comparison below is gross of gas."
+  },
+  "notes": [
+    "Opening basket uses the actual mint deposit (2339 USDG base units and 15999999998131 TSLA base units), not the 10000 / 32000000000000 approval caps.",
+    "Principal rounds up to the nearest base unit to match mint semantics; fees and USDG valuations round down.",
+    "Gas covers the two token approvals, two Permit2 approvals and the mint. It is listed in native ETH and subtracted at most once when a conversion is configured.",
+    "Owner wallet balances are context only; they are not counted as managed desk inventory without custody evidence.",
+    "Interval: opening block 161016101 to snapshot block 161044303. Position liquidity, ticks and NFT owner match the opening facts.",
+    "Fee-growth-at-last-update is still zero, so no collection or liquidity update is reflected in this position. The comparison excludes any external wallet flow."
+  ]
+}

@@ -1,7 +1,7 @@
 # Uniswap venue check: Robinhood Chain
 
-**Checked:** December 3, 2026
-**Decision:** Robinhood Chain testnet has a live Uniswap V4 TSLA/USDG pool and a third-party position we can inspect. A MakerMind-owned funded position is still needed for issue #14.
+**Checked:** December 4, 2026
+**Decision:** Robinhood Chain testnet has a live Uniswap V4 TSLA/USDG pool. The MakerMind owner's funded NFT `1103185` settled in block `161016101` and is now read by the desk's funded position report.
 
 ## What the published deployments establish
 
@@ -30,7 +30,7 @@ Robinhood documents a faucet for test assets. The endpoint returned HTTP `429` f
 
 The adapter builds a fixed-liquidity `MINT_POSITION` plus `SETTLE_PAIR` for the checked V4 pool. It sets exact per-token Permit2 allowances, a deadline and the expected owner. The verifier checks the sender and calldata, the pool and NFT events, and the wallet's before and after balances. On the public path it requires a finalized destination block and generates an HCS payload with the transaction hash, block hash, NFT ID and reconciliation hash. [Adapter](../packages/decision/uniswap-v4-position.mjs) · [Uniswap PositionManager](https://github.com/Uniswap/v4-periphery/blob/main/src/PositionManager.sol)
 
-On an isolated Robinhood Chain testnet fork, a fresh wallet minted a position of `6550625171` liquidity units between ticks `226740` and `227940`. Reconciliation showed that wallet's test USDG balance going from `10000` to `7661` base units and test TSLA from `32000000000000` to `16000000001869`. A replay with altered liquidity was rejected. The fork used seeded balances. Public settlement and posting the verified record to HCS are pending a funded MakerMind wallet on chain `46630`. Alchemy offers a separate test-ETH faucet for eligible wallets and requires a CAPTCHA. [Alchemy faucet](https://www.alchemy.com/faucets/robinhood-testnet) · [Eligibility](https://www.alchemy.com/docs/faucets#eligibility-requirements)
+On an isolated Robinhood Chain testnet fork, a fresh wallet minted a position of `6550625171` liquidity units between ticks `226740` and `227940`. Reconciliation showed that wallet's test USDG balance going from `10000` to `7661` base units and test TSLA from `32000000000000` to `16000000001869`. A replay with altered liquidity was rejected. The fork used seeded balances. The separate public mint below then settled the same range with the owner's funded wallet. Alchemy offers a separate test-ETH faucet for eligible wallets and requires a CAPTCHA. [Alchemy faucet](https://www.alchemy.com/faucets/robinhood-testnet) · [Eligibility](https://www.alchemy.com/docs/faucets#eligibility-requirements)
 
 Start the fork in one terminal and run the integration test in another.
 
@@ -44,3 +44,18 @@ Once a public mint has finalized, pass its exact prepared terms and receipt hash
 ```sh
 node packages/decision/verify-uniswap-v4.mjs /path/to/public-mint-plan.json 0xYOUR_TRANSACTION_HASH
 ```
+
+## Public funded mint and desk report
+
+On December 4, the MakerMind owner minted position NFT `1103185` in finalized Robinhood testnet block `161016101` (block hash `0x1b2870520097f4b39f7cb0297bfbe03a3d8f169bcd1989a61c1815d2461605dc`). The mint receipt transferred `2339` USDG base units and `15999999998131` TSLA base units from the owner to the PoolManager, then minted the NFT to the owner. The range is ticks `226740` to `227940` with `6550625171` liquidity units. The mint transaction is `0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a`, and Hedera topic `0.0.11720113` records it at sequence `11`.
+
+The dashboard reports this position read-only under **Funded USDG/TSLA** on `/desk`. It pins one block, reads the v4 position key and NFT salt, computes uncollected fees from fee-growth state, sums five attributable gas receipts and compares the LP with the actual opening deposit. The full method and a reproducible sample are in the [funded position report](DESK_POSITION_REPORT.md).
+
+[Mint receipt](https://explorer.testnet.chain.robinhood.com/tx/0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a) · [Position NFT](https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185) · [HCS audit message](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/11)
+
+```sh
+MAKERMIND_RHC_RPC_URL=https://robinhood-testnet.drpc.org \
+  node packages/decision/reproduce-robinhood-position.mjs
+```
+
+The script reconciles the receipt, reproduces the opening state at block `161016101` and prints a current snapshot. The public RPC serves current reads but not the historical opening state; use a historical-state provider for the opening check.

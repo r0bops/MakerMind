@@ -11,7 +11,9 @@
     "test": "node --test test/*.test.mjs",
     "test:budget": "node --test test/exposure-budget.integration.mjs test/signal-budget.integration.mjs test/bridge-exposure.integration.mjs test/saucerswap-post-only.integration.mjs",
     "test:worker": "node --test test/worker-activity.integration.mjs",
+    "test:position": "node --test test/robinhood-position.test.mjs",
     "verify:scoring": "node verify-scoring.mjs",
+    "position:report": "node reproduce-robinhood-position.mjs",
     "replay": "node replay.mjs"
   },
   "dependencies": {

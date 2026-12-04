@@ -1,6 +1,7 @@
 // Live facts the desk shows next to its simulation: the real pool the price comes from, the Hedera
-// topics the agents write to, and MakerMind's own position on Robinhood Chain testnet.
+// topics the agents write to, and MakerMind's own positions on Robinhood Chain testnet.
 import { assetOf } from '../../../../lib/assets.js';
+import { readRobinhoodPositionCached } from '../../../../../decision/robinhood-position.mjs';
 
 const GECKO = 'https://api.geckoterminal.com/api/v2/networks';
 const SAUCER = 'https://api.saucerswap.finance';
@@ -22,9 +23,12 @@ const chainName = (network) => network === 'robinhood' ? 'Robinhood Chain' : net
 
 export async function GET(request) {
   const asset = assetOf(new URL(request.url).searchParams.get('asset'));
+  const robinhoodPosition = await readRobinhoodPositionCached();
   const cached = (cache[asset.id] ??= { at: 0, body: null });
   if (Date.now() - cached.at < 90_000 && cached.body) {
-    return Response.json({ ...cached.body, servedAt: new Date().toISOString(), source: { ...cached.body.source, status: 'cached' } });
+    return Response.json({ ...cached.body, robinhoodPosition, servedAt: new Date().toISOString(),
+      source: { ...cached.body.source, status: 'cached', robinhoodPosition: { status: robinhoodPosition?.status ?? 'unavailable',
+        observedAt: robinhoodPosition?.asOf?.timestamp ?? null, source: robinhoodPosition?.source ?? 'robinhood-position' } } });
   }
   const POOL = `${GECKO}/${asset.candles.network}/pools/${asset.candles.pool}`;
   const quotes = await Promise.all(Object.entries(asset.venues).map(([id, venue]) => settle(async () => {
@@ -79,13 +83,16 @@ export async function GET(request) {
   const last = cached.body ?? {};
   const merged = { at, servedAt: new Date(at).toISOString(), pool: pool ?? last.pool ?? null, messages: messages ?? last.messages ?? null,
     decisions: decisions ?? last.decisions ?? null, position: position ?? last.position ?? null, quotes: raw,
-    venues: Object.keys(venues).length ? venues : null,
+    venues: Object.keys(venues).length ? venues : null, robinhoodPosition,
     source: {
       status: 'live', asset: asset.id, pair: asset.pair, observedAt: new Date(at).toISOString(), fetchedAt: new Date(at).toISOString(),
       networks: Object.values(raw).map(({ network }) => network).filter(Boolean).filter((value, index, list) => list.indexOf(value) === index),
       venues: Object.fromEntries(Object.entries(raw).map(([id, quote]) => [id, { network: quote.network ?? QUOTE_NETWORK[id], observedAt: quote.observedAt ?? quote.at ?? null,
         source: quote.source, stale: Boolean(quote.stale || venues[id]?.stale) }])),
       position: position ? { network: 'eip155:46630', chainId: 46630, owner: RHC_OWNER, observedAt: position.observedAt, source: position.source } : null,
+      robinhoodPosition: { status: robinhoodPosition?.status ?? 'unavailable', network: 'eip155:46630', chainId: 46630,
+        owner: robinhoodPosition?.owner?.observed ?? ROBINHOOD_OWNER, observedAt: robinhoodPosition?.asOf?.timestamp ?? null,
+        source: robinhoodPosition?.source ?? 'robinhood-position', stale: Boolean(robinhoodPosition?.stale) },
     } };
   cached.at = at; cached.body = merged;
   return Response.json(merged);

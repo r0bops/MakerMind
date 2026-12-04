@@ -29,6 +29,8 @@ npm run dev --prefix packages/dashboard
 
 Open the local address printed by Next.js. The dashboard reads Hedera testnet balances and decision records. HashPack pairing uses `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`. The browser wallet option uses an injected Hedera testnet EVM provider. Owner actions require the wallet that controls the displayed vault. [Dashboard setup and test receipts](docs/OWNER_DASHBOARD.md)
 
+The desk also shows the first funded, read-only position report: Uniswap v4 NFT `1103185` in the USDG/TSLA pool on Robinhood Chain testnet. Open **Funded USDG/TSLA** on `/desk` to see the pinned block, amounts, uncollected fees, gas in native ETH and the comparison with holding the actual mint deposit. It stays separate from the NVDA/ETH selector and from simulated totals. [Funded position report](docs/DESK_POSITION_REPORT.md)
+
 ## Verify the testnet demo
 
 These read-only checks fetch public Hedera data and use no private keys.
@@ -42,6 +44,15 @@ node packages/decision/testnet-signal-purchase.mjs verify packages/decision/fixt
 ```
 
 The first check verifies 20 published price checkpoints, both owner approvals, the HCS-10 verdicts, and both settled exits. The second checks the exact spot swap and vault inventory. The third checks the native HBAR payment and reproduces the hedge decision with the purchased reference. [x402 evidence](docs/X402_SIGNAL.md)
+
+The funded Robinhood position has its own reproducible public read. It reconciles the mint receipt, reproduces block `161016101` and prints a current snapshot:
+
+```sh
+MAKERMIND_RHC_RPC_URL=https://robinhood-testnet.drpc.org \
+  node packages/decision/reproduce-robinhood-position.mjs
+```
+
+The public RPC serves the current position; a historical-state provider is needed for the opening-block read. [Funded position report](docs/DESK_POSITION_REPORT.md)
 
 ## How a decision gets to the vault
 
