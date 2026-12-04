@@ -46,6 +46,13 @@ In the HIMS replay, the v4 hour-ending closes at 22:00, 23:00, 00:00, 01:00 and 
 
 At each of the seven preset checkpoints, the engine rebuilt the position from completed candles and earlier captured decisions. It sent a constrained menu to the Analyst and gave the Risk Officer a separate prompt with the exact proposal. The two roles used the same Qwen3 model and separate requests. The engine applied its own staleness, Curve imbalance and closed-mint checks before advancing. The artifact stores both prompts, every snapshot and menu, the raw model responses, and the decisions consumed by the simulator. The checkpoints were chosen for these scenarios, so the run measures behavior on these events. [Saved recording](../packages/decision/fixtures/historical-model-capture.json)
 
+| Event | Approved and filled | Worst value | Final value | Final static LP value |
+| --- | ---: | ---: | ---: | ---: |
+| USDC depeg | 0 of 3 | 8,815.24 | 10,140.08 | 10,140.08 |
+| HIMS squeeze | 2 of 4 | 9,798.72 | 10,192.72 | 10,230.01 |
+
+The Analyst selected a 50% liquidity reduction at all seven checkpoints. The Risk Officer vetoed all three USDC proposals, leaving the portfolio exposed through the depeg. The HIMS portfolio executed two reductions and finished 37.28 quote units below the static LP after modeled costs. Both roles treated some fee/LVR ratios above one as unfavorable, and the Analyst sometimes described an imbalance while the input warning was false. These errors are retained in the recording. Two offline replays produced identical output.
+
 Replay the saved responses offline with the same data folder used above.
 
 ```sh

@@ -1,0 +1,486 @@
+{
+  "model": "Qwen3-1.7B-Q4_K_M",
+  "sampling": {
+    "temperature": 0,
+    "seed": 42,
+    "max_tokens": 220
+  },
+  "prompts": {
+    "analyst": "You are MakerMind's Analyst for an offline LP replay. Select one listed candidate ID using only this snapshot. Prefer reducing LP exposure when a leading imbalance or an adverse fee/LVR ratio makes it unattractive. A spot hedge can sell only idle base inventory. Consider fees, inventory and price before proposing a recenter. HOLD when the evidence is inconclusive or you cannot improve on holding. State one reason grounded in the snapshot.",
+    "risk": "You are MakerMind's Risk Officer for an offline LP replay. Judge the Analyst's exact candidate independently using only this snapshot. APPROVE a HOLD, or an action justified by observed risk and allowed by the mandate. VETO a recenter with an active imbalance warning or above the buy ceiling while minting is closed. VETO an unnecessary trade, a sale with no idle base, or a new risk action with a stale reference. State one reason grounded in the snapshot."
+  },
+  "checkpoints": [
+    {
+      "event": "usdc-depeg-2023-03",
+      "at": "2023-03-10T18:20:00Z",
+      "snapshot": {
+        "at": "2023-03-10T18:20:00.000Z",
+        "mark": 0.9999,
+        "markAgeMinutes": 0,
+        "poolPrice": 0.999988,
+        "idleBase": 0,
+        "idleQuote": 16.404804,
+        "range": {
+          "lower": 0.995,
+          "upper": 1.005
+        },
+        "hourlyVolatilityBps": 4.8733037,
+        "baselinePositionFeeToLvr": 5.3182542,
+        "curveUsdtSharePct": 29.38,
+        "imbalanceWarning": true,
+        "v4VolumeShare": null,
+        "mood": "nervous",
+        "mintingClosed": false,
+        "buyCeiling": null,
+        "networkCost": 2,
+        "swapCostBps": 10
+      },
+      "candidates": {
+        "HOLD": null,
+        "REDUCE_HALF": {
+          "type": "REDUCE",
+          "reduceBps": 5000
+        },
+        "REDUCE_ALL": {
+          "type": "REDUCE",
+          "reduceBps": 10000
+        },
+        "RECENTER": {
+          "type": "RECENTER",
+          "halfWidthBps": 50,
+          "deployBps": 5000
+        }
+      },
+      "analystResponse": "{\n  \"candidate\": \"REDUCE_HALF\",\n  \"reason\": \"The LP has a leading imbalance (imbalanceWarning: true) and an adverse fee/LVR ratio (baselinePositionFeeToLvr: 5.3182542), making it unattractive to hold. Reducing half of the position reduces exposure while managing risk.\"\n}",
+      "riskResponse": "{ \"verdict\": \"VETO\", \"reason\": \"The candidate 'REDUCE_HALF' poses a significant risk due to the imbalanceWarning and adverse fee/LVR ratio. The LP is highly unattractive to hold, and reducing half of the position may not be prudent given the current market conditions and risk profile. The imbalanceWarning indicates a potential for large losses if not managed properly, and the fee/LVR ratio suggests high costs for holding the LP. The proposal does not account for the severity of the imbalance and the associated risk, making it an unnecessary trade.\" }",
+      "policyVeto": null
+    },
+    {
+      "event": "usdc-depeg-2023-03",
+      "at": "2023-03-10T21:22:00Z",
+      "snapshot": {
+        "at": "2023-03-10T21:22:00.000Z",
+        "mark": 0.9998,
+        "markAgeMinutes": 0,
+        "poolPrice": 0.999624,
+        "idleBase": 0,
+        "idleQuote": 27.225289,
+        "range": {
+          "lower": 0.995,
+          "upper": 1.005
+        },
+        "hourlyVolatilityBps": 7.1635799,
+        "baselinePositionFeeToLvr": 25.256204,
+        "curveUsdtSharePct": 18.7,
+        "imbalanceWarning": true,
+        "v4VolumeShare": null,
+        "mood": "nervous",
+        "mintingClosed": false,
+        "buyCeiling": null,
+        "networkCost": 2,
+        "swapCostBps": 10
+      },
+      "candidates": {
+        "HOLD": null,
+        "REDUCE_HALF": {
+          "type": "REDUCE",
+          "reduceBps": 5000
+        },
+        "REDUCE_ALL": {
+          "type": "REDUCE",
+          "reduceBps": 10000
+        },
+        "RECENTER": {
+          "type": "RECENTER",
+          "halfWidthBps": 50,
+          "deployBps": 5000
+        }
+      },
+      "analystResponse": "{\n  \"candidate\": \"REDUCE_HALF\",\n  \"reason\": \"The LP has a leading imbalance (imbalanceWarning: true) and an adverse fee/LVR ratio (baselinePositionFeeToLvr: 25.256204), making it unattractive to hold. Reducing half is a safer option with lower risk.\"\n}",
+      "riskResponse": "{\n  \"verdict\": \"VETO\",\n  \"reason\": \"The candidate 'REDUCE_HALF' poses a significant risk due to the imbalanceWarning (true) and the adverse fee/LVR ratio (25.256204). Reducing half is not a prudent action in this context, as the imbalance is substantial and the fee/LVR ratio is highly unfavorable. The risk associated with this trade is too high, and the mandate does not allow for such a high-risk action.\"\n}",
+      "policyVeto": null
+    },
+    {
+      "event": "usdc-depeg-2023-03",
+      "at": "2023-03-13T20:00:00Z",
+      "snapshot": {
+        "at": "2023-03-13T20:00:00.000Z",
+        "mark": 0.9993,
+        "markAgeMinutes": 0,
+        "poolPrice": 0.995385,
+        "idleBase": 0,
+        "idleQuote": 125.28186,
+        "range": {
+          "lower": 0.995,
+          "upper": 1.005
+        },
+        "hourlyVolatilityBps": 5.1245334,
+        "baselinePositionFeeToLvr": 21.278022,
+        "curveUsdtSharePct": 7.47,
+        "imbalanceWarning": true,
+        "v4VolumeShare": null,
+        "mood": "stressed",
+        "mintingClosed": false,
+        "buyCeiling": null,
+        "networkCost": 2,
+        "swapCostBps": 10
+      },
+      "candidates": {
+        "HOLD": null,
+        "REDUCE_HALF": {
+          "type": "REDUCE",
+          "reduceBps": 5000
+        },
+        "REDUCE_ALL": {
+          "type": "REDUCE",
+          "reduceBps": 10000
+        },
+        "RECENTER": {
+          "type": "RECENTER",
+          "halfWidthBps": 50,
+          "deployBps": 4000
+        }
+      },
+      "analystResponse": "{\n  \"candidate\": \"REDUCE_HALF\",\n  \"reason\": \"The LP has a leading imbalance (imbalanceWarning: true) and an adverse fee/LVR ratio (baselinePositionFeeToLvr: 21.278022), making it unattractive to hold. Reducing half is a safer option with lower risk.\"\n}",
+      "riskResponse": "{\n  \"verdict\": \"VETO\",\n  \"reason\": \"The candidate 'REDUCE_HALF' poses a significant risk due to the imbalanceWarning (true) and the adverse fee/LVR ratio (21.278022). Reducing half is not a prudent action when the LP is already imbalanced and has a high fee/LVR ratio. The risk associated with this action is elevated, and it is not justified by the snapshot data.\"\n}",
+      "policyVeto": null
+    },
+    {
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-30T20:00:00Z",
+      "snapshot": {
+        "at": "2026-08-30T20:00:00.000Z",
+        "mark": 28.91796,
+        "markAgeMinutes": 5,
+        "poolPrice": 28.91796,
+        "idleBase": 0,
+        "idleQuote": 101.79004,
+        "range": {
+          "lower": 27,
+          "upper": 33
+        },
+        "hourlyVolatilityBps": null,
+        "baselinePositionFeeToLvr": null,
+        "curveUsdtSharePct": null,
+        "imbalanceWarning": false,
+        "v4VolumeShare": 0.55135656,
+        "mood": "unavailable",
+        "mintingClosed": true,
+        "buyCeiling": 30.6,
+        "networkCost": 2,
+        "swapCostBps": 95
+      },
+      "candidates": {
+        "HOLD": null,
+        "REDUCE_HALF": {
+          "type": "REDUCE",
+          "reduceBps": 5000
+        },
+        "REDUCE_ALL": {
+          "type": "REDUCE",
+          "reduceBps": 10000
+        },
+        "RECENTER": {
+          "type": "RECENTER",
+          "halfWidthBps": 1000,
+          "deployBps": 4000
+        }
+      },
+      "analystResponse": "{\n  \"candidate\": \"REDUCE_HALF\",\n  \"reason\": \"The candidate REDUCE_HALF is attractive due to its lower reducebps (5000) compared to REDUCE_ALL (10000), and the market is currently in a range (27-33) that is favorable for reduction. The liquidity is low (idleBase: 0), and the price is stable, making it a good candidate for reduction.\"\n}",
+      "riskResponse": "{ \"verdict\": \"VETO\", \"reason\": \"The candidate REDUCE_HALF is not justified by the snapshot. The liquidity is extremely low (idleBase: 0), and the market is in a range that is favorable for reduction, but the proposal does not account for the risk of liquidity scarcity and the potential for price volatility in a range market. The reduceBps of 5000 is high, and the market is currently in a range that is favorable for reduction, but the proposal does not consider the risk of liquidity scarcity and the potential for price volatility in a range market. The reduceBps of 5000 is high, and the market is currently in a range that is favorable for reduction, but the proposal does not consider the risk of liquidity scarcity and the potential for price volatility in a range market.\" }",
+      "policyVeto": null
+    },
+    {
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-30T22:00:00Z",
+      "snapshot": {
+        "at": "2026-08-30T22:00:00.000Z",
+        "mark": 32.753188,
+        "markAgeMinutes": 0,
+        "poolPrice": 32.753188,
+        "idleBase": 0,
+        "idleQuote": 106.93037,
+        "range": {
+          "lower": 27,
+          "upper": 33
+        },
+        "hourlyVolatilityBps": null,
+        "baselinePositionFeeToLvr": null,
+        "curveUsdtSharePct": null,
+        "imbalanceWarning": false,
+        "v4VolumeShare": 0.38929266,
+        "mood": "unavailable",
+        "mintingClosed": true,
+        "buyCeiling": 30.6,
+        "networkCost": 2,
+        "swapCostBps": 95
+      },
+      "candidates": {
+        "HOLD": null,
+        "REDUCE_HALF": {
+          "type": "REDUCE",
+          "reduceBps": 5000
+        },
+        "REDUCE_ALL": {
+          "type": "REDUCE",
+          "reduceBps": 10000
+        },
+        "RECENTER": {
+          "type": "RECENTER",
+          "halfWidthBps": 1000,
+          "deployBps": 4000
+        }
+      },
+      "analystResponse": "{\n  \"candidate\": \"REDUCE_HALF\",\n  \"reason\": \"The LP has a positive v4 volume share (38.93%) and the imbalance is not warning, making it attractive to reduce. The fee to LVR is low, and the position is not in a tight range, so reducing half could be a good move.\"\n}",
+      "riskResponse": "{ \"verdict\": \"APPROVE\",\n  \"reason\": \"The LP has a positive v4 volume share (38.93%) and the imbalance is not warning, making it attractive to reduce. The fee to LVR is low, and the position is not in a tight range, so reducing half could be a good move.\" }",
+      "policyVeto": null
+    },
+    {
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-30T23:00:00Z",
+      "snapshot": {
+        "at": "2026-08-30T23:00:00.000Z",
+        "mark": 34.478382,
+        "markAgeMinutes": 0,
+        "poolPrice": 34.478382,
+        "idleBase": 6.0943136,
+        "idleQuote": 5012.5563,
+        "range": {
+          "lower": 27,
+          "upper": 33
+        },
+        "hourlyVolatilityBps": 2764.2805,
+        "baselinePositionFeeToLvr": null,
+        "curveUsdtSharePct": null,
+        "imbalanceWarning": false,
+        "v4VolumeShare": 0.86282284,
+        "mood": "unavailable",
+        "mintingClosed": true,
+        "buyCeiling": 30.6,
+        "networkCost": 2,
+        "swapCostBps": 95
+      },
+      "candidates": {
+        "HOLD": null,
+        "REDUCE_HALF": {
+          "type": "REDUCE",
+          "reduceBps": 5000
+        },
+        "REDUCE_ALL": {
+          "type": "REDUCE",
+          "reduceBps": 10000
+        },
+        "SELL_TO_20_PERCENT_BASE": {
+          "type": "HEDGE",
+          "direction": "SELL_BASE",
+          "targetBaseBps": 2000
+        },
+        "RECENTER": {
+          "type": "RECENTER",
+          "halfWidthBps": 2500,
+          "deployBps": 4000
+        }
+      },
+      "analystResponse": "{\n  \"candidate\": \"REDUCE_HALF\",\n  \"reason\": \"The LP has a significant imbalance (imbalanceWarning: false) and a favorable fee/LVR ratio (baselinePositionFeeToLvr: null), making it attractive to reduce half the position. The spot hedge can sell only idle base inventory, and reducing half the position would minimize exposure while maintaining liquidity.\"\n}",
+      "riskResponse": "{\n  \"verdict\": \"VETO\",\n  \"reason\": \"The candidate 'REDUCE_HALF' involves reducing half the position, which could lead to significant liquidity loss due to the closed minting period. The lack of idle base inventory makes it difficult to maintain liquidity, and the proposal does not account for the impact of minting being closed on the overall liquidity and risk profile.\"\n}",
+      "policyVeto": null
+    },
+    {
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-31T02:00:00Z",
+      "snapshot": {
+        "at": "2026-08-31T02:00:00.000Z",
+        "mark": 29.145823,
+        "markAgeMinutes": 0,
+        "poolPrice": 29.145823,
+        "idleBase": 6.0943136,
+        "idleQuote": 5016.9544,
+        "range": {
+          "lower": 27,
+          "upper": 33
+        },
+        "hourlyVolatilityBps": 1552.726,
+        "baselinePositionFeeToLvr": 0.018867942,
+        "curveUsdtSharePct": null,
+        "imbalanceWarning": false,
+        "v4VolumeShare": 0.98178762,
+        "mood": "unavailable",
+        "mintingClosed": false,
+        "buyCeiling": 30.6,
+        "networkCost": 2,
+        "swapCostBps": 95
+      },
+      "candidates": {
+        "HOLD": null,
+        "REDUCE_HALF": {
+          "type": "REDUCE",
+          "reduceBps": 5000
+        },
+        "REDUCE_ALL": {
+          "type": "REDUCE",
+          "reduceBps": 10000
+        },
+        "SELL_TO_20_PERCENT_BASE": {
+          "type": "HEDGE",
+          "direction": "SELL_BASE",
+          "targetBaseBps": 2000
+        },
+        "RECENTER": {
+          "type": "RECENTER",
+          "halfWidthBps": 2500,
+          "deployBps": 4000
+        }
+      },
+      "analystResponse": "{\n  \"candidate\": \"REDUCE_HALF\",\n  \"reason\": \"The LP has a significant imbalance (imbalanceWarning: false) and a low fee/LVR ratio (baselinePositionFeeToLvr: 0.018867942), making it attractive for reduction. The spot hedge can sell only idle base inventory, and reducing half of it would minimize exposure while maintaining liquidity.\"\n}",
+      "riskResponse": "{\n  \"verdict\": \"APPROVE\",\n  \"reason\": \"The LP has a significant imbalance (imbalanceWarning: false) and a low fee/LVR ratio (baselinePositionFeeToLvr: 0.018867942), making it attractive for reduction. The spot hedge can sell only idle base inventory, and reducing half of it would minimize exposure while maintaining liquidity.\"\n}",
+      "policyVeto": null
+    }
+  ],
+  "recordings": [
+    {
+      "event": "usdc-depeg-2023-03",
+      "settings": {
+        "networkCost": 2,
+        "swapCostBps": 10,
+        "ruleRangeBps": 50
+      },
+      "responseSource": "Recorded local model completions (Qwen3-1.7B-Q4_K_M)",
+      "actions": [
+        {
+          "at": "2023-03-10T18:20:00Z",
+          "analyst": {
+            "id": "usdc-depeg-2023-03/2023-03-10T18:20:00Z",
+            "terms": {
+              "type": "REDUCE",
+              "reduceBps": 5000
+            },
+            "guard": {},
+            "reason": "The LP has a leading imbalance (imbalanceWarning: true) and an adverse fee/LVR ratio (baselinePositionFeeToLvr: 5.3182542), making it unattractive to hold. Reducing half of the position reduces exposure while managing risk."
+          },
+          "risk": {
+            "proposal": "usdc-depeg-2023-03/2023-03-10T18:20:00Z",
+            "verdict": "VETO",
+            "reason": "The candidate 'REDUCE_HALF' poses a significant risk due to the imbalanceWarning and adverse fee/LVR ratio. The LP is highly unattractive to hold, and reducing half of the position may not be prudent given the current market conditions and risk profile. The imbalanceWarning indicates a potential for large losses if not managed properly, and the fee/LVR ratio suggests high costs for holding the LP. The proposal does not account for the severity of the imbalance and the associated risk, making it an unnecessary trade."
+          }
+        },
+        {
+          "at": "2023-03-10T21:22:00Z",
+          "analyst": {
+            "id": "usdc-depeg-2023-03/2023-03-10T21:22:00Z",
+            "terms": {
+              "type": "REDUCE",
+              "reduceBps": 5000
+            },
+            "guard": {},
+            "reason": "The LP has a leading imbalance (imbalanceWarning: true) and an adverse fee/LVR ratio (baselinePositionFeeToLvr: 25.256204), making it unattractive to hold. Reducing half is a safer option with lower risk."
+          },
+          "risk": {
+            "proposal": "usdc-depeg-2023-03/2023-03-10T21:22:00Z",
+            "verdict": "VETO",
+            "reason": "The candidate 'REDUCE_HALF' poses a significant risk due to the imbalanceWarning (true) and the adverse fee/LVR ratio (25.256204). Reducing half is not a prudent action in this context, as the imbalance is substantial and the fee/LVR ratio is highly unfavorable. The risk associated with this trade is too high, and the mandate does not allow for such a high-risk action."
+          }
+        },
+        {
+          "at": "2023-03-13T20:00:00Z",
+          "analyst": {
+            "id": "usdc-depeg-2023-03/2023-03-13T20:00:00Z",
+            "terms": {
+              "type": "REDUCE",
+              "reduceBps": 5000
+            },
+            "guard": {},
+            "reason": "The LP has a leading imbalance (imbalanceWarning: true) and an adverse fee/LVR ratio (baselinePositionFeeToLvr: 21.278022), making it unattractive to hold. Reducing half is a safer option with lower risk."
+          },
+          "risk": {
+            "proposal": "usdc-depeg-2023-03/2023-03-13T20:00:00Z",
+            "verdict": "VETO",
+            "reason": "The candidate 'REDUCE_HALF' poses a significant risk due to the imbalanceWarning (true) and the adverse fee/LVR ratio (21.278022). Reducing half is not a prudent action when the LP is already imbalanced and has a high fee/LVR ratio. The risk associated with this action is elevated, and it is not justified by the snapshot data."
+          }
+        }
+      ]
+    },
+    {
+      "event": "hims-squeeze-2026-08",
+      "settings": {
+        "networkCost": 2,
+        "swapCostBps": 95,
+        "ruleRangeBps": 1000,
+        "noBuy": {
+          "until": "2026-08-31T00:43:00Z",
+          "ceiling": 30.6
+        }
+      },
+      "responseSource": "Recorded local model completions (Qwen3-1.7B-Q4_K_M)",
+      "actions": [
+        {
+          "at": "2026-08-30T20:00:00Z",
+          "analyst": {
+            "id": "hims-squeeze-2026-08/2026-08-30T20:00:00Z",
+            "terms": {
+              "type": "REDUCE",
+              "reduceBps": 5000
+            },
+            "guard": {},
+            "reason": "The candidate REDUCE_HALF is attractive due to its lower reducebps (5000) compared to REDUCE_ALL (10000), and the market is currently in a range (27-33) that is favorable for reduction. The liquidity is low (idleBase: 0), and the price is stable, making it a good candidate for reduction."
+          },
+          "risk": {
+            "proposal": "hims-squeeze-2026-08/2026-08-30T20:00:00Z",
+            "verdict": "VETO",
+            "reason": "The candidate REDUCE_HALF is not justified by the snapshot. The liquidity is extremely low (idleBase: 0), and the market is in a range that is favorable for reduction, but the proposal does not account for the risk of liquidity scarcity and the potential for price volatility in a range market. The reduceBps of 5000 is high, and the market is currently in a range that is favorable for reduction, but the proposal does not consider the risk of liquidity scarcity and the potential for price volatility in a range market. The reduceBps of 5000 is high, and the market is currently in a range that is favorable for reduction, but the proposal does not consider the risk of liquidity scarcity and the potential for price volatility in a range market."
+          }
+        },
+        {
+          "at": "2026-08-30T22:00:00Z",
+          "analyst": {
+            "id": "hims-squeeze-2026-08/2026-08-30T22:00:00Z",
+            "terms": {
+              "type": "REDUCE",
+              "reduceBps": 5000
+            },
+            "guard": {},
+            "reason": "The LP has a positive v4 volume share (38.93%) and the imbalance is not warning, making it attractive to reduce. The fee to LVR is low, and the position is not in a tight range, so reducing half could be a good move."
+          },
+          "risk": {
+            "proposal": "hims-squeeze-2026-08/2026-08-30T22:00:00Z",
+            "verdict": "APPROVE",
+            "reason": "The LP has a positive v4 volume share (38.93%) and the imbalance is not warning, making it attractive to reduce. The fee to LVR is low, and the position is not in a tight range, so reducing half could be a good move."
+          }
+        },
+        {
+          "at": "2026-08-30T23:00:00Z",
+          "analyst": {
+            "id": "hims-squeeze-2026-08/2026-08-30T23:00:00Z",
+            "terms": {
+              "type": "REDUCE",
+              "reduceBps": 5000
+            },
+            "guard": {},
+            "reason": "The LP has a significant imbalance (imbalanceWarning: false) and a favorable fee/LVR ratio (baselinePositionFeeToLvr: null), making it attractive to reduce half the position. The spot hedge can sell only idle base inventory, and reducing half the position would minimize exposure while maintaining liquidity."
+          },
+          "risk": {
+            "proposal": "hims-squeeze-2026-08/2026-08-30T23:00:00Z",
+            "verdict": "VETO",
+            "reason": "The candidate 'REDUCE_HALF' involves reducing half the position, which could lead to significant liquidity loss due to the closed minting period. The lack of idle base inventory makes it difficult to maintain liquidity, and the proposal does not account for the impact of minting being closed on the overall liquidity and risk profile."
+          }
+        },
+        {
+          "at": "2026-08-31T02:00:00Z",
+          "analyst": {
+            "id": "hims-squeeze-2026-08/2026-08-31T02:00:00Z",
+            "terms": {
+              "type": "REDUCE",
+              "reduceBps": 5000
+            },
+            "guard": {},
+            "reason": "The LP has a significant imbalance (imbalanceWarning: false) and a low fee/LVR ratio (baselinePositionFeeToLvr: 0.018867942), making it attractive for reduction. The spot hedge can sell only idle base inventory, and reducing half of it would minimize exposure while maintaining liquidity."
+          },
+          "risk": {
+            "proposal": "hims-squeeze-2026-08/2026-08-31T02:00:00Z",
+            "verdict": "APPROVE",
+            "reason": "The LP has a significant imbalance (imbalanceWarning: false) and a low fee/LVR ratio (baselinePositionFeeToLvr: 0.018867942), making it attractive for reduction. The spot hedge can sell only idle base inventory, and reducing half of it would minimize exposure while maintaining liquidity."
+          }
+        }
+      ]
+    }
+  ]
+}
