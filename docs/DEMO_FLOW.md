@@ -180,7 +180,7 @@ This is the stronger result. The desk finishes first, and the rule-based LP lose
 
 1. **Approvals.** Decided: the owner picks auto, selected actions, or every time. The vault has a standing mandate for the auto path.
 2. **Three live venues or one.** Only SaucerSwap is live today. Recommended: record with whatever is live by feature freeze, and label the other tiles `SIMULATED`. Do not hold the recording for the bridge.
-3. **Which document Rob's script follows.** `docs/DEMO_SCRIPT.md` on the build branch opens with the depeg. This document opens with the live desk. One has to go.
+3. **One script.** Decided: this document is the only demo script. The earlier `docs/DEMO_SCRIPT.md`, which opened with the depeg, has been removed; its testnet receipts are in `docs/DECISION_REPLAY.md` and `docs/X402_SIGNAL.md`.
 
 ## 5. Left to build, in order
 

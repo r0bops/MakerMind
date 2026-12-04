@@ -4,7 +4,7 @@ MakerMind is a market-making desk for independent liquidity providers and small 
 
 The primary hackathon target is **Hedera’s Smartest DeFi Agent** at ETHGlobal Agentic Markets.
 
-The primary demo replays the March 2023 USDC depeg. It shows two owner-approved exits inside a SaucerSwap V2 range, a separate spot hedge, and an x402 data purchase. The prices are historical, the pool uses team-seeded mock tokens, and the settlement receipts are live testnet evidence. [Demo script and receipts](docs/DEMO_SCRIPT.md)
+The demo opens on the desk at `/desk`: agents, venues and capital on live mainnet prices, with fills simulated and labelled. It then replays two recorded events, the March 2023 USDC depeg and the August 2026 HIMS squeeze. Separately, the depeg has been replayed on Hedera testnet with team-seeded mock tokens: two owner-approved exits inside a SaucerSwap V2 range, a spot hedge, and an x402 data purchase, each with a settlement receipt. [Demo flow](docs/DEMO_FLOW.md) · [Testnet receipts](docs/DECISION_REPLAY.md) · [x402 evidence](docs/X402_SIGNAL.md)
 
 ## Run the replay
 
