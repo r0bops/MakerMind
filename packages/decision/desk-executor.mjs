@@ -6,16 +6,23 @@
 import { readFileSync } from 'node:fs';
 import { Client, ContractExecuteTransaction, Hbar, PrivateKey, Transaction } from '@hiero-ledger/sdk';
 import { AbiCoder, Interface, getAddress, keccak256 } from 'ethers';
-import { claimDeskSubmission, openDeskDecisionStore, recordDeskSubmission, reconcileDeskDecision, readSignedDeskSubmission } from './desk-decisions.mjs';
+import { claimDeskSubmission, deskDecisionId, openDeskDecisionStore, readSignedDeskSubmission,
+  recordDeskSubmission, recordDeskRisk } from './desk-decisions.mjs';
+import { verifySnapshotDigest } from './decision-snapshot.mjs';
+import { reconcileDeskSubmission } from './desk-recovery.mjs';
+import { assertStoredRisk, expectedRiskBinding, verifyDeskRisk } from './desk-risk.mjs';
+import { executionCalldata, nativeTransactionId } from './desk-recovery.mjs';
+import { scoringManifest } from './scoring-fingerprint.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const RELAY = process.env.MAKERMIND_HEDERA_RPC_URL ?? 'https://testnet.hashio.io/api';
 const ACCOUNT = /^0\.0\.\d+$/;
+const HASH = /^0x[\da-f]{64}$/i;
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
-import { approvalCalldata } from './desk-approval.mjs';
 
 const [, , mode, id, ownerArg] = process.argv;
-assert(['create', 'submit', 'reconcile', 'inspect'].includes(mode) && id, 'Usage: desk-executor.mjs create <operator-plan.json> | submit|reconcile|inspect <decision-id> [owner]');
+assert(['create', 'submit', 'reconcile', 'inspect'].includes(mode) && id,
+  'Usage: desk-executor.mjs create <operator-plan.json> | submit|reconcile|inspect <decision-id> [owner]');
 
 const databaseUrl = process.env.MAKERMIND_DECISIONS_DATABASE_URL || process.env.MAKERMIND_VENUE_SHIFT_DATABASE_URL;
 assert(databaseUrl, 'Set MAKERMIND_DECISIONS_DATABASE_URL.');
@@ -25,6 +32,7 @@ const executor = process.env.MAKERMIND_EXECUTOR_ID;
 const privateKey = process.env.MAKERMIND_EXECUTOR_KEY;
 const termsType = 'tuple(uint256 serial,uint128 liquidity,uint256 amount0Min,uint256 amount1Min,uint256 deadline)';
 const abi = new Interface([
+  `function approveReduction(uint256 nonce,${termsType} terms)`,
   `function executeReduction(uint256 nonce,${termsType} terms)`,
   'function approvedReduction() view returns (bytes32)',
   'function withdrawOnly() view returns (bool)',
@@ -110,46 +118,98 @@ async function enforceApproval(decision) {
   return executorAccount;
 }
 
-async function reconcile(database, decision) {
-  const transactionId = decision.submission?.transactionId;
-  assert(transactionId, 'No journaled submission to reconcile');
-  const receipt = await mirror(`contracts/results/${nativeId(transactionId)}`);
-  if (!receipt) return null;
-  assert(receipt.contract_id === decision.vault && receipt.function_parameters?.toLowerCase() === executeCalldata(decision).toLowerCase(),
-    'The receipt does not match the journaled vault and reduction');
-  const status = receipt.result === 'SUCCESS' ? 'SUCCESS' : 'FAILED';
-  return reconcileDeskDecision(database.pool, { owner, id, receipt: {
-    transactionId, status, hash: receipt.hash, block: receipt.block_number ?? null, timestamp: receipt.timestamp ?? null, result: receipt.result,
-  } });
+async function enforceRisk(decision) {
+  assert(decision.snapshotDigest && decision.snapshot, 'Live execution requires the block-pinned decision snapshot');
+  assert(decision.candidate?.id && decision.candidate?.calldata, 'Live execution requires a scored candidate and calldata');
+  assert(decision.coordination?.topic, 'Live execution requires the HCS-10 coordination record');
+  const now = Math.floor(Date.now() / 1000);
+  assertStoredRisk(decision, { now });
+  const live = await verifyDeskRisk(decision, { now });
+  assert(live.binding === expectedRiskBinding(decision), 'The live HCS-10 record is bound to different evidence');
+  assert(live.binding === decision.risk.binding, 'The live Risk Officer record differs from the persisted record');
+  assert(live.status === 'APPROVE', 'The live Risk Officer verdict is not affirmative');
+  return live;
+}
+
+function verifyExecutionBinding(decision) {
+  const expected = executionCalldata(decision);
+  assert(decision.candidate?.calldata?.toLowerCase() === expected.toLowerCase(),
+    'The candidate calldata differs from the exact approved reduction');
+  assert(decision.proposal?.source === 'verified-testnet-operator', 'Create a fresh proposal from the trusted operator');
+  assert(decision.proposal?.snapshotDigest === decision.snapshotDigest, 'The proposal is bound to a different snapshot');
+}
+
+async function buildDraft(plan) {
+  const { terms, owner: planOwner, vault, asset, scoreInput, market, snapshot, candidate, coordination } = plan;
+  assert(ACCOUNT.test(planOwner) && ACCOUNT.test(vault), 'The operator plan needs owner and vault IDs');
+  assert(market?.id && snapshot && candidate?.id && coordination?.topic,
+    'The live operator plan needs a verified market, snapshot, candidate and HCS-10 connection');
+  const checked = await reductionContext({ owner: planOwner, vault, terms });
+  const exact = { serial: String(terms.serial), liquidity: String(terms.liquidity),
+    amount0Min: String(terms.amount0Min), amount1Min: String(terms.amount1Min),
+    deadline: Number(terms.deadline), nonce: String(checked.nonce + 1n) };
+  await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: abi.encodeFunctionData('approveReduction', [BigInt(exact.nonce), termsOf({ terms: exact })]) }, 'latest']);
+  assert(snapshot.eligible === true && snapshot.status === 'READY', 'A failed snapshot gate cannot create an executable proposal');
+  assert(snapshot.owner === planOwner && snapshot.vault === vault && snapshot.marketId === market.id,
+    'The snapshot is not bound to this owner, vault and market');
+  assert(snapshot.decisionBlock?.number && snapshot.decisionBlock?.hash, 'The snapshot decision block is incomplete');
+  const quant = scoringManifest();
+  const id = deskDecisionId({ owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction',
+    terms: exact, verifiedOperator: true, marketId: market.id, candidateId: candidate.id,
+    snapshotDigest: snapshot.digest, quantSha: quant.sha256 });
+  const boundSnapshot = { ...snapshot, decisionId: id };
+  assert(verifySnapshotDigest(boundSnapshot), 'The snapshot digest does not reproduce');
+  const exactCalldata = executeCalldata({ terms: exact });
+  assert(candidate.calldata?.toLowerCase() === exactCalldata.toLowerCase(),
+    'The candidate calldata does not match the exact reduction');
+  const expiresAt = plan.expiresAt ?? new Date(Number(exact.deadline) * 1000).toISOString();
+  const draft = { id, owner: planOwner, vault, network: 'hedera:testnet', terms: exact, candidate,
+    quant, snapshotDigest: snapshot.digest, snapshot: boundSnapshot, expiresAt, coordination,
+    proposal: { expiresAt, quant, candidate, calldata: exactCalldata } };
+  const risk = await verifyDeskRisk(draft, { now: Math.floor(Date.now() / 1000) });
+  return { draft, risk, input: { owner: planOwner, vault, asset, action: 'reduction', terms: exact, scoreInput,
+    expiresAt, market, snapshot: boundSnapshot, candidate, coordination,
+    mandate: { active: true, owner: planOwner, vault, network: 'hedera:testnet', autoReduce: true,
+      maxReductionBps: Number(checked.maxBps), positionLiquidity: String(checked.positionLiquidity),
+      expiry: Number(checked.expiry) } } };
 }
 
 async function run(database) {
   if (mode === 'create') {
     const plan = JSON.parse(readFileSync(id, 'utf8'));
-    const { terms, owner, vault, asset, scoreInput } = plan;
-    const checked = await reductionContext({ owner, vault, terms });
-    const exact = { serial: terms.serial, liquidity: terms.liquidity, amount0Min: terms.amount0Min,
-      amount1Min: terms.amount1Min, deadline: terms.deadline, nonce: String(checked.nonce + 1n) };
-    await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: approvalCalldata({ terms: exact }) }, 'latest']);
-    return database.create({ owner, vault, asset, action: 'reduction', terms: exact, scoreInput,
-      expiresAt: new Date(Number(exact.deadline) * 1000).toISOString(),
-      mandate: { active: true, owner, vault, autoReduce: true, maxReductionBps: Number(checked.maxBps),
-        positionLiquidity: String(checked.positionLiquidity), expiry: Number(checked.expiry) },
-    }, { verifiedOperator: true });
+    const { draft, risk, input } = await buildDraft(plan);
+    const created = await database.create(input, { verifiedOperator: true });
+    const withRisk = await recordDeskRisk(database.pool, { owner: draft.owner, id: created.id, coordination: draft.coordination, risk });
+    return withRisk;
   }
 
   const decision = await database.read({ owner, id });
   assert(decision, 'Unknown owner decision');
   if (mode === 'inspect') return decision;
   if (decision.receipt) return decision;
-  if (decision.submission) {
-    const settled = await reconcile(database, decision);
-    if (settled) return settled;
+
+  const executorAccount = await mirror(`accounts/${executor}`);
+  const vaultRecord = await mirror(`contracts/${decision.vault}`);
+  if (decision.submission || mode === 'reconcile') {
+    const reconciled = await reconcileDeskSubmission({ database, owner, id,
+      readReceipt: (transactionId) => mirror(`contracts/results/${nativeTransactionId(transactionId)}`),
+      now: Math.floor(Date.now() / 1000), vaultAddress: vaultRecord?.evm_address,
+      executor: { id: executor, address: executorAccount?.evm_address } });
+    if (reconciled.resolved || mode === 'reconcile') return reconciled;
+    // A transaction that has not reached consensus yet may be rebroadcast with
+    // the same frozen bytes and transaction ID. Indexing delay, lookup failure
+    // and an expired submission are not safe retry cases.
+    if (reconciled.state !== 'pending-consensus') {
+      throw new Error(`The journaled submission is ${reconciled.state}. Reconcile transaction ${decision.submission.transactionId} before any new authorization.`);
+    }
   }
-  assert(mode !== 'reconcile', 'The receipt is not indexed yet; retry reconciliation');
-  assert(decision.proposal?.source === 'verified-testnet-operator', 'Create a fresh proposal from the trusted operator');
+
   assert(privateKey && ACCOUNT.test(executor), 'Set MAKERMIND_EXECUTOR_ID and MAKERMIND_EXECUTOR_KEY for submit');
-  const executorAccount = await enforceApproval(decision);
+  assert(executorAccount?.account === executor && !executorAccount.deleted, 'The configured executor account is unavailable');
+  assert(vaultRecord?.contract_id === decision.vault && !vaultRecord.deleted, 'The selected vault is unavailable');
+  verifyExecutionBinding(decision);
+  await enforceApproval(decision);
+  await enforceRisk(decision);
   const key = PrivateKey.fromStringECDSA(privateKey);
   assert(key.publicKey.toStringRaw() === executorAccount.key?.key, 'Executor key does not match the configured account');
 
@@ -161,6 +221,9 @@ async function run(database) {
       await claimDeskSubmission(database.pool, reference);
       const existing = await readSignedDeskSubmission(database.pool, reference);
       if (!existing) {
+        // Recheck immediately before signing the frozen bytes.
+        await enforceApproval(decision);
+        await enforceRisk(decision);
         const tx = new ContractExecuteTransaction().setContractId(decision.vault).setGas(4_000_000)
           .setMaxTransactionFee(new Hbar(8)).setRegenerateTransactionId(false)
           .setFunctionParameters(Buffer.from(executeCalldata(decision).slice(2), 'hex'))
@@ -178,12 +241,23 @@ async function run(database) {
     assert(saved?.signedBytes, 'Legacy transaction has no saved bytes. Reconcile its original transaction ID before replacing it');
     const transaction = Transaction.fromBytes(Buffer.from(saved.signedBytes, 'base64'));
     assert(transaction.transactionId.toString() === saved.transactionId, 'Saved transaction ID differs from the journal');
-    // Submit the frozen signatures without an operator that could regenerate the ID.
+    // Recheck the owner approval, custody and the Risk Officer record immediately
+    // before first broadcast. The frozen transaction ID cannot change.
+    await enforceApproval(decision);
+    await enforceRisk(decision);
     const relay = Client.forTestnet().setRequestTimeout(30_000).setMaxAttempts(3);
     try {
       const response = await transaction.execute(relay);
       assert(response.transactionId.toString() === saved.transactionId, 'Unexpected submitted transaction ID');
       return { state: 'submitted', transactionId: saved.transactionId };
+    } catch (error) {
+      // A duplicate response, timeout or relay error after journaling is ambiguous.
+      // The original transaction ID is the only safe key; never replace it here.
+      await database.recordReconciliation({ owner, id, reconciliation: {
+        state: 'submitted-unresolved', transactionId: saved.transactionId,
+        checkedAt: new Date().toISOString(), error: error.message, safeToReplace: false,
+        note: 'Reconcile this transaction ID before any new submission.' } });
+      return { state: 'submitted-unresolved', transactionId: saved.transactionId, error: error.message };
     } finally {
       relay.close();
     }

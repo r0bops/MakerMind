@@ -1,8 +1,8 @@
 'use client';
 
-import { formatEther } from 'ethers';
 import { useCallback, useEffect, useState } from 'react';
 import { Logo, PoweredByHedera, fonts } from '../../brand';
+import { preflightHederaSigning } from '../../../../decision/hedera-fee.mjs';
 import { confirmReceipt, connectBrowserWallet } from '../../../lib/wallet';
 
 const savedPending = 'makermind.hedera.demo-funding-pending';
@@ -71,22 +71,20 @@ export default function Funding() {
         throw new Error('Funding state changed. Review the refreshed action.');
       }
       const { provider, address } = wallet;
-      const [chain, [signer], balance, gasPrice] = await Promise.all([
+      const { to, data, gas, value = '0x0', deadline } = current.action;
+      const [chain, [signer], balance, gasPrice, head] = await Promise.all([
         provider.request({ method: 'eth_chainId' }), provider.request({ method: 'eth_accounts' }),
         provider.request({ method: 'eth_getBalance', params: [address, 'latest'] }),
         provider.request({ method: 'eth_gasPrice' }),
+        deadline ? provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }) : null,
       ]);
-      if (BigInt(chain) !== 296n || signer?.toLowerCase() !== signerFor(current) || address.toLowerCase() !== signerFor(current)) {
-        throw new Error('Select the indicated signer on Hedera testnet before continuing.');
-      }
-      const { to, data, gas, value = '0x0' } = current.action;
-      if (BigInt(gasPrice) <= 0n) throw new Error('Hedera did not return a usable gas price. Try again.');
-      const required = BigInt(gasPrice) * BigInt(gas) + BigInt(value);
-      if (BigInt(balance) < required) {
-        throw new Error(`The signing wallet has ${formatEther(balance)} HBAR. This action requires up to ${formatEther(required)} HBAR at the current gas price.`);
-      }
+      const fee = preflightHederaSigning({
+        chainId: chain, accounts: [signer], address, expectedSigner: signerFor(current),
+        gas, gasPrice, value, balance, deadline, headTimestamp: head?.timestamp,
+      });
       const hash = await provider.request({ method: 'eth_sendTransaction', params: [{
-        from: address, to, data, gas, value, maxFeePerGas: gasPrice, maxPriorityFeePerGas: '0x0',
+        from: address, to, data, gas: fee.gas, value: fee.value,
+        maxFeePerGas: fee.maxFeePerGas, maxPriorityFeePerGas: fee.maxPriorityFeePerGas,
       }] });
       if (!validHash.test(hash)) throw new Error('The wallet did not return a transaction hash.');
       const transaction = { hash };

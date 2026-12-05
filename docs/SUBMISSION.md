@@ -1,0 +1,89 @@
+# Submission checklist and recording plan
+
+Deadline: **Sunday 6 December 2026, 17:00 UTC**. Freeze code at **13:00 UTC** and keep the last four hours for deployment verification, recording, and the Hacker Dashboard.
+
+## Current status
+
+| Item | State | Evidence |
+| --- | --- | --- |
+| Working demo preserved | Committed on `feat/demo-funding-entry` | `f22c9fa` |
+| TSLA/USDG live reference + executable quote | Implemented, live read | [LIVE_DECISION.md](LIVE_DECISION.md) · [RWA evidence](evidence/rwa-tsla-usdg-2026-12-05.json) |
+| OpenCode Go models in the backend | Jev, Luna Decision, Gemini Decision; fail-closed | [Model benchmark](evidence/decision-model-benchmark.json) · [Live decision](evidence/live-decision-2026-12-05.json) |
+| Wallet-free judge view | `/demo` shows price, quote, session, models, risk, receipts | Playwright demo suite |
+| Fresh Hedera decision record | **ESCALATE** on #530; market qualified, models split, no reduction signed. Also a separate Robinhood HOLD record. | [Hedera seq 14](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14) · [seq 15](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15) · [Robinhood seq 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) |
+| Fresh Hedera settlement | Waits for the owner signature; not claimed | Position #530 live; #495 settlement labelled historical |
+| Stretch #57 paid signal | Not started; recorded x402 evidence remains available | [X402_SIGNAL.md](X402_SIGNAL.md) |
+
+The demo vault `0.0.11721194` is withdraw-only with no active mandate. The owner key is not in the repository. A fresh reduction needs the owner to arm the heartbeat and sign `approveReduction`; without that signature the recording shows the live HOLD and the earlier #495 settlement separately.
+
+## Freeze check (13:00–14:00 UTC)
+
+```sh
+git status --short
+npm ci --prefix packages/decision
+npm ci --prefix packages/dashboard
+npm test --prefix packages/decision
+npm run test:desk --prefix packages/dashboard
+npm run test:activity --prefix packages/dashboard
+NEXT_TELEMETRY_DISABLED=1 npm run next:build
+cd packages/dashboard && npx playwright test
+```
+
+Then verify the live endpoint from a clean server:
+
+```sh
+npm run start --prefix packages/dashboard -- --hostname 127.0.0.1 --port 3107
+curl -s 'http://127.0.0.1:3107/api/desk/demo/decision?size=0.001' | jq '{
+  status, outcome: .decision.outcome, gate: .decision.gate.reason,
+  votes: [.decision.models.votes[] | {id, choice, confidence}],
+  hedera: [.hedera.positions[] | {serial, transaction, inRange}]
+}'
+```
+
+The expected live result is `HOLD` with three model votes and position #530. If a source is down, the screen must show `UNAVAILABLE` or `HOLD`, never a zero or a fabricated fill.
+
+## Deployment check (14:00–15:00 UTC)
+
+1. Deploy the same commit to the HTTPS host.
+2. Set `OPENCODE_API_KEY` in the server environment only. Do not put it in a `NEXT_PUBLIC_*` variable.
+3. Open `/demo` in a fresh browser with no wallet or extension. Confirm:
+   - the reference, quote, session, timestamps and 6701 bps gap are visible;
+   - Jev, Luna and Gemini are HOLD;
+   - the independent risk verdict is visible;
+   - the #530 mint and the #495 reduction receipt open;
+   - the depeg and HIMS replay links are labelled as replays.
+4. Reload once during verification and confirm the same decision ID or a fresh decision ID with the same outcome.
+5. Check a 390 px mobile viewport and keyboard tab order.
+
+## Recording (15:00–16:15 UTC)
+
+Target 3:30, hard limit 4:00.
+
+| Time | Screen | Say |
+| --- | --- | --- |
+| 0:00–0:20 | `/demo` title | "Fixed-range LPs react late, and small LPs cannot staff a desk." |
+| 0:20–0:50 | Live decision cards | "This is the funded TSLA/USDG position. The reference is 405.33; the executable quote for 0.001 TSLA is 0.133682. The US market is closed, and the quote is 67% away from the benchmark." |
+| 0:50–1:25 | Model table + risk check | "Jev selects HOLD from the Quant menu. Luna and Gemini answer independently. The risk officer is deterministic and cannot be overridden by a model." |
+| 1:25–2:00 | Hedera decision #530 | "The Hedera market is qualified against Kraken USDC/USD as a labelled benchmark. The pool is 215 bps away, inside the 300 bps policy. Jev says HOLD; Luna and Gemini say ESCALATE. No reduction is signed." |
+| 2:00–2:30 | HCS + receipts | "The executor published the Hedera proposal and risk verdict as HCS sequences 14 and 15. Below that are the real trader swap, exact owner approval, and #495 reduction from the recorded run." |
+| 2:30–3:05 | Position #530 + funded desk | "The demo vault holds #530. The owner keeps custody; the executor is restricted. A fresh reduction waits for the owner heartbeat and exact signature." |
+| 3:05–3:30 | Policy controls + model benchmark | "A fresh reference can pass; a closed market, stale feed, or 2% divergence fails closed. All three models passed the stale-price smoke test." |
+| 3:30–3:45 | Replay links + close | "The depeg and HIMS cases are replay, labelled separately. The public record and the benchmark are in the repo." |
+
+Record one clean take, then a backup take with the live endpoint pre-warmed (the decision cache is 30 seconds). Keep the browser zoom at 100% and hide bookmarks.
+
+## Submit (16:15–17:00 UTC)
+
+1. Upload the video.
+2. Open the Hacker Dashboard.
+3. Select **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
+4. Paste the repository URL and the video URL.
+5. Link the README, [LIVE_DECISION.md](LIVE_DECISION.md), the model benchmark, and the #530 receipt.
+6. Confirm the submission before 17:00 UTC and save the confirmation.
+
+## If the owner signs before recording
+
+1. Owner opens `/demo/funding`, arms the heartbeat, and approves the exact mint or reduction terms.
+2. Restricted executor runs with `MAKERMIND_EXECUTOR_ID` and `MAKERMIND_EXECUTOR_KEY`.
+3. Reconcile the receipt and capture the decision ID, owner approval, HCS sequence, and HashScan link.
+4. Replace the HOLD paragraph in the script with the fresh decision and keep the #495 settlement labelled historical.

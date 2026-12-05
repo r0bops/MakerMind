@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-05T13:39:10.671Z",
+  "mode": "fresh-signed-hold",
+  "topic": "0.0.11720113",
+  "decisionId": "desk:5b0f1e31c64b5d904d3454485bc97fd2a768c0cb867c1080c072a54cc08d2ad1",
+  "owner": "0.0.11720073",
+  "vault": "0.0.11721194",
+  "executor": "0.0.11719995",
+  "outcome": "HOLD",
+  "reason": "Jev selected HOLD with 0.97 confidence; 2 independent models agreed.",
+  "records": [
+    {
+      "type": "PROPOSAL",
+      "sequence": "12",
+      "transactionId": "0.0.11719995@1796477942.144830118",
+      "payer": "0.0.11719995",
+      "consensusTimestamp": "1796477946.143185732",
+      "mirror": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12",
+      "hashscan": "https://hashscan.io/testnet/transaction/0.0.11719995-1796477942-144830118"
+    },
+    {
+      "type": "RISK_VERDICT",
+      "sequence": "13",
+      "transactionId": "0.0.11719995@1796477943.609971683",
+      "payer": "0.0.11719995",
+      "consensusTimestamp": "1796477946.983240596",
+      "mirror": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/13",
+      "hashscan": "https://hashscan.io/testnet/transaction/0.0.11719995-1796477943-609971683"
+    }
+  ]
+}

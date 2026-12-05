@@ -8,9 +8,9 @@ const tokenIn = hexAddress(market.base);
 const tokenOut = hexAddress(market.quote);
 const router = hexAddress(ROUTER);
 const tokenAbi = new Interface([
-  'function balanceOf(address owner) view returns (uint256)',
-  'function allowance(address owner,address spender) view returns (uint256)',
-  'function approve(address spender,uint256 amount) returns (bool)',
+  'function balanceOf(address owner) view returns(uint256)',
+  'function allowance(address owner,address spender) view returns(uint256)',
+  'function approve(address spender,uint256 amount) returns(bool)',
 ]);
 const routerAbi = new Interface([
   'function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256)',
@@ -18,12 +18,15 @@ const routerAbi = new Interface([
 
 export async function prepareDemoSwap() {
   const [chain, head] = await Promise.all([rpc('eth_chainId', []), rpc('eth_getBlockByNumber', ['latest', false])]);
-  if (chain !== '0x128' || !head?.timestamp) throw new Error('The Hedera testnet quote is unavailable.');
+  if (chain !== '0x128' || !head?.timestamp || !head?.number) throw new Error('The Hedera testnet quote is unavailable.');
   const [[balance], [allowance]] = await Promise.all([
     call(tokenIn, tokenAbi, 'balanceOf', [market.wallet], {}, head.number),
     call(tokenIn, tokenAbi, 'allowance', [market.wallet, router], {}, head.number),
   ]);
-  const base = { account: market.operator, wallet: market.wallet, pool: market.poolId, amount: formatRaw(size, 6) };
+  const base = {
+    account: market.operator, wallet: market.wallet, pool: market.poolId, amount: formatRaw(size, 6),
+    pair: 'mmrUSDC / mmrUSD', quoteBlock: head.number, quoteObservedAt: Number(head.timestamp),
+  };
   if (balance < size) return { ...base, status: 'needs-tokens', balance: formatRaw(balance, 6) };
   if (allowance !== size) return {
     ...base, status: 'ready',
@@ -37,6 +40,7 @@ export async function prepareDemoSwap() {
   if (terms[6] <= 0n) throw new Error('The pool cannot fill the demo swap.');
   return {
     ...base, status: 'ready', quote: formatRaw(quote, 6), minimum: formatRaw(terms[6], 6),
+    quoteRay: quote.toString(), minimumRay: terms[6].toString(), deadline: Number(deadline),
     action: { kind: 'swap', label: 'Swap 0.5 mmrUSDC', to: router, gas: toQuantity(2_600_000),
       data: routerAbi.encodeFunctionData('exactInputSingle', [terms]) },
   };

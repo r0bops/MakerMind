@@ -1,0 +1,207 @@
+#!/usr/bin/env node
+// Read-only qualification for the Hedera testnet market used by the live
+// decision path. It resolves the exact venue identities, checks the funded vault
+// position, quotes the configured trade size through the SaucerSwap router, and
+// validates the executable quote against Kraken's independent USDC/USD reference.
+//
+//   node packages/decision/qualify-hedera-market.mjs [report.json]
+//
+// No private key is read. The command exits non-zero only when the market gate
+// fails; an inactive vault heartbeat is reported separately as an owner action.
+import { writeFileSync } from 'node:fs';
+import { Interface, formatUnits, parseUnits } from 'ethers';
+import { formatRaw } from './uniswap-math.mjs';
+import { formatPrice, priceForSqrt } from './pool-price.mjs';
+import { hederaAddress, marketDigest, qualifyHederaMarket, quotePriceBaseUnits, readCustody,
+  resolveMarketConfig, REJECTED_WHBAR_POOL, VERIFIED_MARKET } from './hedera-market.mjs';
+import { call, hexAddress, mirror, rpc } from './testnet-market-replay.mjs';
+import { readDemoPositionsAt } from './hedera-demo-position.mjs';
+
+const ROUTER_ABI = new Interface([
+  'function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256)',
+]);
+const POOL_ABI = new Interface([
+  'function slot0() view returns(uint160,int24,uint16,uint16,uint16,uint8,bool)',
+  'function token0() view returns(address)',
+  'function token1() view returns(address)',
+  'function fee() view returns(uint24)',
+]);
+const KRAKEN = 'https://api.kraken.com/0/public/Ticker';
+const WBAR_POOL = REJECTED_WHBAR_POOL.id;
+const WBAR_USDC = '0.0.5449';
+const WBAR = '0.0.15058';
+const WBAR_USDC_DECIMALS = 6;
+const WBAR_DECIMALS = 8;
+
+const iso = (seconds) => new Date(Number(seconds) * 1000).toISOString();
+const must = (condition, message) => { if (!condition) throw new Error(message); };
+
+async function ticker(pair) {
+  const response = await fetch(`${KRAKEN}?pair=${pair}`, { signal: AbortSignal.timeout(8_000),
+    headers: { accept: 'application/json', 'user-agent': 'makermind/1.0' } });
+  must(response.ok, `Kraken returned HTTP ${response.status}`);
+  const body = await response.json();
+  must(!body?.error?.length, `Kraken error: ${body.error?.join(', ')}`);
+  const row = body.result?.[pair] ?? Object.values(body.result ?? {})[0];
+  must(row?.a?.[0] && row?.b?.[0], `Kraken returned no ${pair} quote`);
+  const ask = parseUnits(row.a[0], 8);
+  const bid = parseUnits(row.b[0], 8);
+  must(ask >= bid, `Kraken ${pair} ask is below its bid`);
+  return { pair, ask, bid, mid: (ask + bid) / 2n, observedAt: Math.floor(Date.now() / 1000) };
+}
+
+function referenceFrom(quote) {
+  return {
+    source: VERIFIED_MARKET.reference.source,
+    kind: VERIFIED_MARKET.reference.kind,
+    mapping: VERIFIED_MARKET.reference.mapping,
+    url: VERIFIED_MARKET.reference.url,
+    pair: 'USDC/USD',
+    priceBaseUnits: quote.mid.toString(),
+    price: formatPrice(quote.mid),
+    observedAt: quote.observedAt,
+    snapshot: `kraken:USDCUSD:${iso(quote.observedAt)}`,
+    bid: formatPrice(quote.bid),
+    ask: formatPrice(quote.ask),
+  };
+}
+
+async function rejectedWhbarEvidence(block) {
+  const [slot0, token0, token1, fee, hbar] = await Promise.all([
+    call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'slot0', [], {}, block.number),
+    call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'token0', [], {}, block.number),
+    call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'token1', [], {}, block.number),
+    call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'fee', [], {}, block.number),
+    ticker('HBARUSD'),
+  ]);
+  const base = token0[0].toLowerCase() === hexAddress(WBAR_USDC).toLowerCase() ? WBAR_USDC : WBAR;
+  const quote = base === WBAR_USDC ? WBAR : WBAR_USDC;
+  const baseDecimals = base === WBAR_USDC ? WBAR_USDC_DECIMALS : WBAR_DECIMALS;
+  const quoteDecimals = quote === WBAR_USDC ? WBAR_USDC_DECIMALS : WBAR_DECIMALS;
+  const raw = priceForSqrt(slot0[0], base === WBAR_USDC);
+  const humanScaled8 = raw * 10n ** BigInt(baseDecimals) / 10n ** BigInt(quoteDecimals);
+  const usdcPerWhbar = humanScaled8 === 0n ? null : 10n ** 16n / humanScaled8;
+  const observedUsdcPerWhbar = usdcPerWhbar == null ? null : formatPrice(usdcPerWhbar);
+  return {
+    ...REJECTED_WHBAR_POOL,
+    block: String(BigInt(block.number)),
+    observedAt: iso(block.timestamp),
+    token0: token0[0], token1: token1[0], fee: Number(fee[0]),
+    observedUsdcPerWhbar,
+    referenceUsdPerHbar: formatPrice(hbar.mid),
+    reference: { source: 'kraken:HBARUSD', observedAt: hbar.observedAt, priceBaseUnits: hbar.mid.toString(), pair: 'HBAR/USD' },
+    verdict: 'REJECTED',
+  };
+}
+
+async function main() {
+  const [chain, head] = await Promise.all([rpc('eth_chainId', []), rpc('eth_getBlockByNumber', ['latest', false])]);
+  must(chain === '0x128', 'Hedera testnet (chain 296) is required');
+  must(head?.number && head?.hash && head?.timestamp, 'Hedera testnet did not return a complete head block');
+  const block = { number: head.number, hash: head.hash, timestamp: head.timestamp };
+  const decisionAt = Math.floor(Date.now() / 1000);
+  const config = VERIFIED_MARKET;
+
+  const [usdc, resolved, demo, gasPrice, balance] = await Promise.all([
+    ticker('USDCUSD'), resolveMarketConfig({ config, readCall: call, query: mirror, block }),
+    readDemoPositionsAt({ ...head, timestamp: head.timestamp }, { poolSlot: null }),
+    rpc('eth_gasPrice', []), rpc('eth_getBalance', [config.trader.wallet, 'latest']),
+  ]);
+  const active = demo.positions?.[0];
+  must(demo.status === 'live' && active, `The funded vault position is ${demo.status}; a live custody read is required`);
+  const custody = await readCustody({ config, serial: active.serial, readCall: call, query: mirror, block });
+
+  const deadline = BigInt(head.timestamp) + 120n;
+  const terms = [hederaAddress(config.base.id), hederaAddress(config.quote.id), config.venue.fee,
+    config.trader.wallet, deadline, BigInt(config.quoteSizeBaseUnits), 0n, 0n];
+  const [amountOut] = await call(config.venue.routerAddress, ROUTER_ABI, 'exactInputSingle', [terms],
+    { from: config.trader.wallet }, head.number);
+  must(amountOut > 0n, 'The SaucerSwap router returned no output for the configured size');
+  const minimumOut = amountOut * 99n / 100n;
+  terms[6] = minimumOut;
+  const quote = {
+    source: 'saucerswap-v2-quote',
+    venue: 'SaucerSwap V2',
+    router: config.venue.router,
+    routerAddress: config.venue.routerAddress,
+    pool: config.venue.pool,
+    poolAddress: config.venue.poolAddress,
+    block: String(BigInt(head.number)),
+    blockHash: head.hash,
+    observedAt: Number(head.timestamp),
+    snapshot: `${head.hash}:${config.quoteSizeBaseUnits}`,
+    sizeBaseUnits: config.quoteSizeBaseUnits,
+    amountIn: config.quoteSizeBaseUnits,
+    amountOut: amountOut.toString(),
+    amountOutFormatted: formatRaw(amountOut, config.quote.decimals),
+    minimumOut: minimumOut.toString(),
+    minimumOutFormatted: formatRaw(minimumOut, config.quote.decimals),
+    tokenIn: hederaAddress(config.base.id),
+    tokenOut: hederaAddress(config.quote.id),
+    fee: config.venue.fee,
+    recipient: config.trader.wallet,
+    deadline: Number(deadline),
+    priceBaseUnits: quotePriceBaseUnits({ amountIn: BigInt(config.quoteSizeBaseUnits), amountOut,
+      baseDecimals: config.base.decimals, quoteDecimals: config.quote.decimals }).toString(),
+    price: formatPrice(quotePriceBaseUnits({ amountIn: BigInt(config.quoteSizeBaseUnits), amountOut,
+      baseDecimals: config.base.decimals, quoteDecimals: config.quote.decimals })),
+    calldata: ROUTER_ABI.encodeFunctionData('exactInputSingle', [terms]),
+    maxHbarFeeTinybars: (BigInt(gasPrice) * 2_600_000n / 10_000_000_000n).toString(),
+    gas: '2600000',
+    gasPriceWei: BigInt(gasPrice).toString(),
+    traderBalanceWei: BigInt(balance).toString(),
+  };
+  const reference = referenceFrom(usdc);
+  const qualification = qualifyHederaMarket({ config, resolved, custody, quote, reference, decisionAt, now: decisionAt });
+  const rejected = await rejectedWhbarEvidence(block);
+  const report = {
+    schemaVersion: 1,
+    evidenceClass: 'live-read',
+    network: { name: 'Hedera testnet', chainId: 296, mirror: 'https://testnet.mirrornode.hedera.com/api/v1',
+      rpc: 'https://testnet.hashio.io/api' },
+    capturedAt: new Date().toISOString(),
+    market: { id: config.id, digest: marketDigest(config), config },
+    block: { number: String(BigInt(head.number)), hash: head.hash, timestamp: iso(head.timestamp) },
+    reference,
+    resolved,
+    custody: {
+      ...custody,
+      amounts: active.amounts,
+      inRange: active.inRange,
+      transaction: active.transaction,
+      asOf: demo.asOf,
+    },
+    quote,
+    fee: {
+      gas: quote.gas, gasPriceWei: quote.gasPriceWei,
+      maxHbarFeeTinybars: quote.maxHbarFeeTinybars,
+      traderBalanceWei: quote.traderBalanceWei,
+      traderBalanceHbar: formatUnits(BigInt(balance), 18),
+      budgetTinybars: config.maxHbarFeeTinybars,
+    },
+    qualification,
+    rejected,
+    checks: {
+      marketEligible: qualification.eligible,
+      executionReady: qualification.executionReady,
+      ownerAction: qualification.executionReason === 'HEARTBEAT_INACTIVE'
+        ? { required: true, action: 'startHeartbeat(600)', from: config.vault.owner, to: hederaAddress(config.vault.id),
+          note: 'The funded position stays in owner custody. The owner re-arms the vault before the restricted executor can take new risk.' }
+        : null,
+    },
+  };
+  const output = process.argv[2];
+  if (output) {
+    writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { mode: 0o644 });
+    console.log(`Wrote ${output}`);
+  } else console.log(JSON.stringify(report, null, 2));
+  if (!qualification.eligible) {
+    console.error(`Market gate failed: ${qualification.reason}`);
+    process.exitCode = 1;
+  }
+}
+
+main().catch((error) => {
+  console.error(error.status?.toString() ?? error.message);
+  process.exitCode = 1;
+});

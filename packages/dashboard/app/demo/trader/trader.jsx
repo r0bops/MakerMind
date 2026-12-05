@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Logo, PoweredByHedera, fonts } from '../../brand';
+import { preflightHederaSigning } from '../../../../decision/hedera-fee.mjs';
 import { confirmReceipt, connectBrowserWallet } from '../../../lib/wallet';
 
 const hashPattern = /^0x[0-9a-f]{64}$/i;
@@ -39,7 +40,7 @@ export default function Trader() {
     if (receipt.status === 'pending') return;
     try { localStorage.removeItem(journal); } catch { /* The receipt remains in this tab. */ }
     setPending(null);
-    if (receipt.status === 'failed') { setError('The trader transaction failed.'); return; }
+    if (receipt.status === 'failed') { setError('The trader transaction failed. Review the receipt before trying again.'); return; }
     if (transaction.kind === 'swap') setSettled(transaction.hash);
     else await refresh();
   }
@@ -48,6 +49,7 @@ export default function Trader() {
     setBusy(true);
     setError('');
     try {
+      if (pending) throw new Error('Resolve the pending trader transaction before submitting another swap.');
       if (!wallet) {
         const connected = await connectBrowserWallet();
         if (connected.address.toLowerCase() !== plan.wallet.toLowerCase()) throw new Error('Select the demo trader wallet.');
@@ -55,18 +57,35 @@ export default function Trader() {
         return;
       }
       const updated = await refresh();
-      if (!updated?.action || updated.action.data !== plan.action.data || updated.action.to !== plan.action.to) {
-        throw new Error('The swap quote changed. Review the updated terms.');
+      if (!updated?.action || updated.action.data !== plan.action.data || updated.action.to !== plan.action.to
+        || updated.action.gas !== plan.action.gas || updated.deadline !== plan.deadline
+        || updated.quoteRay !== plan.quoteRay || updated.minimumRay !== plan.minimumRay) {
+        throw new Error('The swap quote changed. Review the updated terms before signing.');
       }
       const { provider, address } = wallet;
-      const [chain, [selected]] = await Promise.all([
+      const [chain, [selected], gasPrice, balance, head] = await Promise.all([
         provider.request({ method: 'eth_chainId' }), provider.request({ method: 'eth_accounts' }),
+        provider.request({ method: 'eth_gasPrice' }),
+        provider.request({ method: 'eth_getBalance', params: [address, 'latest'] }),
+        provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }),
       ]);
-      if (BigInt(chain) !== 296n || selected?.toLowerCase() !== updated.wallet.toLowerCase() || address.toLowerCase() !== updated.wallet.toLowerCase()) {
-        throw new Error('Select the demo trader on Hedera testnet.');
+      if (updated.action.kind === 'swap' && (!updated.deadline || !head?.timestamp)) {
+        throw new Error('The swap deadline is unavailable. Refresh the quote before signing.');
       }
+      const fee = preflightHederaSigning({
+        chainId: chain, accounts: [selected], address, expectedSigner: updated.wallet,
+        gas: updated.action.gas, gasPrice, value: '0x0', balance,
+        deadline: updated.action.kind === 'swap' ? updated.deadline : null,
+        headTimestamp: head?.timestamp,
+      });
       const { to, data, gas, kind } = updated.action;
-      const hash = await provider.request({ method: 'eth_sendTransaction', params: [{ from: address, to, data, gas, value: '0x0' }] });
+      let hash;
+      try {
+        hash = await provider.request({ method: 'eth_sendTransaction', params: [{ from: address, to, data,
+          gas: fee.gas, value: fee.value, maxFeePerGas: fee.maxFeePerGas, maxPriorityFeePerGas: fee.maxPriorityFeePerGas }] });
+      } catch (reason) {
+        throw new Error(`The wallet or Hedera relay rejected the ${kind === 'swap' ? 'swap' : 'allowance'}: ${reason?.message ?? String(reason)}`);
+      }
       if (!hashPattern.test(hash)) throw new Error('The wallet did not return a transaction hash.');
       const transaction = { hash, kind };
       setPending(transaction);
@@ -96,7 +115,8 @@ export default function Trader() {
           <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await check(pending); } finally { setBusy(false); } }}>Check receipt</button>
         </p> : plan.status === 'ready' ? <>
           <h2>{plan.action.label}</h2>
-          {plan.quote && <p>Quoted <strong>{plan.quote} mmrUSD</strong> · Minimum <strong>{plan.minimum} mmrUSD</strong></p>}
+          {plan.quote && <p>Quoted <strong>{plan.quote} mmrUSD</strong> · Minimum <strong>{plan.minimum} mmrUSD</strong>
+            {plan.deadline && <> · Expires {new Date(plan.deadline * 1000).toLocaleTimeString()}</>}</p>}
           <button type="button" disabled={busy} onClick={perform}>{wallet ? 'Review in MetaMask' : 'Connect trader wallet'}</button>
         </> : <p>The trader has {plan.balance} mmrUSDC. The swap needs 0.5 mmrUSDC.</p>}
         {!pending && !settled && <p><button className="demo-secondary" type="button" disabled={busy} onClick={refresh}>Refresh quote</button></p>}

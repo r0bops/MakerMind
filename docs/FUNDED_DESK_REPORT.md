@@ -27,6 +27,22 @@ The desk shows three separate views on `/desk`:
 
 [Vault](https://hashscan.io/testnet/contract/0.0.11721019) · [Mint](https://hashscan.io/testnet/transaction/0x1808d37d1bbaeb276e732440a9f93bb1c87402aac749103714a2e5a296cad035) · [Reduction](https://hashscan.io/testnet/transaction/0xe0ffd9ca43a1d206e2ca481649f8081e6232a7f4aed9b018c0df595ef58eaed0) · [Withdrawal](https://hashscan.io/testnet/transaction/0xe1025a63fb6db73e6c3773b7f753b2c51fa155e61dbf00ff581b78e6a3d35801) · [HCS receipt](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/10) · [NFT](https://testnet.mirrornode.hedera.com/api/v1/tokens/0.0.1310436/nfts/493)
 
+## Demo vault position #530
+
+The `/demo` walkthrough uses a second SaucerSwap position in the dedicated demo vault:
+
+| Field | Value |
+| --- | --- |
+| Vault / owner | `0.0.11721194` / `0.0.11720073` |
+| Restricted executor | `0.0.11719995` |
+| Position NFT | collection `0.0.1310436`, serial `530` |
+| Tokens | mmrUSDC `0.0.11721057`, mmrUSD `0.0.11721058` |
+| Fee / ticks | `3000` · lower `-420`, upper `420` |
+| Mint receipt | block `43962400`, tx `0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92`, executor `0.0.11719995` |
+| Current read | `4.525154` mmrUSDC + `4.872416` mmrUSD, liquidity `226231396`, in range |
+
+The vault reports `withdrawOnly = true` and no active standing mandate. The owner must sign a fresh heartbeat and the exact action terms before a new reduction can execute. [Mint](https://hashscan.io/testnet/transaction/0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92) · [NFT](https://testnet.mirrornode.hedera.com/api/v1/tokens/0.0.1310436/nfts/530) · [Vault](https://hashscan.io/testnet/contract/0.0.11721194)
+
 ## How the SaucerSwap read works
 
 1. `eth_chainId` must be `296` (Hedera testnet).

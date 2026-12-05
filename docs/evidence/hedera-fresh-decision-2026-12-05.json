@@ -1,0 +1,296 @@
+{
+  "schemaVersion": 1,
+  "kind": "hedera-position-decision",
+  "capturedAt": "2026-12-05T13:45:18.069Z",
+  "decisionId": "desk:a8e2386d8d842a10eecf451b278c490c85cfdb3d9c881f0e4c111d24681006e4",
+  "outcome": "ESCALATE",
+  "market": {
+    "id": "hedera-testnet-mmr-stable-v1",
+    "digest": "adf4eadbf1dc008629338d61ffe94a62e661dd647f058d73af377fcf7f45f712",
+    "label": "mmrUSDC/mmrUSD labelled Kraken USDC/USD benchmark"
+  },
+  "network": "hedera:testnet",
+  "block": {
+    "number": "43964532",
+    "hash": "0xab3b34c9d0c87763d882365aca5e99d2e3b41306c745937c435311304eb8c7f7",
+    "timestamp": "2026-12-05T13:45:09.000Z"
+  },
+  "reference": {
+    "source": "kraken:USDCUSD",
+    "kind": "benchmark",
+    "mapping": "mmrUSDC and mmrUSD are test stables mapped at par to USDC/USD. The reference is a labelled benchmark for the mock pair.",
+    "url": "https://api.kraken.com/0/public/Ticker?pair=USDCUSD",
+    "pair": "USDC/USD",
+    "priceBaseUnits": "99985000",
+    "price": "0.99985000",
+    "observedAt": 1796478314,
+    "snapshot": "kraken:USDCUSD:2026-12-05T13:45:14.000Z",
+    "bid": "0.99980000",
+    "ask": "0.99990000"
+  },
+  "pool": {
+    "id": "0.0.11721059",
+    "address": "0xe2dB1910D1e276c7A0213Af9920e3d1fa5F94458",
+    "token0": "0x0000000000000000000000000000000000b2D961",
+    "token1": "0x0000000000000000000000000000000000b2D962",
+    "fee": 3000,
+    "tickSpacing": 60,
+    "sqrtPriceX96": "78362790421052240716815332351",
+    "tick": -220,
+    "liquidity": "865229109",
+    "price": "0.97827423",
+    "priceBaseUnits": "97827423",
+    "divergenceBps": 215
+  },
+  "position": {
+    "serial": "530",
+    "amounts": [
+      "4.525154",
+      "4.872416"
+    ],
+    "inRange": true,
+    "transaction": "0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92",
+    "liquidity": "226231396"
+  },
+  "vault": {
+    "id": "0.0.11721194",
+    "address": "0x0000000000000000000000000000000000b2d9ea",
+    "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+    "executor": "0x101fD4C684BC79cD8D132643Db00CCB9Aadd1ef2",
+    "ownerVerified": true,
+    "executorVerified": true,
+    "withdrawOnly": true,
+    "heartbeatDeadline": "0",
+    "token0": "0x0000000000000000000000000000000000b2D961",
+    "token1": "0x0000000000000000000000000000000000b2D962",
+    "positionNft": "0x000000000000000000000000000000000013feE4",
+    "positionManager": "0x000000000000000000000000000000000013F618"
+  },
+  "qualification": {
+    "status": "QUALIFIED",
+    "eligible": true,
+    "executionReady": false,
+    "reason": null,
+    "executionReason": "HEARTBEAT_INACTIVE",
+    "checks": [
+      "REFERENCE_GATE"
+    ],
+    "snapshot": "d11843f67ec661cd1bcfb957ec3eaa321d9805b473c4f3c76eb8e46b5c309939",
+    "policy": {
+      "maxReferenceAgeSeconds": 120,
+      "maxQuoteAgeSeconds": 120,
+      "maxDecisionBlockAgeSeconds": 120,
+      "maxDivergenceBps": 300,
+      "maxQuoteImpactBps": 80,
+      "minPoolLiquidity": "100000000",
+      "minSigningWindowSeconds": 15
+    }
+  },
+  "candidates": [
+    {
+      "id": "HOLD",
+      "label": "Hold position #530",
+      "description": "Keep all liquidity. The executable pool price is 215 bps below the labelled Kraken USDC/USD benchmark.",
+      "eligible": true,
+      "score": "0",
+      "reason": null
+    },
+    {
+      "id": "REDUCE_25",
+      "label": "Reduce #530 by 25%",
+      "description": "Remove 56557849 liquidity units and collect about 1.131288 mmrUSDC + 1.218104 mmrUSD. Score versus the benchmark: -24409.",
+      "eligible": true,
+      "score": "-24409",
+      "reason": null,
+      "terms": {
+        "liquidity": "56557849",
+        "amount0": "1131288",
+        "amount1": "1218104",
+        "min0": "1119975",
+        "min1": "1205922",
+        "score": "-24409"
+      }
+    },
+    {
+      "id": "REDUCE_50",
+      "label": "Reduce #530 by 50%",
+      "description": "Remove 113115698 liquidity units and collect about 2.262577 mmrUSDC + 2.436208 mmrUSD. Score versus the benchmark: -48817.",
+      "eligible": true,
+      "score": "-48817",
+      "reason": null,
+      "terms": {
+        "liquidity": "113115698",
+        "amount0": "2262577",
+        "amount1": "2436208",
+        "min0": "2239951",
+        "min1": "2411845",
+        "score": "-48817"
+      }
+    },
+    {
+      "id": "ESCALATE",
+      "label": "Escalate to the owner",
+      "description": "Ask the owner for a decision because the benchmark and executable price disagree.",
+      "eligible": true,
+      "score": null,
+      "reason": null
+    }
+  ],
+  "models": {
+    "promptVersion": "makermind-decision-v1",
+    "votes": [
+      {
+        "id": "jev",
+        "label": "Jev 1.14",
+        "model": "jev-1.14",
+        "role": "selector",
+        "status": "ok",
+        "choice": "HOLD",
+        "confidence": 0.29,
+        "executeProbability": 0.67,
+        "probabilities": {
+          "HOLD": 0.47,
+          "REDUCE_25": 0.04,
+          "REDUCE_50": 0.02,
+          "ESCALATE": 0.47
+        },
+        "latencyMs": 376,
+        "usage": {
+          "input_tokens": 1654,
+          "output_tokens": 75,
+          "cost": 0,
+          "opencode": {
+            "billing_source": "go",
+            "list_cost": 0.00006947,
+            "allowance": 0.00041681,
+            "tokens": {
+              "input": 1654,
+              "output": 75,
+              "reasoning": 0,
+              "cache_read": 0,
+              "cache_write_5m": 0,
+              "cache_write_1h": 0
+            }
+          }
+        },
+        "inputDigest": "199f8afd28215dbc47acbf2ac4d673be7c997d65e70c2395c03b818d11c9c7c8"
+      },
+      {
+        "id": "luna",
+        "label": "Luna Decision",
+        "model": "gpt-6-luna-decision",
+        "role": "reviewer",
+        "status": "ok",
+        "choice": "ESCALATE",
+        "confidence": 0.76,
+        "executeProbability": 0.75,
+        "probabilities": {
+          "HOLD": 0.13,
+          "REDUCE_25": 0.04,
+          "REDUCE_50": 0.01,
+          "ESCALATE": 0.82
+        },
+        "latencyMs": 606,
+        "usage": {
+          "input_tokens": 1234,
+          "output_tokens": 0,
+          "cost": 0,
+          "opencode": {
+            "billing_source": "go",
+            "list_cost": 0.0001234,
+            "allowance": 0.0007404,
+            "tokens": {
+              "input": 1234,
+              "output": 0,
+              "reasoning": 0,
+              "cache_read": 0,
+              "cache_write_5m": 0,
+              "cache_write_1h": 0
+            }
+          }
+        },
+        "inputDigest": "22899de29c97f7b6938f3054523a531b00be6ee61735e57f96116e614766b079"
+      },
+      {
+        "id": "gemini",
+        "label": "Gemini Decision",
+        "model": "gemini-decision-1",
+        "role": "reviewer",
+        "status": "ok",
+        "choice": "ESCALATE",
+        "confidence": 0.6330028350946496,
+        "executeProbability": 0.854719791843117,
+        "probabilities": {
+          "REDUCE_50": 0.02813854052590893,
+          "ESCALATE": 0.6330028350946496,
+          "REDUCE_25": 0.037214283227217225,
+          "HOLD": 0.3016443411522242
+        },
+        "latencyMs": 393,
+        "usage": {
+          "input_tokens": 1414,
+          "output_tokens": 0,
+          "cost": 0,
+          "opencode": {
+            "billing_source": "go",
+            "list_cost": 0.0001414,
+            "allowance": 0.0008484,
+            "tokens": {
+              "input": 1414,
+              "output": 0,
+              "reasoning": 0,
+              "cache_read": 0,
+              "cache_write_5m": 0,
+              "cache_write_1h": 0
+            }
+          }
+        },
+        "inputDigest": "961f94ec42634582386cf7ab1ebe43372d4373ee0f2edb4f3110d8bd8aa705b9"
+      }
+    ],
+    "failures": [],
+    "majorityChoice": "ESCALATE",
+    "agreement": 0.6666666666666666,
+    "quorum": true
+  },
+  "risk": {
+    "verdict": "ESCALATE",
+    "independent": true,
+    "reason": "The models did not agree on a supported reduction, so no on-chain action is proposed."
+  },
+  "quant": {
+    "version": "quant-scoring-v1",
+    "files": [
+      "quant-scoring.mjs",
+      "holding-score.mjs"
+    ],
+    "sha256": "03dc75e936c21ba55c816f6eaf066db0ed1d9d2670b4c6c8b76cc20ffa266416",
+    "commit": "f22c9faea2623e0ced6cff274c932fde60c1f2b7"
+  },
+  "selected": {
+    "id": "ESCALATE",
+    "label": "Escalate to the owner",
+    "description": "Ask the owner for a decision because the benchmark and executable price disagree.",
+    "eligible": true,
+    "score": null,
+    "reason": null
+  },
+  "rejected": [
+    {
+      "id": "REDUCE_25",
+      "label": "Reduce #530 by 25%",
+      "score": "-24409"
+    },
+    {
+      "id": "REDUCE_50",
+      "label": "Reduce #530 by 50%",
+      "score": "-48817"
+    }
+  ],
+  "reasonedOutcome": "ESCALATE. The models did not agree on a supported reduction.",
+  "execution": {
+    "ownerApprovalRequired": false,
+    "settlement": "NONE",
+    "note": "Read-only decision; no vault action was signed."
+  }
+}

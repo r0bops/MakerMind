@@ -8,6 +8,27 @@ export function actionReference(plan) {
   return sha256({ network: plan.network, vault: plan.vault, nonce: plan.nonce, terms: plan.terms });
 }
 
+// The live executor binds the decision ID, candidate, calldata, score
+// fingerprint, snapshot digest and exact terms into one reference. This is a
+// new version so existing HCS-10 records remain verifiable with
+// actionReference().
+export function deskActionBinding(decision) {
+  return sha256({
+    v: 2,
+    decisionId: decision.id,
+    owner: decision.owner,
+    vault: decision.vault,
+    network: decision.network,
+    nonce: String(decision.terms?.nonce),
+    terms: decision.terms,
+    candidate: decision.candidate?.id ?? decision.proposal?.candidate?.id ?? null,
+    calldata: (decision.candidate?.calldata ?? decision.proposal?.calldata ?? '').toLowerCase() || null,
+    quant: decision.quant?.sha256 ?? decision.proposal?.quant?.sha256 ?? null,
+    evidenceDigest: decision.snapshotDigest ?? decision.snapshot?.digest ?? null,
+    expiresAt: decision.expiresAt ?? decision.proposal?.expiresAt ?? null,
+  });
+}
+
 async function mirror(path) {
   const response = await fetch(`${MIRROR}/${path}`, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error(`HCS-10 evidence unavailable for ${path}`);
@@ -73,23 +94,26 @@ export function readAgentMessage(message, connection) {
       message.payer_account_id === connection.risk) return data;
 }
 
-export async function readCoordination(plan, throughTimestamp) {
-  const connection = plan.coordination;
-  await verifyConnection(connection);
-
+async function topicMessages(connection, query = mirror, throughTimestamp) {
   const messages = [];
   let firstSequence = 1;
   for (;;) {
-    const listing = await mirror(`topics/${connection.topic}/messages?limit=100&order=asc&sequencenumber=gte:${firstSequence}`);
+    const listing = await query(`topics/${connection.topic}/messages?limit=100&order=asc&sequencenumber=gte:${firstSequence}`);
     messages.push(...listing.messages);
     if (!listing.links?.next) break;
     firstSequence = listing.messages.at(-1).sequence_number + 1;
   }
+  return messages.filter((message) => !throughTimestamp || message.consensus_timestamp <= throughTimestamp);
+}
+
+export async function readCoordination(plan, throughTimestamp, query = mirror) {
+  const connection = plan.coordination;
+  await verifyConnection(connection, query);
+  const messages = await topicMessages(connection, query, throughTimestamp);
   let proposal;
   let verdict;
   const action = actionReference(plan);
   for (const message of messages) {
-    if (throughTimestamp && message.consensus_timestamp > throughTimestamp) break;
     const data = readAgentMessage(message, connection);
     if (data?.action !== action) continue;
     if (data.type === 'PROPOSAL') {
@@ -99,4 +123,32 @@ export async function readCoordination(plan, throughTimestamp) {
     if (data.type === 'RISK_VERDICT' && proposal?.sequence === data.proposalSequence) verdict = { ...data, sequence: message.sequence_number };
   }
   return { proposal, verdict, topic: connection.topic };
+}
+
+// Read the Analyst proposal and Risk Officer verdict for one immutable desk
+// decision. Both messages must name the same decision ID and the same v2 action
+// binding. The actor is attached from the registered connection, not from the
+// message body, so a substituted operator ID cannot pass.
+export async function readDeskCoordination(decision, { query = mirror, throughTimestamp } = {}) {
+  const connection = decision?.coordination ?? decision?.proposal?.coordination;
+  if (!connection) throw new Error('No HCS-10 coordination record is bound to this decision');
+  await verifyConnection(connection, query);
+  const messages = await topicMessages(connection, query, throughTimestamp);
+  const action = deskActionBinding(decision);
+  let proposal;
+  let verdict;
+  for (const message of messages) {
+    const data = readAgentMessage(message, connection);
+    if (!data || data.decisionId !== decision.id || data.action !== action) continue;
+    if (data.type === 'PROPOSAL') {
+      proposal = { ...data, sequence: message.sequence_number,
+        actor: message.payer_account_id === connection.analyst ? connection.analyst : null };
+      verdict = undefined;
+    }
+    if (data.type === 'RISK_VERDICT' && proposal?.sequence === data.proposalSequence) {
+      verdict = { ...data, sequence: message.sequence_number,
+        actor: message.payer_account_id === connection.risk ? connection.risk : null };
+    }
+  }
+  return { proposal, verdict, topic: connection.topic, connection };
 }

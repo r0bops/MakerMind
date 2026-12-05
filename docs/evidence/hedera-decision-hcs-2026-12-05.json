@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-05T13:46:10.969Z",
+  "mode": "fresh-signed-hedera-decision",
+  "topic": "0.0.11720113",
+  "decisionId": "desk:a8e2386d8d842a10eecf451b278c490c85cfdb3d9c881f0e4c111d24681006e4",
+  "outcome": "ESCALATE",
+  "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+  "vault": "0.0.11721194",
+  "executor": "0.0.11719995",
+  "reason": "ESCALATE. The models did not agree on a supported reduction.",
+  "records": [
+    {
+      "type": "PROPOSAL",
+      "sequence": "14",
+      "transactionId": "0.0.11719995@1796478359.926862131",
+      "hashscan": "https://hashscan.io/testnet/transaction/0.0.11719995-1796478359-926862131",
+      "mirror": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14",
+      "payer": "0.0.11719995",
+      "consensusTimestamp": "1796478366.139521805"
+    },
+    {
+      "type": "RISK_VERDICT",
+      "sequence": "15",
+      "transactionId": "0.0.11719995@1796478360.936296180",
+      "hashscan": "https://hashscan.io/testnet/transaction/0.0.11719995-1796478360-936296180",
+      "mirror": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15",
+      "payer": "0.0.11719995",
+      "consensusTimestamp": "1796478366.919555314"
+    }
+  ]
+}

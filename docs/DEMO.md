@@ -18,6 +18,8 @@ Open `/onboard` and choose **Open testnet demo**. The walkthrough verifies the f
 
 **View funded positions** reads the demo vault's current SaucerSwap NFT custody, liquidity, and pool price at one Hedera block. The position uses native mock token balances alongside the desk's stable-unit total. If the Mirror Node index lags the chain, funding waits for custody confirmation before offering another mint.
 
+**Live market check** is the first section of `/demo`. It reads the Robinhood TSLA/USDG reference, the Kraken USDG/USD conversion, and a size-specific Uniswap v4 quote for NFT `1103185`. The session, provider time, last actual market observation, quote block, price gap, and policy limit stay visible. Jev selects from the Quant menu, Luna Decision and Gemini Decision answer independently, and a deterministic Risk Officer can veto. On 5 December 2026 the result is a live **HOLD**: the equity market is closed, the reference is older than the policy, and the executable quote is 6701 bps away from the benchmark. The recorded trader swap and owner-approved #495 settlement follow below, labelled as historical testnet evidence. [Live decision evidence](LIVE_DECISION.md)
+
 ## 1. What it shows
 
 Four capabilities, on one dashboard:

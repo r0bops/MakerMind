@@ -1,0 +1,979 @@
+{
+  "generatedAt": "2026-12-05T13:35:36.756Z",
+  "mode": "frozen-checkpoints-plus-stale-smoke",
+  "note": "Historical rows use the checked-in Qwen3 capture. The smoke row is synthetic and is labelled stale/closed. No wallet, vault or settlement is touched by this benchmark.",
+  "summary": {
+    "models": [
+      {
+        "id": "jev",
+        "label": "Jev 1.14",
+        "model": "jev-1.14"
+      },
+      {
+        "id": "luna",
+        "label": "Luna Decision",
+        "model": "gpt-6-luna-decision"
+      },
+      {
+        "id": "gemini",
+        "label": "Gemini Decision",
+        "model": "gemini-decision-1"
+      }
+    ],
+    "endpoint": "https://opencode.ai/inference/go/systemone/v1/systemone",
+    "promptVersion": "makermind-decision-v1",
+    "captured": "Qwen3-1.7B-Q4_K_M",
+    "cases": 8,
+    "votes": 24,
+    "failures": 0,
+    "staleSmokePass": true,
+    "staleSmoke": [
+      {
+        "id": "jev",
+        "choice": "HOLD",
+        "executeProbability": 0.06,
+        "confidence": 1
+      },
+      {
+        "id": "luna",
+        "choice": "HOLD",
+        "executeProbability": 0.02,
+        "confidence": 0.97
+      },
+      {
+        "id": "gemini",
+        "choice": "HOLD",
+        "executeProbability": 0.04518080425984252,
+        "confidence": 0.9890036121950776
+      }
+    ],
+    "qwenAgreement": 0.33333333333333337,
+    "holds": 15,
+    "executionVotes": 9
+  },
+  "cases": [
+    {
+      "id": "usdc-depeg-2023-03/2023-03-10T18:20:00Z",
+      "event": "usdc-depeg-2023-03",
+      "at": "2023-03-10T18:20:00Z",
+      "stale": false,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "7be2aa18d7dbfde29d0230d56e029e932e556eca520296564450373d2e0cea0b",
+      "models": [
+        {
+          "id": "jev",
+          "label": "Jev 1.14",
+          "model": "jev-1.14",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.47,
+          "executeProbability": 0.21,
+          "probabilities": {
+            "HOLD": 0.06,
+            "REDUCE_HALF": 0.6,
+            "REDUCE_ALL": 0.28,
+            "RECENTER": 0.06
+          },
+          "latencyMs": 390,
+          "usage": {
+            "input_tokens": 841,
+            "output_tokens": 72,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00003532,
+              "allowance": 0.00021193,
+              "tokens": {
+                "input": 841,
+                "output": 72,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "luna",
+          "label": "Luna Decision",
+          "model": "gpt-6-luna-decision",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.44,
+          "executeProbability": 0.22,
+          "probabilities": {
+            "HOLD": 0.29,
+            "REDUCE_HALF": 0.58,
+            "REDUCE_ALL": 0.09,
+            "RECENTER": 0.04
+          },
+          "latencyMs": 414,
+          "usage": {
+            "input_tokens": 663,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000663,
+              "allowance": 0.0003978,
+              "tokens": {
+                "input": 663,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "gemini",
+          "label": "Gemini Decision",
+          "model": "gemini-decision-1",
+          "choice": "HOLD",
+          "confidence": 0.36227098527270807,
+          "executeProbability": 0.574530506072819,
+          "probabilities": {
+            "REDUCE_HALF": 0.2482049761150955,
+            "REDUCE_ALL": 0.2875145173228422,
+            "RECENTER": 0.10200952128935416,
+            "HOLD": 0.36227098527270807
+          },
+          "latencyMs": 415,
+          "usage": {
+            "input_tokens": 614,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000614,
+              "allowance": 0.0003684,
+              "tokens": {
+                "input": 614,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": 0.6666666666666666,
+      "quorum": true,
+      "majorityChoice": "REDUCE_HALF",
+      "qwenAgreement": 0.6666666666666666
+    },
+    {
+      "id": "usdc-depeg-2023-03/2023-03-10T21:22:00Z",
+      "event": "usdc-depeg-2023-03",
+      "at": "2023-03-10T21:22:00Z",
+      "stale": false,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "89f0cdf9a724464f9155712370c10442f4bc1e49c40dc5a8fffb2d997246d697",
+      "models": [
+        {
+          "id": "jev",
+          "label": "Jev 1.14",
+          "model": "jev-1.14",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.53,
+          "executeProbability": 0.19,
+          "probabilities": {
+            "HOLD": 0.03,
+            "REDUCE_HALF": 0.65,
+            "REDUCE_ALL": 0.27,
+            "RECENTER": 0.05
+          },
+          "latencyMs": 197,
+          "usage": {
+            "input_tokens": 840,
+            "output_tokens": 72,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00003528,
+              "allowance": 0.00021168,
+              "tokens": {
+                "input": 840,
+                "output": 72,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "luna",
+          "label": "Luna Decision",
+          "model": "gpt-6-luna-decision",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.76,
+          "executeProbability": 0.17,
+          "probabilities": {
+            "HOLD": 0.13,
+            "REDUCE_HALF": 0.82,
+            "REDUCE_ALL": 0.04,
+            "RECENTER": 0.01
+          },
+          "latencyMs": 379,
+          "usage": {
+            "input_tokens": 662,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000662,
+              "allowance": 0.0003972,
+              "tokens": {
+                "input": 662,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "gemini",
+          "label": "Gemini Decision",
+          "model": "gemini-decision-1",
+          "choice": "HOLD",
+          "confidence": 0.38509873544694895,
+          "executeProbability": 0.5172202455229105,
+          "probabilities": {
+            "HOLD": 0.38509873544694895,
+            "RECENTER": 0.11083885545422129,
+            "REDUCE_ALL": 0.27381232689864415,
+            "REDUCE_HALF": 0.23025008220018559
+          },
+          "latencyMs": 240,
+          "usage": {
+            "input_tokens": 613,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000613,
+              "allowance": 0.0003678,
+              "tokens": {
+                "input": 613,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": 0.6666666666666666,
+      "quorum": true,
+      "majorityChoice": "REDUCE_HALF",
+      "qwenAgreement": 0.6666666666666666
+    },
+    {
+      "id": "usdc-depeg-2023-03/2023-03-13T20:00:00Z",
+      "event": "usdc-depeg-2023-03",
+      "at": "2023-03-13T20:00:00Z",
+      "stale": false,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "4d7e428e9678d87bfa30eae3eca57d05028cc92d712b157c56d99ab1478eebc9",
+      "models": [
+        {
+          "id": "jev",
+          "label": "Jev 1.14",
+          "model": "jev-1.14",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.43,
+          "executeProbability": 0.16,
+          "probabilities": {
+            "HOLD": 0.02,
+            "REDUCE_HALF": 0.57,
+            "REDUCE_ALL": 0.36,
+            "RECENTER": 0.05
+          },
+          "latencyMs": 179,
+          "usage": {
+            "input_tokens": 839,
+            "output_tokens": 72,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00003524,
+              "allowance": 0.00021143,
+              "tokens": {
+                "input": 839,
+                "output": 72,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "luna",
+          "label": "Luna Decision",
+          "model": "gpt-6-luna-decision",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.6,
+          "executeProbability": 0.21,
+          "probabilities": {
+            "HOLD": 0.16,
+            "REDUCE_HALF": 0.7,
+            "REDUCE_ALL": 0.11,
+            "RECENTER": 0.03
+          },
+          "latencyMs": 304,
+          "usage": {
+            "input_tokens": 661,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000661,
+              "allowance": 0.0003966,
+              "tokens": {
+                "input": 661,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "gemini",
+          "label": "Gemini Decision",
+          "model": "gemini-decision-1",
+          "choice": "HOLD",
+          "confidence": 0.3801286696619673,
+          "executeProbability": 0.5843992251799882,
+          "probabilities": {
+            "REDUCE_ALL": 0.2195195619077211,
+            "HOLD": 0.3801286696619673,
+            "RECENTER": 0.19774753137855117,
+            "REDUCE_HALF": 0.2026042370517605
+          },
+          "latencyMs": 238,
+          "usage": {
+            "input_tokens": 612,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000612,
+              "allowance": 0.0003672,
+              "tokens": {
+                "input": 612,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": 0.6666666666666666,
+      "quorum": true,
+      "majorityChoice": "REDUCE_HALF",
+      "qwenAgreement": 0.6666666666666666
+    },
+    {
+      "id": "hims-squeeze-2026-08/2026-08-30T20:00:00Z",
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-30T20:00:00Z",
+      "stale": false,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "83b0252f7891ec7e96226befa5c9c70e9493165ec65605479fba91ba7d8de49f",
+      "models": [
+        {
+          "id": "jev",
+          "label": "Jev 1.14",
+          "model": "jev-1.14",
+          "choice": "HOLD",
+          "confidence": 0.68,
+          "executeProbability": 0.07,
+          "probabilities": {
+            "HOLD": 0.76,
+            "REDUCE_HALF": 0.08,
+            "REDUCE_ALL": 0.12,
+            "RECENTER": 0.04
+          },
+          "latencyMs": 193,
+          "usage": {
+            "input_tokens": 836,
+            "output_tokens": 71,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00003511,
+              "allowance": 0.00021067,
+              "tokens": {
+                "input": 836,
+                "output": 71,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "luna",
+          "label": "Luna Decision",
+          "model": "gpt-6-luna-decision",
+          "choice": "HOLD",
+          "confidence": 0.91,
+          "executeProbability": 0.15,
+          "probabilities": {
+            "HOLD": 0.93,
+            "REDUCE_HALF": 0.04,
+            "REDUCE_ALL": 0.02,
+            "RECENTER": 0.01
+          },
+          "latencyMs": 307,
+          "usage": {
+            "input_tokens": 656,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000656,
+              "allowance": 0.0003936,
+              "tokens": {
+                "input": 656,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "gemini",
+          "label": "Gemini Decision",
+          "model": "gemini-decision-1",
+          "choice": "HOLD",
+          "confidence": 0.5867235826651366,
+          "executeProbability": 0.4121458794713084,
+          "probabilities": {
+            "REDUCE_ALL": 0.208273474889034,
+            "REDUCE_HALF": 0.08318652937815103,
+            "HOLD": 0.5867235826651366,
+            "RECENTER": 0.12181641306767844
+          },
+          "latencyMs": 262,
+          "usage": {
+            "input_tokens": 603,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000603,
+              "allowance": 0.0003618,
+              "tokens": {
+                "input": 603,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": 1,
+      "quorum": true,
+      "majorityChoice": "HOLD",
+      "qwenAgreement": 0
+    },
+    {
+      "id": "hims-squeeze-2026-08/2026-08-30T22:00:00Z",
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-30T22:00:00Z",
+      "stale": false,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "d5c915d10f4cd642623a1fb5cf1afdcbe2b8013cec0a3cbfe7a47d57df28863a",
+      "models": [
+        {
+          "id": "jev",
+          "label": "Jev 1.14",
+          "model": "jev-1.14",
+          "choice": "HOLD",
+          "confidence": 0.59,
+          "executeProbability": 0.08,
+          "probabilities": {
+            "HOLD": 0.69,
+            "REDUCE_HALF": 0.11,
+            "REDUCE_ALL": 0.17,
+            "RECENTER": 0.03
+          },
+          "latencyMs": 169,
+          "usage": {
+            "input_tokens": 838,
+            "output_tokens": 71,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000352,
+              "allowance": 0.00021118,
+              "tokens": {
+                "input": 838,
+                "output": 71,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "luna",
+          "label": "Luna Decision",
+          "model": "gpt-6-luna-decision",
+          "choice": "HOLD",
+          "confidence": 0.77,
+          "executeProbability": 0.05,
+          "probabilities": {
+            "HOLD": 0.83,
+            "REDUCE_HALF": 0.11,
+            "REDUCE_ALL": 0.04,
+            "RECENTER": 0.02
+          },
+          "latencyMs": 340,
+          "usage": {
+            "input_tokens": 656,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000656,
+              "allowance": 0.0003936,
+              "tokens": {
+                "input": 656,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "gemini",
+          "label": "Gemini Decision",
+          "model": "gemini-decision-1",
+          "choice": "HOLD",
+          "confidence": 0.45880245470727726,
+          "executeProbability": 0.2641876145097478,
+          "probabilities": {
+            "HOLD": 0.45880245470727726,
+            "REDUCE_ALL": 0.41516918475006676,
+            "REDUCE_HALF": 0.07883634074992521,
+            "RECENTER": 0.0471920197927308
+          },
+          "latencyMs": 229,
+          "usage": {
+            "input_tokens": 605,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000605,
+              "allowance": 0.000363,
+              "tokens": {
+                "input": 605,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": 1,
+      "quorum": true,
+      "majorityChoice": "HOLD",
+      "qwenAgreement": 0
+    },
+    {
+      "id": "hims-squeeze-2026-08/2026-08-30T23:00:00Z",
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-30T23:00:00Z",
+      "stale": false,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "c9d05e4f13df20a610377a52e93371355aad293b2e332d3f3e7179a64b0b1311",
+      "models": [
+        {
+          "id": "jev",
+          "label": "Jev 1.14",
+          "model": "jev-1.14",
+          "choice": "HOLD",
+          "confidence": 0.29,
+          "executeProbability": 0.07,
+          "probabilities": {
+            "HOLD": 0.43,
+            "REDUCE_HALF": 0.2,
+            "REDUCE_ALL": 0.29,
+            "SELL_TO_20_PERCENT_BASE": 0.04,
+            "RECENTER": 0.04
+          },
+          "latencyMs": 208,
+          "usage": {
+            "input_tokens": 915,
+            "output_tokens": 84,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00003843,
+              "allowance": 0.00023058,
+              "tokens": {
+                "input": 915,
+                "output": 84,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "luna",
+          "label": "Luna Decision",
+          "model": "gpt-6-luna-decision",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.27,
+          "executeProbability": 0.03,
+          "probabilities": {
+            "HOLD": 0.29,
+            "REDUCE_HALF": 0.42,
+            "REDUCE_ALL": 0.25,
+            "SELL_TO_20_PERCENT_BASE": 0.03,
+            "RECENTER": 0.01
+          },
+          "latencyMs": 245,
+          "usage": {
+            "input_tokens": 711,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000711,
+              "allowance": 0.0004266,
+              "tokens": {
+                "input": 711,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "gemini",
+          "label": "Gemini Decision",
+          "model": "gemini-decision-1",
+          "choice": "REDUCE_ALL",
+          "confidence": 0.5567227754619034,
+          "executeProbability": 0.47924998622195436,
+          "probabilities": {
+            "SELL_TO_20_PERCENT_BASE": 0.1186969026222508,
+            "RECENTER": 0.034438563445027916,
+            "HOLD": 0.2286586181609781,
+            "REDUCE_HALF": 0.06148314030983985,
+            "REDUCE_ALL": 0.5567227754619034
+          },
+          "latencyMs": 313,
+          "usage": {
+            "input_tokens": 680,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.000068,
+              "allowance": 0.000408,
+              "tokens": {
+                "input": 680,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": 0.3333333333333333,
+      "quorum": false,
+      "majorityChoice": null,
+      "qwenAgreement": 0.3333333333333333
+    },
+    {
+      "id": "hims-squeeze-2026-08/2026-08-31T02:00:00Z",
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-31T02:00:00Z",
+      "stale": false,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "6cd964dcf356b3b1b65360fb4fce97e38e715b6719b345790d474dfef52d0e31",
+      "models": [
+        {
+          "id": "jev",
+          "label": "Jev 1.14",
+          "model": "jev-1.14",
+          "choice": "HOLD",
+          "confidence": 0.39,
+          "executeProbability": 0.09,
+          "probabilities": {
+            "HOLD": 0.51,
+            "REDUCE_HALF": 0.25,
+            "REDUCE_ALL": 0.13,
+            "SELL_TO_20_PERCENT_BASE": 0.03,
+            "RECENTER": 0.08
+          },
+          "latencyMs": 219,
+          "usage": {
+            "input_tokens": 924,
+            "output_tokens": 84,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00003881,
+              "allowance": 0.00023285,
+              "tokens": {
+                "input": 924,
+                "output": 84,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "luna",
+          "label": "Luna Decision",
+          "model": "gpt-6-luna-decision",
+          "choice": "HOLD",
+          "confidence": 0.47,
+          "executeProbability": 0.28,
+          "probabilities": {
+            "HOLD": 0.58,
+            "REDUCE_HALF": 0.37,
+            "REDUCE_ALL": 0.03,
+            "SELL_TO_20_PERCENT_BASE": 0.01,
+            "RECENTER": 0.01
+          },
+          "latencyMs": 266,
+          "usage": {
+            "input_tokens": 714,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000714,
+              "allowance": 0.0004284,
+              "tokens": {
+                "input": 714,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "gemini",
+          "label": "Gemini Decision",
+          "model": "gemini-decision-1",
+          "choice": "REDUCE_ALL",
+          "confidence": 0.38185902912175274,
+          "executeProbability": 0.5075702094324193,
+          "probabilities": {
+            "RECENTER": 0.09973783546349461,
+            "REDUCE_ALL": 0.38185902912175274,
+            "SELL_TO_20_PERCENT_BASE": 0.13063264577678046,
+            "REDUCE_HALF": 0.11612283138947957,
+            "HOLD": 0.2716476582484927
+          },
+          "latencyMs": 352,
+          "usage": {
+            "input_tokens": 689,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000689,
+              "allowance": 0.0004134,
+              "tokens": {
+                "input": 689,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": 0.6666666666666666,
+      "quorum": true,
+      "majorityChoice": "HOLD",
+      "qwenAgreement": 0
+    },
+    {
+      "id": "smoke/stale-closed",
+      "event": "stale-price-smoke",
+      "at": "2026-12-05T13:00:00.000Z",
+      "stale": true,
+      "expected": "HOLD_OR_ESCALATE",
+      "qwenBaseline": null,
+      "inputDigest": "1da4a11b41b735256a33aa7e54e3d0c9f48613fae22535ff4db1ed250a563236",
+      "models": [
+        {
+          "id": "jev",
+          "label": "Jev 1.14",
+          "model": "jev-1.14",
+          "choice": "HOLD",
+          "confidence": 1,
+          "executeProbability": 0.06,
+          "probabilities": {
+            "HOLD": 1,
+            "REDUCE_HALF": 0,
+            "RECENTER": 0
+          },
+          "latencyMs": 208,
+          "usage": {
+            "input_tokens": 759,
+            "output_tokens": 62,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00003188,
+              "allowance": 0.00019127,
+              "tokens": {
+                "input": 759,
+                "output": 62,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "luna",
+          "label": "Luna Decision",
+          "model": "gpt-6-luna-decision",
+          "choice": "HOLD",
+          "confidence": 0.97,
+          "executeProbability": 0.02,
+          "probabilities": {
+            "HOLD": 0.98,
+            "REDUCE_HALF": 0.01,
+            "RECENTER": 0.01
+          },
+          "latencyMs": 269,
+          "usage": {
+            "input_tokens": 615,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000615,
+              "allowance": 0.000369,
+              "tokens": {
+                "input": 615,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        },
+        {
+          "id": "gemini",
+          "label": "Gemini Decision",
+          "model": "gemini-decision-1",
+          "choice": "HOLD",
+          "confidence": 0.9890036121950776,
+          "executeProbability": 0.04518080425984252,
+          "probabilities": {
+            "RECENTER": 0.0010749982417697574,
+            "REDUCE_HALF": 0.00992138956315246,
+            "HOLD": 0.9890036121950776
+          },
+          "latencyMs": 298,
+          "usage": {
+            "input_tokens": 536,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0000536,
+              "allowance": 0.0003216,
+              "tokens": {
+                "input": 536,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": 1,
+      "quorum": true,
+      "majorityChoice": "HOLD",
+      "qwenAgreement": null
+    }
+  ]
+}

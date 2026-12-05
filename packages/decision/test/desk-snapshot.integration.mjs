@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { AccountId, Client, ContractExecuteTransaction, PrivateKey, TransactionId } from '@hiero-ledger/sdk';
+import { Pool } from 'pg';
+import { deskActionBinding } from '../coordination.mjs';
+import { attachDeskSnapshot, claimDeskSubmission, createDeskDecision, deskDecisionId,
+  prepareDeskDecisionStorage, readDeskDecision, recordDeskRisk, recordDeskSubmission, approveDeskDecision } from '../desk-decisions.mjs';
+import { executionCalldata } from '../desk-recovery.mjs';
+import { scoringManifest } from '../scoring-fingerprint.mjs';
+import { decisionAt, evidenceSnapshot, snapshotFixture } from './support/snapshot-evidence.mjs';
+
+const connectionString = process.env.MAKERMIND_TEST_DATABASE_URL;
+assert.ok(connectionString, 'Set MAKERMIND_TEST_DATABASE_URL to a disposable PostgreSQL database');
+const scoreInput = JSON.parse(readFileSync(new URL('../fixtures/quant-scoring.json', import.meta.url), 'utf8')).input;
+const { market, owner, vault, terms, coordination } = snapshotFixture;
+
+function uniqueTerms() {
+  return { ...terms, nonce: String(1_000_000 + Math.floor(Math.random() * 1_000_000_000)) };
+}
+
+function bindSnapshot(base, exactTerms) {
+  const candidate = { ...snapshotFixture.candidate, calldata: executionCalldata({ terms: exactTerms }) };
+  const quant = scoringManifest();
+  const id = deskDecisionId({ owner, vault, network: 'hedera:testnet', asset: 'saucerswap', action: 'reduction',
+    terms: exactTerms, verifiedOperator: true, marketId: market.id, candidateId: candidate.id,
+    snapshotDigest: base.digest, quantSha: quant.sha256 });
+  return { id, candidate, quant, snapshot: { ...base, decisionId: id } };
+}
+
+function inputFor({ snapshot, candidate, exactTerms }) {
+  return {
+    owner, vault, network: 'hedera:testnet', asset: 'saucerswap', action: 'reduction', terms: exactTerms,
+    expiresAt: new Date((decisionAt + 3600) * 1000).toISOString(), scoreInput, market, snapshot, candidate,
+    coordination,
+    mandate: { active: true, owner, vault, network: 'hedera:testnet', autoReduce: true,
+      maxReductionBps: 6000, positionLiquidity: '5000000000', expiry: decisionAt + 7200 },
+  };
+}
+
+async function signedSubmission({ owner: decisionOwner, id, account }) {
+  const client = Client.forTestnet();
+  try {
+    const tx = new ContractExecuteTransaction().setContractId(vault)
+      .setTransactionId(TransactionId.generate(AccountId.fromString(account)))
+      .setNodeAccountIds([AccountId.fromString('0.0.3')])
+      .setGas(500000).setFunctionParameters(Uint8Array.of(1, 2, 3, 4)).freezeWith(client);
+    await tx.sign(PrivateKey.generateECDSA());
+    return { owner: decisionOwner, id, transactionId: tx.transactionId.toString(),
+      signedBytes: Buffer.from(tx.toBytes()).toString('base64') };
+  } finally {
+    client.close();
+  }
+}
+
+test('two workers claim and journal one authorization into at most one chain action', async () => {
+  const pool = new Pool({ connectionString });
+  const second = new Pool({ connectionString });
+  try {
+    await prepareDeskDecisionStorage(pool);
+    const exactTerms = uniqueTerms();
+    const { id, snapshot, candidate } = bindSnapshot(evidenceSnapshot(), exactTerms);
+    const decision = await createDeskDecision(pool, inputFor({ snapshot, candidate, exactTerms }), { verifiedOperator: true });
+    await approveDeskDecision(pool, { owner, id, termsHash: decision.termsHash,
+      approval: { transactionId: '0.0.1@3.3', verified: true } });
+    const claimed = await Promise.all([
+      claimDeskSubmission(pool, { owner, id, termsHash: decision.termsHash }),
+      claimDeskSubmission(second, { owner, id, termsHash: decision.termsHash }),
+    ]);
+    assert.deepEqual(claimed.map(({ status }) => status), ['submitting', 'submitting']);
+    const [firstTx, secondTx] = await Promise.all([signedSubmission({ owner, id, account: '0.0.123' }),
+      signedSubmission({ owner, id, account: '0.0.124' })]);
+    const journaled = await Promise.allSettled([recordDeskSubmission(pool, firstTx), recordDeskSubmission(second, secondTx)]);
+    assert.equal(journaled.filter(({ status }) => status === 'fulfilled').length, 1);
+    assert.equal(journaled.filter(({ status }) => status === 'rejected').length, 1);
+    const saved = await readDeskDecision(pool, { owner, id });
+    assert.ok([firstTx.transactionId, secondTx.transactionId].includes(saved.submission.transactionId));
+  } finally {
+    await pool.end();
+    await second.end();
+  }
+});
+
+test('a block-pinned snapshot is persisted once under the decision ID and a failed gate vetoes the proposal', async () => {
+  const pool = new Pool({ connectionString });
+  try {
+    await prepareDeskDecisionStorage(pool);
+    const exactTerms = uniqueTerms();
+    const { id, snapshot, candidate, quant } = bindSnapshot(evidenceSnapshot(), exactTerms);
+    const decision = await createDeskDecision(pool, inputFor({ snapshot, candidate, exactTerms }), { verifiedOperator: true });
+    assert.equal(decision.id, id);
+    assert.equal(decision.status, 'pending-approval');
+    assert.equal(decision.snapshotDigest, snapshot.digest);
+    assert.equal(decision.snapshot.digest, snapshot.digest);
+    assert.equal(decision.proposal.snapshotDigest, snapshot.digest);
+    assert.equal(decision.proposal.quant.sha256, quant.sha256);
+
+    const risk = { status: 'APPROVE', binding: deskActionBinding(decision), expiresAt: decision.expiresAt };
+    const withRisk = await recordDeskRisk(pool, { owner, id, coordination, risk });
+    assert.equal(withRisk.risk.binding, risk.binding);
+    await assert.rejects(recordDeskRisk(pool, { owner, id, coordination, risk: { ...risk, status: 'VETO' } }), /different Risk/);
+
+    const again = await attachDeskSnapshot(pool, { owner, id, snapshot });
+    assert.equal(again.id, id);
+
+    const other = evidenceSnapshot({ reference: { observedAt: decisionAt - 121 } });
+    await assert.rejects(attachDeskSnapshot(pool, { owner, id, snapshot: { ...other, decisionId: id } }), /different snapshot/);
+
+    const approved = await approveDeskDecision(pool, { owner, id, termsHash: decision.termsHash,
+      approval: { transactionId: '0.0.1@1.1', verified: true } });
+    assert.equal(approved.status, 'approved');
+    assert.equal((await claimDeskSubmission(pool, { owner, id, termsHash: decision.termsHash })).status, 'submitting');
+
+    const holdTerms = uniqueTerms();
+    const hold = bindSnapshot(evidenceSnapshot({ reference: { observedAt: decisionAt - 121 } }), holdTerms);
+    const vetoed = await createDeskDecision(pool, inputFor({ snapshot: hold.snapshot, candidate: hold.candidate, exactTerms: holdTerms }),
+      { verifiedOperator: true });
+    assert.equal(vetoed.status, 'vetoed');
+    assert.equal(vetoed.verdict.reason, 'REFERENCE_AGE');
+    await assert.rejects(approveDeskDecision(pool, { owner, id: vetoed.id, termsHash: vetoed.termsHash,
+      approval: { transactionId: '0.0.1@2.2' } }), /vetoed|pending/);
+    assert.equal((await readDeskDecision(pool, { owner, id: vetoed.id })).snapshotDigest, hold.snapshot.digest);
+  } finally {
+    await pool.end();
+  }
+});

@@ -6,6 +6,12 @@ The primary hackathon target is **Hedera’s Smartest DeFi Agent** at ETHGlobal 
 
 The demo opens on the desk at `/desk`: agents, venues and capital on live mainnet prices, with fills simulated and labelled. It then replays two recorded events, the March 2023 USDC depeg and the August 2026 HIMS squeeze. Separately, the depeg has been replayed on Hedera testnet with team-seeded mock tokens: two owner-approved exits inside a SaucerSwap V2 range, a spot hedge, and an x402 data purchase, each with a settlement receipt. [Demo flow](docs/DEMO_FLOW.md) · [Testnet receipts](docs/DECISION_REPLAY.md) · [x402 evidence](docs/X402_SIGNAL.md)
 
+## Judge path
+
+Open `/demo` for the wallet-free path. It shows the live Robinhood TSLA/USDG reference beside a size-specific Uniswap v4 quote, the market session and both timestamps, the three OpenCode Go model votes, the independent risk verdict, and the exact Hedera receipts. The current result is a live **HOLD** because the equity market is closed and the quote diverges from the reference. The restricted executor published that HOLD, with its rejected alternatives and risk verdict, to the Hedera audit topic. The earlier trader swap and owner-approved settlement are labelled separately as recorded testnet evidence. [Live decision evidence](docs/LIVE_DECISION.md) · [Model benchmark](docs/evidence/decision-model-benchmark.json) · [HCS record](docs/evidence/live-decision-hcs.json)
+
+The fresh Hedera decision is separate: the #530 market is qualified against Kraken USDC/USD as a labelled benchmark, but Jev, Luna and Gemini split between HOLD and ESCALATE, so no reduction was signed. That decision is published to HCS (sequences 14 and 15) and shown on `/demo` with the rejected 25% and 50% alternatives. The fresh settlement path still waits for the owner wallet signature: the demo vault is withdraw-only with no active mandate. If the signature is available before recording, the same screen accepts the new decision ID and receipt; otherwise the ESCALATE record and the separately labelled historical settlement satisfy the fallback in the brief.
+
 ## Run from Scaffold HBAR
 
 MakerMind ships as an external [Scaffold HBAR](https://docs.hedera.com/solutions/tools/scaffold-hbar) template. Generate from the published release ref (`main` after the release merge, or the release tag). Node.js 24 is the documented runtime. The release check pins Scaffold HBAR 1.1.1 and npm 11.13.0. Scaffold HBAR reads `template.json`, keeps the dashboard, decision package, Compose definitions, Foundry contracts, and market fixtures, then runs the ordinary npm install at the generated project root.
@@ -131,6 +137,7 @@ Scaffold HBAR supplies the external-template contract used here and the generate
 ## Project references
 
 - [Demo flow and screens](docs/DEMO_FLOW.md), [demo spec](docs/DEMO.md) and [recorded market data](data/README.md)
+- [Live decision evidence](docs/LIVE_DECISION.md) and [submission checklist](docs/SUBMISSION.md)
 - [Tracks and submission rules](docs/TRACKS.md)
 - [Technical design and local stack](docs/TECH_STACK.md)
 - [Product requirements](HACKATHON-PRD.md) and [pitch](MakerMind_Pitch.pdf)
