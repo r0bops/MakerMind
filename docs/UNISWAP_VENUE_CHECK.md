@@ -49,7 +49,9 @@ node packages/decision/verify-uniswap-v4.mjs /path/to/public-mint-plan.json 0xYO
 
 ## Preview an existing position
 
-Open `/demo#uniswap` and select **Check collectible fees**. The server simulates an owner collection on Robinhood testnet and reads the uncollected token amounts at that same block. The result links to the block and includes its UTC time. A zero is a measured amount. If fee growth cannot be read, the preview labels the amounts unavailable.
+On the desk, open **Uniswap position** or go directly to `/desk?view=position`. The report shows the funded USDG/TSLA position, trading fees, and the block used for the balances. **Check collectible fees** simulates collection for the owner at a fresh Robinhood testnet block. The walkthrough at `/demo#uniswap` offers the same check.
+
+Under **Preview adding or removing liquidity**, choose a 10% change. The desk shows the maximum deposit or minimum withdrawal with a 0.5% price tolerance. The quote and contract simulation use the same block. If the deposit needs tokens or owner approval, the preview names the prerequisite. These controls are read-only.
 
 The operator CLI also prepares owner-reviewed increase, decrease and collect calls. Run this read-only example from the repository root to preview collection for the funded USDG/TSLA NFT.
 

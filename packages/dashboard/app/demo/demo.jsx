@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Logo, PoweredByHedera, fonts } from '../brand';
+import UniswapActionPreview from '../desk/uniswap-action-preview';
 
 const hashPattern = /(?:^|\/)\b(0x[0-9a-f]{64})(?:$|[?#])/i;
 const short = (value, length = 10) => typeof value === 'string' && value.length > length ? `${value.slice(0, length)}…` : value ?? '—';
@@ -58,37 +59,12 @@ function StateBadge({ tone = '', children }) {
 }
 
 function UniswapPreview() {
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState('');
-  const [checking, setChecking] = useState(false);
-
-  async function check() {
-    setChecking(true);
-    setError('');
-    setResult(null);
-    try {
-      const response = await fetch('/api/desk/demo/uniswap', { cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-      setResult(data);
-    } catch {
-      setError('Unable to verify collection on Robinhood testnet. Try again in a moment.');
-    } finally {
-      setChecking(false);
-    }
-  }
-
   return <section id="uniswap" className="demo-live" aria-labelledby="uniswap-title">
     <span className="demo-label">Uniswap v4 · Robinhood Chain testnet</span>
     <h2 id="uniswap-title">Preview fee collection</h2>
     <p>See what fees the owner of USDG/TSLA position #1103185 could collect. This read-only preview needs no wallet.</p>
-    <button type="button" disabled={checking} onClick={check}>{checking ? 'Checking the position…' : 'Check collectible fees'}</button>
-    <div role="status" aria-live="polite">{result && <div className="demo-result">
-      <b>{result.fees ? `${result.fees.usdg} USDG and ${result.fees.tsla} TSLA collectible` : 'Fee amounts unavailable'}</b>
-      <p>The owner’s collection call passed simulation at {time(result.at)}. No funds moved.</p>
-      <ProofLink href={`https://explorer.testnet.chain.robinhood.com/block/${result.block}`}>Block {result.block}</ProofLink>
-    </div>}</div>
-    {error && <p role="alert">{error}</p>}
+    <UniswapActionPreview />
+    <div className="demo-links"><a href="/desk?view=position">View the position on the desk</a></div>
   </section>;
 }
 

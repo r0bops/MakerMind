@@ -208,7 +208,7 @@ test('the default and legacy links open the same verified desk with a numbered m
     await expect(page.getByRole('tab', { name: 'Market price', selected: true })).toBeVisible();
     await expect(page.getByLabel('Price scale', { exact: true }).locator('text')).toHaveCount(5);
   }
-  await page.getByRole('tab', { name: 'Position', exact: true }).click();
+  await page.getByRole('tab', { name: 'Uniswap position', exact: true }).click();
   await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
   await page.getByLabel('Asset').selectOption('eth');
   await expect(page).toHaveURL(/asset=eth/);

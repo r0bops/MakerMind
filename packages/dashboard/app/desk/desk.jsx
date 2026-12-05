@@ -18,7 +18,7 @@ import { ASSETS, assetOf } from '../../lib/assets';
 import { dedupeActivity, eventMessage, paymentSpend, validActivityEvent } from '../../lib/activity';
 import { VENUES } from '../../lib/desk-engine';
 
-const VERIFIED_TABS = { price: 'Market price', position: 'Position', saucerswap: 'SaucerSwap', desk: 'Funded desk', activity: 'Activity',
+const VERIFIED_TABS = { price: 'Market price', position: 'Uniswap position', saucerswap: 'SaucerSwap', desk: 'Funded desk', activity: 'Activity',
   exposure: 'Exposure', shift: 'Venue shift', vault: 'Owner / vault', decision: 'Decision', code: 'Quant code' };
 
 const MODES = {
@@ -484,7 +484,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
       {view.ready && focus && <button type="button" className="back" onClick={() => setFocus(null)}>← Back</button>}
       {view.ready && <div className="chartdock" onClick={event => {
         if (!focus && window.matchMedia('(min-width: 901px)').matches && event.target.closest('figure.chartcard')
-          && !event.target.closest('button, a, input, .mm-info')) setFocus('chart');
+          && !event.target.closest('button, a, input, select, label, summary, .mm-info')) setFocus('chart');
       }}>
         {view.verified && <div className="modes small verified-tabs" role="tablist" aria-label="Verified testnet evidence">
           {Object.entries(VERIFIED_TABS).map(([key, label]) => {
@@ -498,7 +498,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
             <small>{reference.market.source || assetOf(assetId).candles.source} · {reference.market.stale || reference.error ? 'Cached' : 'Observed'} {stamp(reference.market.at)} UTC</small></div>
             : <p className="chartcard" role="status">{reference.error || 'Reading the market price…'}</p>)
           : view.verified ? (vtab === 'saucerswap' ? <SaucerswapPosition position={view.chain?.saucerswapPosition} error={view.error} />
-          : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} />
+          : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} onOpenUniswap={() => selectTab('position')} />
           : vtab === 'activity' ? <VerifiedActivity events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
           : vtab === 'exposure' ? <ExposurePanel exposure={view.exposure} />
             : vtab === 'shift' ? <ShiftPanel shifts={view.shifts} />

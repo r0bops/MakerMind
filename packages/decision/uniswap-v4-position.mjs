@@ -150,7 +150,7 @@ export async function preflightUniswapMint(rpc, terms) {
 
 // Prepare an owner-originated call for an existing NFT. The owner signs the returned
 // calldata after reviewing the pinned pool, limits and deadline. This function only reads.
-export async function preflightUniswapLiquidity(rpc, terms) {
+export async function preflightUniswapLiquidity(rpc, terms, blockTag = 'latest') {
   const { action, deadline } = terms;
   const owner = comparable(terms.owner);
   assert(BigInt(owner) > 2n && (!('recipient' in terms) || comparable(terms.recipient) === owner), 'Recipient must be the NFT owner');
@@ -168,7 +168,7 @@ export async function preflightUniswapLiquidity(rpc, terms) {
   if (action === 'collect') assert(liquidity === 0n && limits.every(v => v === 0n), 'Fee collection requires zero liquidity and limits');
   else assert(liquidity > 0n && limits.some(v => v > 0n), 'Liquidity and at least one token limit must be positive');
 
-  const head = await rpc('eth_getBlockByNumber', ['latest', false]);
+  const head = await rpc('eth_getBlockByNumber', [blockTag, false]);
   assert(head?.number && head.hash && BigInt(head.timestamp) < BigInt(deadline), 'Action deadline expired or block unavailable');
   const { manager, chainId, key, decimals } = robinhoodPool;
   const [[actualOwner], [currentLiquidity], [actualKey]] = await Promise.all([
