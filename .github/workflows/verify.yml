@@ -132,3 +132,7 @@ jobs:
           curl --fail --silent --show-error --retry 3 --max-time 15 -o /dev/null https://makermind.fullmetal.finance/desk
           revision=$(curl --fail --silent --show-error --retry 3 --max-time 15 https://makermind.fullmetal.finance/deployment-revision)
           test "$revision" = "$GITHUB_SHA"
+      - name: Check verified desk data over HTTPS
+        run: |
+          curl --fail --silent --show-error --retry 3 --max-time 30 https://makermind.fullmetal.finance/api/desk/verified |
+            node -e 'const body = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (body.scoring?.fixture !== "packages/decision/fixtures/quant-scoring.json") throw new Error("Verified desk scoring data is unavailable");'
