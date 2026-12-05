@@ -100,6 +100,15 @@ test('a block-pinned snapshot is persisted once under the decision ID and a fail
     assert.equal(withRisk.risk.binding, risk.binding);
     await assert.rejects(recordDeskRisk(pool, { owner, id, coordination, risk: { ...risk, status: 'VETO' } }), /different Risk/);
 
+    await assert.rejects(createDeskDecision(pool, {
+      ...inputFor({ snapshot, candidate, exactTerms }),
+      market: { ...market, venue: { ...market.venue, pool: '0.0.1' } },
+    }, { verifiedOperator: true }), /snapshot pool differs/);
+    await assert.rejects(createDeskDecision(pool, {
+      ...inputFor({ snapshot, candidate, exactTerms }),
+      market: { ...market, reference: { ...market.reference, source: 'other-reference' } },
+    }, { verifiedOperator: true }), /snapshot reference differs/);
+
     const again = await attachDeskSnapshot(pool, { owner, id, snapshot });
     assert.equal(again.id, id);
 

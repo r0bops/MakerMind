@@ -103,7 +103,16 @@ function checkSnapshot({ snapshot, owner, vault, network, market }) {
   assert(snapshot.owner === owner, 'The snapshot owner differs from the decision owner');
   assert(snapshot.vault === vault, 'The snapshot vault differs from the decision vault');
   assert(snapshot.network === network, 'The snapshot network differs from the decision network');
-  if (market) assert(snapshot.marketId === market.id, 'The snapshot market differs from the decision market');
+  if (market) {
+    assert(snapshot.marketId === market.id, 'The snapshot market differs from the decision market');
+    assert(snapshot.pool?.id === market.venue.pool, 'The snapshot pool differs from the verified market');
+    const expected0 = hederaAddress(market.baseIsToken0 ? market.base.id : market.quote.id);
+    const expected1 = hederaAddress(market.baseIsToken0 ? market.quote.id : market.base.id);
+    assert(snapshot.pool?.token0?.toLowerCase() === expected0 && snapshot.pool?.token1?.toLowerCase() === expected1,
+      'The snapshot tokens differ from the verified market');
+    assert(Number(snapshot.pool?.fee) === market.venue.fee, 'The snapshot fee tier differs from the verified market');
+    assert(snapshot.reference?.source === market.reference.source, 'The snapshot reference differs from the verified market');
+  }
   return snapshot;
 }
 
