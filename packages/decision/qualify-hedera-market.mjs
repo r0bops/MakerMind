@@ -44,6 +44,7 @@ const must = (condition, message) => { if (!condition) throw new Error(message);
 async function ticker(pair) {
   const response = await fetch(`${KRAKEN}?pair=${pair}`, { signal: AbortSignal.timeout(8_000),
     headers: { accept: 'application/json', 'user-agent': 'makermind/1.0' } });
+  const fetchedAt = Math.floor(Date.now() / 1000);
   must(response.ok, `Kraken returned HTTP ${response.status}`);
   const body = await response.json();
   must(!body?.error?.length, `Kraken error: ${body.error?.join(', ')}`);
@@ -52,7 +53,8 @@ async function ticker(pair) {
   const ask = parseUnits(row.a[0], 8);
   const bid = parseUnits(row.b[0], 8);
   must(ask >= bid, `Kraken ${pair} ask is below its bid`);
-  return { pair, ask, bid, mid: (ask + bid) / 2n, observedAt: Math.floor(Date.now() / 1000) };
+  return { pair, ask, bid, mid: (ask + bid) / 2n, observedAt: fetchedAt, fetchedAt,
+    observationKind: 'fetch-time' };
 }
 
 function referenceFrom(quote) {
@@ -65,6 +67,8 @@ function referenceFrom(quote) {
     priceBaseUnits: quote.mid.toString(),
     price: formatPrice(quote.mid),
     observedAt: quote.observedAt,
+    fetchedAt: quote.fetchedAt,
+    observationKind: quote.observationKind,
     snapshot: `kraken:USDCUSD:${iso(quote.observedAt)}`,
     bid: formatPrice(quote.bid),
     ask: formatPrice(quote.ask),
@@ -140,6 +144,8 @@ async function main() {
     block: String(BigInt(head.number)),
     blockHash: head.hash,
     observedAt: Number(head.timestamp),
+    fetchedAt: Math.floor(Date.now() / 1000),
+    observationKind: 'provider-timestamp',
     snapshot: `${head.hash}:${config.quoteSizeBaseUnits}`,
     sizeBaseUnits: config.quoteSizeBaseUnits,
     amountIn: config.quoteSizeBaseUnits,

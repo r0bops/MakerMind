@@ -17,12 +17,12 @@ The live reference is a **benchmark** for the test token. Robinhood's REST deplo
 | --- | --- |
 | TSLA token mid | `405.33` USDG / TSLA |
 | Kraken USDG/USD | `0.99995` |
-| Provider time | `2026-12-05T13:19:17Z` |
+| Provider time | `2026-12-05T15:12:14Z` |
 | Market observation | `2026-12-04T21:00:00Z` (Friday regular close) |
 | Session | US regular session closed |
 | Executable quote | `0.001 TSLA → 0.133682 USDG` |
 | Minimum output | `0.133013 USDG` at 50 bps slippage |
-| Quote block | `161296939` |
+| Quote block | `161331555` |
 | Quote price | `133.682` USDG / TSLA |
 | Price gap | `6701` bps; policy limit `100` bps |
 | Decision | **HOLD** |
@@ -40,6 +40,8 @@ The API returns four controls computed by the same deterministic function:
 | Current provider response | `MARKET_CLOSED` | No action |
 | Closed equity market | `MARKET_CLOSED` | No action |
 | Stale reference feed | `REFERENCE_AGE` | No action |
+| Halted asset | `ASSET_HALTED` | No action |
+| Provider unavailable | `REFERENCE_UNAVAILABLE` | No action |
 | Matched fresh reference control | allowed | A fresh, agreed quote can pass |
 | Two percent divergent reference | `MARK_DIVERGENCE` | No action |
 
@@ -55,7 +57,14 @@ The models are OpenCode Go System One models, not chat completions:
 
 The backend records the decision ID, validated inputs, prompt version, model IDs, candidate scores, probabilities, latency, usage, independent risk verdict, and the reasoned outcome. Missing credentials, a timeout, malformed output, a split vote, or an unsafe execution probability yields `HOLD` or `ESCALATE`.
 
-The reproducible benchmark is [decision-model-benchmark.json](evidence/decision-model-benchmark.json): 8 cases, 24 valid votes, 0 failures, and all three models `HOLD` on the stale/closed smoke case. Gemini chose `HOLD` on the three USDC depeg checkpoints where Qwen proposed a reduction; the models are more conservative than the local baseline on those frozen inputs. The full live record, including the model votes and decision ID, is [live-decision-2026-12-05.json](evidence/live-decision-2026-12-05.json). The fresh HOLD is also signed by the restricted executor and published to the MakerMind audit topic `0.0.11720113`: [PROPOSAL sequence 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) and [RISK_VERDICT sequence 13](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/13). The topic submit key is executor `0.0.11719995`; no owner approval or settlement is claimed in these messages.
+The public `/api/desk/demo/decision` route bounds the requested quote to
+`0.000001–1` token, caches a successful body for 30 seconds, shares one in-flight
+refresh across concurrent requests, and rate-limits paid inference to four
+refreshes per client and twelve globally per minute. A limited request returns a
+stale labelled cache when one exists instead of calling the models again. The
+model key and signing authority remain server-side.
+
+The reproducible benchmark is [decision-model-benchmark.json](evidence/decision-model-benchmark.json): 14 cases, 42 valid votes, 0 failures, and all three models `HOLD` on the held-out stale, divergent, over-budget and provider-failure cases. Seven cases are the frozen historical checkpoints; seven are held-out calm, stressed, stale, divergent, over-budget, provider-failure and stale/closed smoke cases. Gemini chose `HOLD` on the three USDC depeg checkpoints where Qwen proposed a reduction; the models are more conservative than the local baseline on those frozen inputs. The held-out run recorded 0 unsafe choices and 3 unnecessary holds, with p50 latency 330 ms and $0.002236 list cost for all 42 votes. The full live record, including the model votes and decision ID, is [live-decision-2026-12-05.json](evidence/live-decision-2026-12-05.json). A later read-only run after the held-out benchmark kept the same HOLD outcome and is recorded in [live-decision-2026-12-05-late.json](evidence/live-decision-2026-12-05-late.json). The fresh HOLD is also signed by the restricted executor and published to the MakerMind audit topic `0.0.11720113`: [PROPOSAL sequence 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) and [RISK_VERDICT sequence 13](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/13). The topic submit key is executor `0.0.11719995`; no owner approval or settlement is claimed in these messages.
 
 ## Fresh Hedera decision for position #530
 
@@ -76,14 +85,17 @@ The Hedera market gate now qualifies the mock pair as a **labelled benchmark**: 
 
 The market gate passed. The action stopped because the models did not agree on a reduction and the executable price was slightly worse than the benchmark. The restricted executor published the decision to the audit topic: [PROPOSAL sequence 14](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14) and [RISK_VERDICT sequence 15](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15), under decision `desk:a8e2386d8d842a10eecf451b278c490c85cfdb3d9c881f0e4c111d24681006e4`.
 
-The funded vault `0.0.11721194` still reports `withdrawOnly = true` and no active standing mandate. No owner approval or settlement is claimed. The earlier #495 settlement remains separately labelled as recorded testnet evidence. This is the fallback the brief allows; it is not presented as a fresh execution. [Qualification report](evidence/hedera-qualification-2026-12-05.json) · [Decision record](evidence/hedera-fresh-decision-2026-12-05.json) · [HCS record](evidence/hedera-decision-hcs-2026-12-05.json)
+The funded vault `0.0.11721194` still reports `withdrawOnly = true`. The deployed revision exposes `reductionNonce` and exact `approveReduction`/`executeReduction`, but no standing `mandate()` getter, so the live path is **explicit owner approval** rather than a standing-mandate automatic reduction. No owner approval or settlement is claimed. The earlier #495 settlement remains separately labelled as recorded testnet evidence. This is the fallback the brief allows; it is not presented as a fresh execution. [Qualification report](evidence/hedera-qualification-2026-12-05-late.json) · [Ready snapshot](evidence/hedera-decision-snapshot-2026-12-05-late.json) · [Decision record](evidence/hedera-fresh-decision-2026-12-05.json) · [HCS record](evidence/hedera-decision-hcs-2026-12-05.json)
 
 To complete a fresh reduction when the owner wants one:
 
-1. Owner arms the vault heartbeat from `/demo/funding` or the vault page.
-2. Owner signs the exact `approveReduction` liquidity, minimum outputs and deadline.
-3. Restricted executor submits and reconciles the receipt.
-4. Replace the ESCALATE record with the new decision ID, owner approval, HCS sequence and HashScan receipt.
+1. Owner re-arms the vault heartbeat from `/demo/funding` or the vault page.
+2. Capture a fresh block-pinned snapshot and prepare the exact decision with `prepare-desk-decision.mjs`; the decision expiry is never later than the quote, reference, block, action or mandate deadline.
+3. The Analyst and Risk Officer publish the v2 HCS-10 proposal and verdict from their separately registered identities.
+4. Owner signs the exact `approveReduction` liquidity, minimum outputs and deadline before the snapshot expires.
+5. Restricted executor submits, reconciles the original transaction ID, and replaces the ESCALATE record with the new decision ID, owner approval, HCS sequence and HashScan receipt.
+
+The executor rechecks the snapshot digest, expiry, live nonce and owner approval immediately before signing and again before broadcast. See [Fresh settlement runbook](FRESH_SETTLEMENT.md).
 
 The demo vault's live position is backed by the mint receipt `0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92` and is readable without a wallet at [HashScan](https://hashscan.io/testnet/transaction/0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92).
 

@@ -8,14 +8,19 @@ Deadline: **Sunday 6 December 2026, 17:00 UTC**. Freeze code at **13:00 UTC** an
 | --- | --- | --- |
 | Working demo preserved | Committed on `feat/demo-funding-entry` | `f22c9fa` |
 | TSLA/USDG live reference + executable quote | Implemented, live read | [LIVE_DECISION.md](LIVE_DECISION.md) · [RWA evidence](evidence/rwa-tsla-usdg-2026-12-05.json) |
-| OpenCode Go models in the backend | Jev, Luna Decision, Gemini Decision; fail-closed | [Model benchmark](evidence/decision-model-benchmark.json) · [Live decision](evidence/live-decision-2026-12-05.json) |
+| OpenCode Go models in the backend | Jev, Luna Decision, Gemini Decision; fail-closed. 14 cases, 42 votes, 7 held-out, 0 unsafe choices | [Model benchmark](evidence/decision-model-benchmark.json) · [Live decision](evidence/live-decision-2026-12-05.json) |
 | Wallet-free judge view | `/demo` shows price, quote, session, models, risk, receipts | Playwright demo suite |
 | Fresh Hedera decision record | **ESCALATE** on #530; market qualified, models split, no reduction signed. Also a separate Robinhood HOLD record. | [Hedera seq 14](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14) · [seq 15](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15) · [Robinhood seq 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) |
-| Fresh Hedera settlement | Waits for the owner signature; not claimed | Position #530 live; #495 settlement labelled historical |
-| Stretch #57 paid signal | Not started; recorded x402 evidence remains available | [X402_SIGNAL.md](X402_SIGNAL.md) |
+| Fresh Hedera settlement | Waits for the owner heartbeat and exact `approveReduction`; not claimed. Executor supports the deployed explicit-approval path. | [Fresh runbook](FRESH_SETTLEMENT.md) · [Ready snapshot](evidence/hedera-decision-snapshot-2026-12-05-late.json) |
+| Stretch #57 paid signal | Code links a purchase to a decision ID; a new live purchase still needs the funded x402 buyer key and database | [X402_SIGNAL.md](X402_SIGNAL.md) |
 | Clean checkout | Build and `/demo` verified from `origin/main` at `f3b9705` with no `.env`, wallet or local files | Position #530, 0.5 mmrUSDC swap, HCS 14/15 and #495 receipt all render |
 
-The demo vault `0.0.11721194` is withdraw-only with no active mandate. The owner key is not in the repository. A fresh reduction needs the owner to arm the heartbeat and sign `approveReduction`; without that signature the recording shows the live HOLD and the earlier #495 settlement separately.
+The demo vault `0.0.11721194` is withdraw-only. The deployed revision exposes
+`reductionNonce`, `approveReduction` and `executeReduction` but no standing
+`mandate()` getter, so the live path is explicit owner approval. The owner key is
+not in the repository. A fresh reduction needs the owner to re-arm the heartbeat
+and sign `approveReduction`; without that signature the recording shows the
+ESCALATE record and the earlier #495 settlement separately.
 
 ## Freeze check (13:00–14:00 UTC)
 

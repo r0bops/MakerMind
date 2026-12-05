@@ -7,14 +7,14 @@ import { readFileSync } from 'node:fs';
 import { Client, ContractExecuteTransaction, Hbar, PrivateKey, Transaction } from '@hiero-ledger/sdk';
 import { Interface, getAddress } from 'ethers';
 import { approvalCalldata, assertActiveReductionApproval } from './desk-approval.mjs';
-import { claimDeskSubmission, deskDecisionId, openDeskDecisionStore, readSignedDeskSubmission,
+import { claimDeskSubmission, openDeskDecisionStore, readSignedDeskSubmission,
   recordDeskSubmission, recordDeskRisk } from './desk-decisions.mjs';
-import { verifySnapshotDigest } from './decision-snapshot.mjs';
+import { assertDecisionCurrent, inspectDecisionFreshness } from './desk-freshness.mjs';
+import { prepareDeskDecision } from './desk-preparation.mjs';
 import { deskExpiryIso } from './desk-expiry.mjs';
 import { executionCalldata, nativeTransactionId, reconcileDeskSubmission } from './desk-recovery.mjs';
 import { assertStoredRisk, expectedRiskBinding, verifyDeskRisk } from './desk-risk.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
-import { sha256 } from './trail.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const RELAY = process.env.MAKERMIND_HEDERA_RPC_URL ?? 'https://testnet.hashio.io/api';
@@ -74,22 +74,40 @@ async function reductionContext(decision) {
   assert(vault?.contract_id === decision.vault && !vault.deleted && account?.account === decision.owner && !account.deleted,
     'Owner or vault is unavailable');
   const address = getAddress(vault.evm_address);
-  const [[chainOwner], [executorNow], [withdrawOnly], [approved], mandate, [nonce], [nft], [manager]] = await Promise.all([
+  const [mandateResult, ...reads] = await Promise.all([
+    call(address, 'mandate').then((value) => ({ value })).catch((error) => {
+      if (!/execution reverted|contract_revert|revert/i.test(error.message)) throw error;
+      return { error: error.message };
+    }),
     call(address, 'owner'), call(address, 'executor'), call(address, 'withdrawOnly'), call(address, 'approvedReduction'),
-    call(address, 'mandate'), call(address, 'reductionNonce'), call(address, 'positionNft'), call(address, 'positionManager'),
+    call(address, 'reductionNonce'), call(address, 'positionNft'), call(address, 'positionManager'),
   ]);
+  const [[chainOwner], [executorNow], [withdrawOnly], [approved], [nonce], [nft], [manager]] = reads;
   assert(sameAccount(chainOwner, decision.owner, account.evm_address), 'The named owner does not control this vault');
   assert(!withdrawOnly, 'Vault is withdraw-only');
   const serial = BigInt(decision.terms.serial);
   const [[holder], position] = await Promise.all([call(nft, 'ownerOf', [serial]), call(manager, 'positions', [serial])]);
   assert(getAddress(holder) === address, 'The selected position is outside vault custody');
-  const [autoReduce, , maxBps, , , , , expiry] = mandate;
   const now = Date.now() / 1000;
   const positionLiquidity = position[5];
-  assert(autoReduce && maxBps > 0n && Number(expiry) > now, 'The desk requires an active reduction mandate');
-  assert(BigInt(decision.terms.liquidity) * 10_000n <= positionLiquidity * maxBps, 'The reduction exceeds the live size limit');
-  assert(Number(decision.terms.deadline) > now && BigInt(decision.terms.deadline) <= expiry, 'The action deadline is outside the current mandate');
-  return { address, chainOwner, executorNow, approved, nonce, positionLiquidity, maxBps, expiry };
+  assert(Number(decision.terms.deadline) > now, 'The action deadline has expired');
+  if (mandateResult.value) {
+    const [autoReduce, , maxBps, , , , , expiry] = mandateResult.value;
+    assert(autoReduce && maxBps > 0n && Number(expiry) > now, 'The desk requires an active reduction mandate');
+    assert(BigInt(decision.terms.liquidity) * 10_000n <= positionLiquidity * maxBps, 'The reduction exceeds the live size limit');
+    assert(BigInt(decision.terms.deadline) <= expiry, 'The action deadline is outside the current mandate');
+    return { address, chainOwner, executorNow, approved, nonce, positionLiquidity, maxBps, expiry,
+      mandate: { autoReduce: Boolean(autoReduce), maxReductionBps: Number(maxBps), expiry: Number(expiry) },
+      authorization: 'standing-mandate-and-owner-approval' };
+  }
+  // This deployed vault predates the standing-mandate getter. The owner's
+  // numbered approveReduction remains the authority; the executor verifies the
+  // exact nonce and digest on chain before it can submit.
+  assert(decision.approval?.transactionId || decision.proposal?.source !== 'verified-testnet-operator',
+    'No standing mandate is available; the owner must approve the exact reduction');
+  return { address, chainOwner, executorNow, approved, nonce, positionLiquidity,
+    maxBps: 10_000n, expiry: Number(decision.terms.deadline), mandate: null,
+    authorization: 'owner-explicit-approval', mandateError: mandateResult.error ?? null };
 }
 
 async function enforceApproval(decision) {
@@ -127,9 +145,15 @@ async function buildDraft(plan) {
   assert(market?.id && snapshot && candidate?.id && coordination?.topic,
     'The live operator plan needs a verified market, snapshot, candidate and HCS-10 connection');
   const checked = await reductionContext({ owner: planOwner, vault, terms });
+  const snapshotExpiry = Number(snapshot.expiresAt);
+  assert(Number.isSafeInteger(snapshotExpiry) && snapshotExpiry > 0, 'The snapshot has no usable expiry');
+  const requestedExpiry = plan.expiresAt == null ? null : Date.parse(deskExpiryIso(plan.expiresAt));
+  assert(requestedExpiry == null || Number.isFinite(requestedExpiry), 'A valid decision expiry is required');
+  const deadline = Math.min(Number(terms.deadline), snapshotExpiry, Number(checked.expiry),
+    ...(requestedExpiry == null ? [] : [Math.floor(requestedExpiry / 1000)]));
   const exact = { serial: String(terms.serial), liquidity: String(terms.liquidity),
     amount0Min: String(terms.amount0Min), amount1Min: String(terms.amount1Min),
-    deadline: Number(terms.deadline), nonce: String(checked.nonce + 1n) };
+    deadline, nonce: String(checked.nonce + 1n) };
   await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: approvalCalldata({ terms: exact }) }, 'latest']);
   assert(snapshot.eligible === true && snapshot.status === 'READY', 'A failed snapshot gate cannot create an executable proposal');
   assert(snapshot.owner === planOwner && snapshot.vault === vault && snapshot.marketId === market.id,
@@ -137,25 +161,23 @@ async function buildDraft(plan) {
   assert(snapshot.decisionBlock?.number && snapshot.decisionBlock?.hash, 'The snapshot decision block is incomplete');
   const quant = scoringManifest();
   const exactCalldata = executionCalldata({ terms: exact });
-  const expiresAt = deskExpiryIso(plan.expiresAt ?? exact.deadline);
-  assert(expiresAt, 'A valid decision expiry is required');
-  const id = deskDecisionId({ owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction',
-    terms: exact, verifiedOperator: true, marketId: market.id, candidateId: candidate.id,
-    calldataHash: sha256(candidate.calldata.toLowerCase()), snapshotDigest: snapshot.digest,
-    quantSha: quant.sha256, expiresAt });
-  const boundSnapshot = { ...snapshot, decisionId: id };
-  assert(verifySnapshotDigest(boundSnapshot), 'The snapshot digest does not reproduce');
   assert(candidate.calldata?.toLowerCase() === exactCalldata.toLowerCase(),
     'The candidate calldata does not match the exact reduction');
-  const draft = { id, owner: planOwner, vault, network: 'hedera:testnet', terms: exact, candidate,
-    quant, snapshotDigest: snapshot.digest, snapshot: boundSnapshot, expiresAt, coordination,
-    proposal: { expiresAt, quant, candidate, calldata: exactCalldata } };
+  const prepared = prepareDeskDecision({
+    owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction', terms: exact,
+    mandate: { expiry: Number(checked.expiry) }, market, snapshot, candidate, coordination,
+    requestedExpiry: exact.deadline,
+  });
+  const draft = prepared.decision;
+  assert(draft.quant.sha256 === quant.sha256 && draft.quant.commit === quant.commit,
+    'The prepared Quant fingerprint changed');
   const risk = await verifyDeskRisk(draft);
   return { draft, risk, input: { owner: planOwner, vault, asset, action: 'reduction', terms: exact, scoreInput,
-    expiresAt, market, snapshot: boundSnapshot, candidate, coordination,
+    expiresAt: draft.expiresAt, market, snapshot: draft.snapshot, candidate, coordination,
     mandate: { active: true, owner: planOwner, vault, network: 'hedera:testnet', autoReduce: true,
       maxReductionBps: Number(checked.maxBps), positionLiquidity: String(checked.positionLiquidity),
-      expiry: Number(checked.expiry) } } };
+      expiry: Number(checked.expiry), authorization: checked.authorization,
+      standingMandate: checked.mandate } } };
 }
 
 async function run(database) {
@@ -181,6 +203,17 @@ async function run(database) {
       now: Math.floor(Date.now() / 1000), vaultAddress: vaultRecord?.evm_address,
       executor: { id: executor, address: executorAccount?.evm_address } });
     if (reconciled.resolved || mode === 'reconcile') return reconciled;
+    const freshness = inspectDecisionFreshness(decision);
+    if (!freshness.current) {
+      assert(decision.submission?.transactionId, 'An expired decision has no journaled transaction to reconcile');
+      const expired = await database.recordReconciliation({ owner, id, reconciliation: {
+        state: 'expired-authorization', transactionId: decision.submission.transactionId,
+        checkedAt: new Date().toISOString(), reason: freshness.reason, detail: freshness.detail,
+        safeToReplace: false,
+        note: 'The authorization expired after the transaction was journaled. Reconcile the original transaction ID; do not replace or re-sign it.' } });
+      return { state: 'expired-authorization', transactionId: decision.submission.transactionId,
+        reason: freshness.reason, decision: expired };
+    }
     // A transaction that has not reached consensus yet may be rebroadcast with
     // the same frozen bytes and transaction ID. Indexing delay, lookup failure
     // and an expired submission are not safe retry cases.
@@ -193,6 +226,7 @@ async function run(database) {
   assert(executorAccount?.account === executor && !executorAccount.deleted, 'The configured executor account is unavailable');
   assert(vaultRecord?.contract_id === decision.vault && !vaultRecord.deleted, 'The selected vault is unavailable');
   verifyExecutionBinding(decision);
+  assertDecisionCurrent(decision);
   await enforceApproval(decision);
   await enforceRisk(decision);
   const key = PrivateKey.fromStringECDSA(privateKey);
@@ -206,7 +240,9 @@ async function run(database) {
       await claimDeskSubmission(database.pool, reference);
       const existing = await readSignedDeskSubmission(database.pool, reference);
       if (!existing) {
-        // Recheck immediately before signing the frozen bytes.
+        // Recheck immediately before signing the frozen bytes. The decision,
+        // snapshot, quote and action deadline must all still be current.
+        assertDecisionCurrent(decision);
         await enforceApproval(decision);
         await enforceRisk(decision);
         const tx = new ContractExecuteTransaction().setContractId(decision.vault).setGas(4_000_000)
@@ -227,7 +263,19 @@ async function run(database) {
     const transaction = Transaction.fromBytes(Buffer.from(saved.signedBytes, 'base64'));
     assert(transaction.transactionId.toString() === saved.transactionId, 'Saved transaction ID differs from the journal');
     // Recheck the owner approval, custody and the Risk Officer record immediately
-    // before first broadcast. The frozen transaction ID cannot change.
+    // before first broadcast. The frozen transaction ID cannot change. If the
+    // authorization expired after journaling, keep the original ID and use the
+    // reconciliation path instead of signing or replacing the action.
+    const freshness = inspectDecisionFreshness(decision);
+    if (!freshness.current) {
+      const expired = await database.recordReconciliation({ owner, id, reconciliation: {
+        state: 'expired-authorization', transactionId: saved.transactionId,
+        checkedAt: new Date().toISOString(), reason: freshness.reason, detail: freshness.detail,
+        safeToReplace: false,
+        note: 'The authorization expired before broadcast. Reconcile the original transaction ID; do not replace or re-sign it.' } });
+      return { state: 'expired-authorization', transactionId: saved.transactionId,
+        reason: freshness.reason, decision: expired };
+    }
     await enforceApproval(decision);
     await enforceRisk(decision);
     const relay = Client.forTestnet().setRequestTimeout(30_000).setMaxAttempts(3);

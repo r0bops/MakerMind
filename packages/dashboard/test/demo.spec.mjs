@@ -125,6 +125,18 @@ test('the judge sees the live reference, model votes, risk verdict and receipts 
   await expect(page.getByText('405.33 USDG / TSLA')).toBeVisible();
 });
 
+test('the wallet-free demo stays usable on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/api/desk/demo/decision*', (route) => route.fulfill({ json: live }));
+  await page.route('**/api/desk/demo', (route) => route.fulfill({ json: proof }));
+  await page.goto('/demo');
+  await expect(page.getByRole('heading', { name: 'Price → decision → receipts' })).toBeVisible();
+  await expect(page.getByText('405.33 USDG / TSLA')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Reduction receipt' })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
 test('funding refuses a different wallet and refuses to sign a changed action', async ({ page }) => {
   let next = funding;
   await page.route('**/api/desk/demo/funding', (route) => route.fulfill({ json: next }));

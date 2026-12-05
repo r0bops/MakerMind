@@ -44,7 +44,7 @@ const proposal = {
     decision.inputs.quote?.size?.input, decision.inputs.quote?.minimumOut?.formatted],
   gate: [decision.gate?.reason, decision.gate?.divergenceBps],
   selected: decision.selected?.id, candidates, models,
-  quant: [decision.quant?.version, decision.quant?.sha256],
+  quant: [decision.quant?.version, decision.quant?.sha256, decision.quant?.commit],
   outcome: decision.outcome, reason: decision.reasonedOutcome,
 };
 const verdict = {

@@ -126,6 +126,25 @@ test('an inconsistent quote block, expired quote or old decision block holds', (
   assert.equal(snapshot({ decisionBlock: old, pool: { ...pool(), block: old }, custody: custody({ asOf: old }) }).reason, 'BLOCK_AGE');
 });
 
+test('provider observation time and fetch time are separate and bound', () => {
+  const withTimes = snapshot({
+    quote: quote({ fetchedAt: decisionAt + 2 }),
+    reference: reference({ fetchedAt: decisionAt + 3, observationKind: 'fetch-time' }),
+  });
+  assert.equal(withTimes.status, 'READY');
+  assert.equal(withTimes.quote.observedAt, decisionAt);
+  assert.equal(withTimes.quote.fetchedAt, decisionAt + 2);
+  assert.equal(withTimes.reference.observedAt, decisionAt);
+  assert.equal(withTimes.reference.fetchedAt, decisionAt + 3);
+  assert.equal(withTimes.provenance.quote.fetchedAt, decisionAt + 2);
+  assert.equal(withTimes.provenance.reference.observationKind, 'fetch-time');
+  assert.equal(withTimes.reference.observationKind, 'fetch-time');
+  assert.equal(verifySnapshotDigest(withTimes), true);
+  const backwards = snapshot({ quote: quote({ fetchedAt: decisionAt - 10 }) });
+  assert.equal(backwards.status, 'HOLD');
+  assert.equal(backwards.reason, 'QUOTE_MISMATCH');
+});
+
 test('the swap receipt and log are bound to the verified pool and transaction', () => {
   const { receipt, poolLog } = evidence();
   const trade = readSwapEvidence({ receipt, poolLog, market });

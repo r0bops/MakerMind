@@ -10,7 +10,7 @@ The demo opens on the desk at `/desk`: agents, venues and capital on live mainne
 
 Open `/demo` for the wallet-free path. It shows the live Robinhood TSLA/USDG reference beside a size-specific Uniswap v4 quote, the market session and both timestamps, the three OpenCode Go model votes, the independent risk verdict, and the exact Hedera receipts. The current result is a live **HOLD** because the equity market is closed and the quote diverges from the reference. The restricted executor published that HOLD, with its rejected alternatives and risk verdict, to the Hedera audit topic. The earlier trader swap and owner-approved settlement are labelled separately as recorded testnet evidence. [Live decision evidence](docs/LIVE_DECISION.md) · [Model benchmark](docs/evidence/decision-model-benchmark.json) · [HCS record](docs/evidence/live-decision-hcs.json)
 
-The fresh Hedera decision is separate: the #530 market is qualified against Kraken USDC/USD as a labelled benchmark, but Jev, Luna and Gemini split between HOLD and ESCALATE, so no reduction was signed. That decision is published to HCS (sequences 14 and 15) and shown on `/demo` with the rejected 25% and 50% alternatives. The fresh settlement path still waits for the owner wallet signature: the demo vault is withdraw-only with no active mandate. If the signature is available before recording, the same screen accepts the new decision ID and receipt; otherwise the ESCALATE record and the separately labelled historical settlement satisfy the fallback in the brief.
+The fresh Hedera decision is separate: the #530 market is qualified against Kraken USDC/USD as a labelled benchmark, but Jev, Luna and Gemini split between HOLD and ESCALATE, so no reduction was signed. That decision is published to HCS (sequences 14 and 15) and shown on `/demo` with the rejected 25% and 50% alternatives. The fresh settlement path still waits for the owner heartbeat and exact wallet signature: the deployed vault is withdraw-only and uses explicit owner approval. If the signature is available before recording, the same screen accepts the new decision ID and receipt; otherwise the ESCALATE record and the separately labelled historical settlement satisfy the fallback in the brief. [Fresh settlement runbook](docs/FRESH_SETTLEMENT.md)
 
 ## Run from Scaffold HBAR
 
@@ -91,9 +91,13 @@ The Quant's scoring code has one fingerprint and one reproduce command. The desk
 
 ```sh
 npm run verify:scoring --prefix packages/decision
+npm run verify:hedera-scores --prefix packages/decision \
+  docs/evidence/hedera-fresh-decision-2026-12-05.json
 ```
 
-The command fails if the recorded source hash changes or the recorded scores do not reproduce. [Scoring notes](docs/DESK_BACKEND_INTEGRATION.md#scoring-42)
+The first command fails if the recorded fixture's source hash changes or its
+scores do not reproduce. The second does the same for the recorded Hedera
+candidate inputs, Quant SHA-256 and Git commit. [Scoring notes](docs/DESK_BACKEND_INTEGRATION.md#scoring-42)
 
 The funded desk report reads both live testnet venues and prints their native and combined totals:
 
@@ -137,7 +141,7 @@ Scaffold HBAR supplies the external-template contract used here and the generate
 ## Project references
 
 - [Demo flow and screens](docs/DEMO_FLOW.md), [demo spec](docs/DEMO.md) and [recorded market data](data/README.md)
-- [Live decision evidence](docs/LIVE_DECISION.md), [market qualification and execution guards](docs/LIVE_EXECUTION_GUARDS.md), [evidence index](docs/evidence/README.md) and [submission checklist](docs/SUBMISSION.md)
+- [Live decision evidence](docs/LIVE_DECISION.md), [market qualification and execution guards](docs/LIVE_EXECUTION_GUARDS.md), [fresh settlement runbook](docs/FRESH_SETTLEMENT.md), [evidence index](docs/evidence/README.md) and [submission checklist](docs/SUBMISSION.md)
 - [Tracks and submission rules](docs/TRACKS.md)
 - [Technical design and local stack](docs/TECH_STACK.md)
 - [Product requirements](HACKATHON-PRD.md) and [pitch](MakerMind_Pitch.pdf)

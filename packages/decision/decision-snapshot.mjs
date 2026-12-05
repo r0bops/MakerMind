@@ -6,7 +6,7 @@
 // independent reference has its own observation time and the resulting digest
 // is stable for the same evidence.
 import { Interface, toQuantity } from 'ethers';
-import { hederaAddress, validateMarketConfig, VERIFIED_MARKET } from './hedera-market.mjs';
+import { hederaAddress, marketDigest, validateMarketConfig, VERIFIED_MARKET } from './hedera-market.mjs';
 import { formatPrice, priceForSqrt } from './pool-price.mjs';
 import { validatePriceMark } from './price-mark.mjs';
 import { sha256 } from './trail.mjs';
@@ -37,6 +37,18 @@ const timestampSeconds = (value, name) => {
   if (/^\d+(?:\.\d+)?$/.test(text)) return BigInt(text.split('.')[0]);
   if (Number.isFinite(Number(text))) return BigInt(Math.floor(Number(text) / 1000));
   throw new Error(`${name} is not a Hedera timestamp`);
+};
+const unixSeconds = (value, name) => {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    const number = Number(value);
+    if (Number.isSafeInteger(number) && number > 0) return number;
+  }
+  if (typeof value === 'string') {
+    const millis = Date.parse(value);
+    if (Number.isFinite(millis)) return Math.floor(millis / 1000);
+  }
+  throw new Error(`${name} is not a unix timestamp`);
 };
 const normalizeBlock = (block, name) => {
   if (!block) return null;
@@ -192,6 +204,7 @@ export function verifyCustody({ custody, market = VERIFIED_MARKET, vault, decisi
 export function verifyExecutableQuote({ quote, market = VERIFIED_MARKET, decisionBlock } = {}) {
   if (!quote || quote.source !== 'saucerswap-v2-quote') throw new Error('An executable SaucerSwap quote is required');
   const block = normalizeBlock(quote.block, 'quote.block');
+  if (block && quote.blockHash && !block.hash) block.hash = quote.blockHash;
   if (!block?.number || decisionBlock && block.number !== decisionBlock.number) {
     throw new Error('The executable quote was not read at the decision block');
   }
@@ -217,10 +230,18 @@ export function verifyExecutableQuote({ quote, market = VERIFIED_MARKET, decisio
     }
   }
   const price = bigint(quote.priceBaseUnits, 'quote.priceBaseUnits');
+  const observedAt = unixSeconds(quote.observedAt, 'quote.observedAt');
+  let fetchedAt = null;
+  if (quote.fetchedAt != null) {
+    fetchedAt = unixSeconds(quote.fetchedAt, 'quote.fetchedAt');
+    if (fetchedAt < observedAt - 5) throw new Error('The quote fetch time is before its observation time');
+  }
   return {
     source: quote.source, venue: quote.venue ?? 'SaucerSwap V2', router: quote.router ?? market.venue.router,
     routerAddress: quote.routerAddress ?? market.venue.routerAddress,
-    pool: quote.pool ?? market.venue.pool, block, observedAt: Number(quote.observedAt),
+    pool: quote.pool ?? market.venue.pool, block, observedAt,
+    ...(fetchedAt == null ? {} : { fetchedAt }),
+    observationKind: quote.observationKind ?? 'provider-timestamp',
     snapshot: quote.snapshot ?? `${block.number}:${market.quoteSizeBaseUnits}`,
     sizeBaseUnits: market.quoteSizeBaseUnits, amountIn: bigint(quote.amountIn ?? market.quoteSizeBaseUnits, 'quote.amountIn').toString(),
     amountOut: amountOut.toString(), amountOutFormatted: formatRaw(amountOut, market.quote.decimals),
@@ -286,17 +307,24 @@ export function buildDecisionSnapshot({
   }
   let verifiedReference = null;
   try {
-    if (!reference?.source || !reference?.snapshot || reference?.priceBaseUnits == null ||
-        !Number.isSafeInteger(Number(reference.observedAt))) {
+    if (!reference?.source || !reference?.snapshot || reference?.priceBaseUnits == null) {
       throw new Error('An independent reference with a source, snapshot and observation time is required');
     }
     if (reference.source === verifiedQuote?.source) throw new Error('The reference must be independent of the executable quote');
+    const observedAt = unixSeconds(reference.observedAt, 'reference.observedAt');
+    let fetchedAt = null;
+    if (reference.fetchedAt != null) {
+      fetchedAt = unixSeconds(reference.fetchedAt, 'reference.fetchedAt');
+      if (fetchedAt < observedAt - 5) throw new Error('The reference fetch time is before its observation time');
+    }
     verifiedReference = {
       source: reference.source, kind: reference.kind ?? 'benchmark', mapping: reference.mapping ?? null,
       decimals: PRICE_DECIMALS,
       priceBaseUnits: bigint(reference.priceBaseUnits, 'reference.priceBaseUnits').toString(),
       price: formatPrice(bigint(reference.priceBaseUnits, 'reference.priceBaseUnits')),
-      observedAt: Number(reference.observedAt), snapshot: reference.snapshot, url: reference.url ?? null,
+      observedAt, ...(fetchedAt == null ? {} : { fetchedAt }),
+      observationKind: reference.observationKind ?? 'provider-timestamp',
+      snapshot: reference.snapshot, url: reference.url ?? null,
     };
     checks.push('REFERENCE');
   } catch (error) {
@@ -319,6 +347,9 @@ export function buildDecisionSnapshot({
 
     if (verifiedQuote.observedAt != null && decisionTime - verifiedQuote.observedAt > policy.maxQuoteAgeSeconds) {
       add('QUOTE_AGE', 'The executable quote is older than the decision policy allows');
+    }
+    if (verifiedQuote.observedAt != null && verifiedQuote.observedAt > decisionTime + 5) {
+      add('QUOTE_FUTURE', 'The executable quote observation is in the future');
     }
     if (verifiedReference && decisionTime - verifiedReference.observedAt > policy.maxReferenceAgeSeconds) {
       add('REFERENCE_AGE', 'The reference is older than the decision policy allows');
@@ -351,6 +382,9 @@ export function buildDecisionSnapshot({
     }
     const expiryCandidates = [];
     if (verifiedQuote) expiryCandidates.push(Number(verifiedQuote.deadline));
+    if (verifiedQuote?.observedAt != null && policy.maxQuoteAgeSeconds != null) {
+      expiryCandidates.push(Number(verifiedQuote.observedAt) + policy.maxQuoteAgeSeconds);
+    }
     if (verifiedReference) expiryCandidates.push(verifiedReference.observedAt + policy.maxReferenceAgeSeconds);
     if (pinned) expiryCandidates.push(Number(pinned.timestamp) + policy.maxDecisionBlockAgeSeconds);
     expiresAt = expiryCandidates.length ? Math.min(...expiryCandidates) : null;
@@ -363,6 +397,7 @@ export function buildDecisionSnapshot({
     vault: vault ?? null,
     network,
     marketId: market.id,
+    marketDigest: marketDigest(market),
     triggerBlock: trade?.block ?? null,
     decisionBlock: pinned,
     trade,
@@ -370,6 +405,21 @@ export function buildDecisionSnapshot({
     custody: verifiedCustody,
     quote: verifiedQuote,
     reference: verifiedReference,
+    provenance: {
+      network,
+      market: { id: market.id, digest: marketDigest(market) },
+      trade: trade ? { source: trade.source, hash: trade.hash, block: trade.block, logIndex: trade.log.index } : null,
+      pool: { source: verifiedPool?.source ?? null, block: verifiedPool?.block ?? null },
+      custody: { source: verifiedCustody?.source ?? null, asOf: verifiedCustody?.asOf ?? null },
+      quote: verifiedQuote ? { source: verifiedQuote.source, block: verifiedQuote.block,
+        observedAt: verifiedQuote.observedAt, fetchedAt: verifiedQuote.fetchedAt ?? null,
+        observationKind: verifiedQuote.observationKind, deadline: verifiedQuote.deadline,
+        snapshot: verifiedQuote.snapshot } : null,
+      reference: verifiedReference ? { source: verifiedReference.source, observedAt: verifiedReference.observedAt,
+        fetchedAt: verifiedReference.fetchedAt ?? null, observationKind: verifiedReference.observationKind,
+        url: verifiedReference.url, snapshot: verifiedReference.snapshot } : null,
+      decisionBlock: pinned,
+    },
     policy,
     expiresAt,
   };
@@ -405,6 +455,8 @@ export function verifySnapshotDigest(snapshot) {
     quote: snapshot.quote, reference: snapshot.reference,
     policy: snapshot.policy, expiresAt: snapshot.expiresAt,
   };
+  if (snapshot.marketDigest !== undefined) payload.marketDigest = snapshot.marketDigest;
+  if (snapshot.provenance !== undefined) payload.provenance = snapshot.provenance;
   return sha256(payload) === snapshot.digest;
 }
 

@@ -17,12 +17,16 @@ function DecisionRow({ decision, owner }) {
       <div><dt>Owner</dt><dd>{decision.owner}</dd></div>
       <div><dt>Vault</dt><dd>{decision.vault}</dd></div>
       <div><dt>Network</dt><dd>{decision.network}</dd></div>
+      <div><dt>Decision expiry</dt><dd>{stamp(decision.expiresAt)}</dd></div>
       <div><dt>Terms</dt><dd>serial {decision.terms?.serial} · liquidity {decision.terms?.liquidity} · nonce {decision.terms?.nonce} · deadline {stamp(new Date(Number(decision.terms?.deadline) * 1000).toISOString())}</dd></div>
+      <div><dt>Candidate</dt><dd>{decision.candidate?.id ?? '—'} · evidence {short(decision.snapshotDigest ?? decision.snapshot?.digest)}</dd></div>
       <div><dt>Quant</dt><dd>{decision.verdict?.status} · score {decision.scores?.output?.expectedNet} · <span data-testid="decision-fingerprint">{short(decision.quant?.sha256)}</span> @ {short(decision.quant?.commit)}</dd></div>
       <div><dt>Verdict</dt><dd className={vetoes ? 'loss' : 'gain'}>{vetoes ? `VETO · ${decision.verdict.reason}` : decision.verdict?.reason}</dd></div>
       <div><dt>Approval</dt><dd>{decision.approval?.transactionId ? <a href={`https://hashscan.io/testnet/transaction/${decision.approval.transactionId}`} target="_blank" rel="noreferrer">Owner approval ↗</a> : 'not yet recorded'}</dd></div>
       <div><dt>Submission</dt><dd>{decision.submission?.transactionId ? short(decision.submission.transactionId) : decision.status === 'approved' ? 'waiting for the restricted executor' : '—'}</dd></div>
       <div><dt>Receipt</dt><dd>{decision.receipt?.transactionId ? <a href={`https://hashscan.io/testnet/transaction/${decision.receipt.transactionId}`} target="_blank" rel="noreferrer">{decision.receipt.status} ↗</a> : decision.expired ? 'expired' : 'not yet confirmed'}</dd></div>
+      {decision.error && <div><dt>{['vetoed', 'rejected', 'failed', 'expired'].includes(decision.status) ? 'Reason' : 'Pending note'}</dt><dd className={['vetoed', 'rejected', 'failed', 'expired'].includes(decision.status) ? 'loss' : ''}>{decision.error}</dd></div>}
+      {decision.reconciliation && !decision.receipt && <div><dt>Reconciliation</dt><dd>{decision.reconciliation.state} · {decision.reconciliation.note ?? 'wait for the original transaction ID'}</dd></div>}
       {decision.receipt?.settlement && <div><dt>Settlement</dt><dd data-testid="decision-settlement">
         serial {decision.receipt.settlement.serial} · removed {decision.receipt.settlement.removedLiquidity} liquidity · remaining {decision.receipt.settlement.remainingLiquidity} · collected {decision.receipt.settlement.collected.join(' / ')} base units
       </dd></div>}

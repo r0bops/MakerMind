@@ -99,6 +99,8 @@ const VAULT_ABI = new Interface([
   'function positionManager() view returns(address)',
   'function withdrawOnly() view returns(bool)',
   'function heartbeatDeadline() view returns(uint256)',
+  'function reductionNonce() view returns(uint256)',
+  'function mandate() view returns(bool autoReduce,bool autoRangeChange,uint16 maxReductionBps,int24 tickFloor,int24 tickCeiling,uint256 maxHbarFee,uint32 maxActionsPerDay,uint64 expiry)',
 ]);
 const MANAGER_ABI = new Interface([
   'function positions(uint256) view returns(address,address,uint24,int24,int24,uint128,uint256,uint256,uint128,uint128)',
@@ -241,7 +243,8 @@ export async function resolveMarketConfig({ config = VERIFIED_MARKET, readCall, 
   const token0 = hederaAddress(config.base.id);
   const token1 = hederaAddress(config.quote.id);
   const [poolToken0, poolToken1, poolFee, poolSpacing, factoryPool, slot0, liquidity,
-    vaultOwner, vaultExecutor, vaultToken0, vaultToken1, positionNft, positionManager, withdrawOnly, heartbeatDeadline] = await Promise.all([
+    vaultOwner, vaultExecutor, vaultToken0, vaultToken1, positionNft, positionManager, withdrawOnly, heartbeatDeadline,
+    mandate, nonce] = await Promise.all([
     readCall(poolAddress, POOL_ABI, 'token0', [], {}, readBlock),
     readCall(poolAddress, POOL_ABI, 'token1', [], {}, readBlock),
     readCall(poolAddress, POOL_ABI, 'fee', [], {}, readBlock),
@@ -257,6 +260,12 @@ export async function resolveMarketConfig({ config = VERIFIED_MARKET, readCall, 
     readCall(vaultAddress, VAULT_ABI, 'positionManager', [], {}, readBlock),
     readCall(vaultAddress, VAULT_ABI, 'withdrawOnly', [], {}, readBlock),
     readCall(vaultAddress, VAULT_ABI, 'heartbeatDeadline', [], {}, readBlock),
+    readCall(vaultAddress, VAULT_ABI, 'mandate', [], {}, readBlock).then((value) => ({ value }))
+      .catch((error) => {
+        if (!/execution reverted|contract_revert|revert/i.test(error.message)) throw error;
+        return { error: error.message };
+      }),
+    readCall(vaultAddress, VAULT_ABI, 'reductionNonce', [], {}, readBlock),
   ]);
   const expected0 = config.baseIsToken0 ? token0 : token1;
   const expected1 = config.baseIsToken0 ? token1 : token0;
@@ -298,6 +307,17 @@ export async function resolveMarketConfig({ config = VERIFIED_MARKET, readCall, 
       withdrawOnly: Boolean(withdrawOnly[0]), heartbeatDeadline: heartbeatDeadline[0].toString(),
       token0: vaultToken0[0], token1: vaultToken1[0],
       positionNft: positionNft[0], positionManager: positionManager[0],
+      reductionNonce: nonce[0].toString(),
+      mandateStatus: mandate.value ? 'available' : 'unavailable',
+      mandateError: mandate.error ?? null,
+      authorization: mandate.value ? 'standing-mandate-and-owner-approval' : 'owner-explicit-approval',
+      mandate: mandate.value ? {
+        active: Boolean(mandate.value[0]) && Number(mandate.value[7]) > 0,
+        autoReduce: Boolean(mandate.value[0]), autoRangeChange: Boolean(mandate.value[1]),
+        maxReductionBps: Number(mandate.value[2]), tickFloor: Number(mandate.value[3]), tickCeiling: Number(mandate.value[4]),
+        maxHbarFee: mandate.value[5].toString(), maxActionsPerDay: Number(mandate.value[6]),
+        expiry: Number(mandate.value[7]),
+      } : null,
     },
   };
 }
@@ -455,7 +475,21 @@ export function qualifyHederaMarket({
   if (!vault || vault.ownerVerified !== true || vault.executorVerified !== true) {
     addExecution('VAULT_MISMATCH', 'The live vault owner or restricted executor is not verified');
   }
+  if (config.vault.owner === config.vault.executor) {
+    addExecution('SIGNER_ROLE_COLLISION', 'The owner and restricted executor must be separate accounts');
+  }
+  if (config.trader.account === config.vault.owner || config.trader.account === config.vault.executor) {
+    addExecution('TRADER_ROLE_COLLISION', 'The browser trader must be separate from the LP owner and executor');
+  }
   if (vault?.withdrawOnly) addExecution('HEARTBEAT_INACTIVE', 'The vault is withdraw-only until the owner re-arms the heartbeat');
+  if (!vault?.mandate?.active || vault?.mandate?.autoReduce !== true || Number(vault?.mandate?.expiry) <= decisionTime ||
+      Number(vault?.mandate?.maxReductionBps) <= 0) {
+    if (vault?.mandateStatus === 'available') {
+      addExecution('MANDATE_INACTIVE', 'The owner must install an active reduction mandate before the restricted executor can submit');
+    } else {
+      checks.push('EXPLICIT_OWNER_APPROVAL');
+    }
+  }
   const feeBudget = BigInt(config.maxHbarFeeTinybars);
   if (quote?.maxHbarFeeTinybars != null && BigInt(quote.maxHbarFeeTinybars) > feeBudget) {
     addExecution('FEE_LIMIT', 'The quoted HBAR fee exceeds the demo budget');

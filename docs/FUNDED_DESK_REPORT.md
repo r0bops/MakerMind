@@ -41,7 +41,7 @@ The `/demo` walkthrough uses a second SaucerSwap position in the dedicated demo 
 | Mint receipt | block `43962400`, tx `0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92`, executor `0.0.11719995` |
 | Current read | `4.525154` mmrUSDC + `4.872416` mmrUSD, liquidity `226231396`, in range |
 
-The vault reports `withdrawOnly = true` and no active standing mandate. The owner must sign a fresh heartbeat and the exact action terms before a new reduction can execute. [Mint](https://hashscan.io/testnet/transaction/0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92) · [NFT](https://testnet.mirrornode.hedera.com/api/v1/tokens/0.0.1310436/nfts/530) · [Vault](https://hashscan.io/testnet/contract/0.0.11721194)
+The vault reports `withdrawOnly = true`. The deployed revision exposes the exact `reductionNonce`/`approveReduction`/`executeReduction` path but not a standing `mandate()` getter, so the owner must sign a fresh heartbeat and the exact action terms before a new reduction can execute. The browser trader is a separate signer. [Mint](https://hashscan.io/testnet/transaction/0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92) · [NFT](https://testnet.mirrornode.hedera.com/api/v1/tokens/0.0.1310436/nfts/530) · [Vault](https://hashscan.io/testnet/contract/0.0.11721194)
 
 ## How the SaucerSwap read works
 

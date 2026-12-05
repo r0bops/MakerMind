@@ -14,6 +14,7 @@
     "test:decisions": "node --test test/desk-decisions.integration.mjs test/desk-snapshot.integration.mjs",
     "test:position": "node --test test/robinhood-position.test.mjs test/saucerswap-position.test.mjs test/funded-desk.test.mjs",
     "verify:scoring": "node verify-scoring.mjs",
+    "verify:hedera-scores": "node verify-hedera-scores.mjs",
     "rwa:report": "node reproduce-rwa-reference.mjs",
     "decision:report": "node reproduce-live-decision.mjs",
     "models:benchmark": "node benchmark-decision-models.mjs",

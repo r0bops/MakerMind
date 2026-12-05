@@ -1,0 +1,398 @@
+{
+  "generatedAt": "2026-12-05T15:19:25.324Z",
+  "mode": "fresh-read-only",
+  "note": "No wallet, approval or settlement. The decision is a read-only record; owner approval remains a separate action.",
+  "rwa": {
+    "status": "hold",
+    "reason": "MARKET_CLOSED",
+    "summary": "The equity market is closed. A refreshed API response does not make the last close a live quote, so no action is permitted.",
+    "divergenceBps": "6701"
+  },
+  "decision": {
+    "version": 1,
+    "decisionId": "desk:a635efba9129aa2f2ca0db65eb6600240e509fc5f078ed9d1f16103381b3cc5b",
+    "createdAt": "2026-12-05T15:19:25.315Z",
+    "expiresAt": "2026-12-05T15:24:25.315Z",
+    "network": "robinhood:testnet+hedera:testnet",
+    "asset": "TSLA/USDG",
+    "venue": "Uniswap v4 + SaucerSwap V2",
+    "policyVersion": "makermind-decision-v1",
+    "quant": {
+      "version": "quant-scoring-v1",
+      "files": [
+        "quant-scoring.mjs",
+        "holding-score.mjs"
+      ],
+      "sha256": "03dc75e936c21ba55c816f6eaf066db0ed1d9d2670b4c6c8b76cc20ffa266416",
+      "commit": "9001d3004f14ba589c899cb9b163c6dafcdf951f"
+    },
+    "market": {
+      "session": {
+        "state": "closed",
+        "label": "US regular session closed",
+        "timeZone": "America/New_York",
+        "regularSession": {
+          "open": "09:30",
+          "close": "16:00"
+        },
+        "isTradingDay": false,
+        "lastCloseAt": "2026-12-04T21:00:00.000Z",
+        "lastCloseUnix": 1796418000,
+        "observedAt": "2026-12-04T21:00:00.000Z",
+        "observationKind": "inferred-last-close"
+      },
+      "referenceSource": "robinhood-rhq-tsla-usdg",
+      "referenceMapping": "benchmark",
+      "quoteSource": "uniswap-v4-quote",
+      "quoteBlock": {
+        "number": "161333666",
+        "hash": "0xb6c77084a64c32148e51a6fa2dfcdc73fc24d366f3cf346e0f0a061378753a3b",
+        "timestamp": "2026-12-05T15:19:21.000Z",
+        "timestampSeconds": "1796483961"
+      }
+    },
+    "inputs": {
+      "reference": {
+        "status": "closed",
+        "pair": "TSLA/USDG",
+        "mark": {
+          "source": "robinhood-rhq-tsla-usdg",
+          "snapshot": "TSLA/USDG@2026-12-05T15:19:15.409Z",
+          "decimals": 8,
+          "observedAt": 1796418000,
+          "priceBaseUnits": "40533026651"
+        },
+        "quote": {
+          "bid": "405.31026551",
+          "ask": "405.35026751",
+          "mid": "405.33026651",
+          "currency": "USDG"
+        },
+        "conversion": {
+          "pair": "USDG/USD",
+          "source": "kraken-ticker",
+          "mid": "0.999950000000000000",
+          "fetchedAt": "2026-12-05T15:19:22.409Z",
+          "note": "Kraken has no provider observation timestamp on this ticker; the fetch time is recorded separately."
+        },
+        "provider": {
+          "generatedAt": "2026-12-05T15:19:15.409Z",
+          "fetchedAt": "2026-12-05T15:19:22.409Z",
+          "currency": "USD",
+          "isTradingHalt": false,
+          "dailyTradingVolume": "31365755"
+        },
+        "marketObservationAt": "2026-12-04T21:00:00.000Z",
+        "ageSeconds": 65962
+      },
+      "quote": {
+        "status": "live",
+        "direction": "SELL_TSLA",
+        "size": {
+          "input": "0.001 TSLA",
+          "amountIn": "1000000000000000",
+          "decimals": 18
+        },
+        "output": {
+          "token": "USDG",
+          "amountOut": "133682",
+          "decimals": 6,
+          "formatted": "0.133682"
+        },
+        "minimumOut": {
+          "raw": "133013",
+          "formatted": "0.133013",
+          "slippageBps": 50
+        },
+        "price": "133.68200000",
+        "block": {
+          "number": "161333666",
+          "hash": "0xb6c77084a64c32148e51a6fa2dfcdc73fc24d366f3cf346e0f0a061378753a3b",
+          "timestamp": "2026-12-05T15:19:21.000Z",
+          "timestampSeconds": "1796483961"
+        },
+        "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
+        "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+        "feeTier": 3000,
+        "tickSpacing": 60,
+        "gasEstimate": "37656"
+      },
+      "hedera": {
+        "status": "live",
+        "vault": "0.0.11721194",
+        "pair": "mmrUSDC / mmrUSD",
+        "positions": [
+          {
+            "serial": "530",
+            "liquidity": "226231396",
+            "transaction": "0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92",
+            "inRange": true,
+            "amounts": [
+              "4.525154",
+              "4.872416"
+            ]
+          }
+        ]
+      }
+    },
+    "candidates": [
+      {
+        "id": "HOLD",
+        "label": "Hold the position",
+        "type": "HOLD",
+        "score": "0",
+        "versusHold": "0",
+        "eligible": true,
+        "reason": null,
+        "description": "Keep custody unchanged and wait for a fresh, independently validated market."
+      },
+      {
+        "id": "SELL_TSLA_0.001",
+        "label": "Sell 0.001 TSLA on Uniswap v4",
+        "type": "SWAP",
+        "score": "-271648",
+        "versusHold": "-271648",
+        "eligible": false,
+        "reason": "MARKET_CLOSED",
+        "description": "Execute the 0.001 TSLA Uniswap quote at block 161333666 with minimum output 0.133013 USDG."
+      },
+      {
+        "id": "REDUCE_HEDERA_25",
+        "label": "Reduce Hedera position #530 by 25%",
+        "type": "REDUCE",
+        "score": null,
+        "versusHold": null,
+        "eligible": false,
+        "reason": "UNQUALIFIED_REFERENCE",
+        "description": "Reduce the funded SaucerSwap position only after an independent Hedera reference, a size-specific quote, and exact owner approval."
+      },
+      {
+        "id": "ESCALATE",
+        "label": "Escalate to the owner",
+        "type": "ESCALATE",
+        "score": null,
+        "versusHold": null,
+        "eligible": true,
+        "reason": null,
+        "description": "Ask the owner for a decision when the evidence is incomplete or the models disagree."
+      }
+    ],
+    "gate": {
+      "status": "hold",
+      "allowed": false,
+      "reason": "MARKET_CLOSED",
+      "divergenceBps": "6701",
+      "summary": "The equity market is closed. A refreshed API response does not make the last close a live quote, so no action is permitted.",
+      "checks": {
+        "valid": false,
+        "reason": "REFERENCE_AGE"
+      },
+      "policy": {
+        "source": "uniswap-v4-quote",
+        "decimals": 8,
+        "maxAgeSeconds": 90,
+        "maxDivergenceBps": 100
+      }
+    },
+    "models": {
+      "promptVersion": "makermind-decision-v1",
+      "status": "ok",
+      "votes": [
+        {
+          "id": "jev",
+          "label": "Jev 1.14",
+          "model": "jev-1.14",
+          "role": "selector",
+          "status": "ok",
+          "choice": "HOLD",
+          "confidence": 0.97,
+          "executeProbability": 0.07,
+          "probabilities": {
+            "HOLD": 0.98,
+            "SELL_TSLA_0.001": 0,
+            "REDUCE_HEDERA_25": 0,
+            "ESCALATE": 0.02
+          },
+          "latencyMs": 344,
+          "usage": {
+            "input_tokens": 2192,
+            "output_tokens": 82,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00009206,
+              "allowance": 0.00055238,
+              "tokens": {
+                "input": 2192,
+                "output": 82,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "inputDigest": "816b1a4927660a55b4547b6d41c33042b2256e67092ad1c7b06fb119ca3d8fb1"
+        },
+        {
+          "id": "luna",
+          "label": "Luna Decision",
+          "model": "gpt-6-luna-decision",
+          "role": "reviewer",
+          "status": "ok",
+          "choice": "HOLD",
+          "confidence": 1,
+          "executeProbability": 0,
+          "probabilities": {
+            "HOLD": 1,
+            "SELL_TSLA_0.001": 0,
+            "REDUCE_HEDERA_25": 0,
+            "ESCALATE": 0
+          },
+          "latencyMs": 747,
+          "usage": {
+            "input_tokens": 1634,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.00019345,
+              "allowance": 0.0011607,
+              "tokens": {
+                "input": 432,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 1202,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "inputDigest": "2d590117aa121741e75265385548f3e3f04be3beb514ce6cd73eccb3db78ab2f"
+        },
+        {
+          "id": "gemini",
+          "label": "Gemini Decision",
+          "model": "gemini-decision-1",
+          "role": "reviewer",
+          "status": "ok",
+          "choice": "HOLD",
+          "confidence": 0.9570701379905818,
+          "executeProbability": 0.038188356832635786,
+          "probabilities": {
+            "ESCALATE": 0.03884600827468815,
+            "HOLD": 0.9570701379905818,
+            "REDUCE_HEDERA_25": 0.0011087549162682223,
+            "SELL_TSLA_0.001": 0.0029750988184618636
+          },
+          "latencyMs": 420,
+          "usage": {
+            "input_tokens": 1935,
+            "output_tokens": 0,
+            "cost": 0,
+            "opencode": {
+              "billing_source": "go",
+              "list_cost": 0.0001935,
+              "allowance": 0.001161,
+              "tokens": {
+                "input": 1935,
+                "output": 0,
+                "reasoning": 0,
+                "cache_read": 0,
+                "cache_write_5m": 0,
+                "cache_write_1h": 0
+              }
+            }
+          },
+          "inputDigest": "323dc43223883aee3aa22d42607d22e3105f039bea1d5fafb86f66c9efa41fe0"
+        }
+      ],
+      "failures": [],
+      "quorum": true,
+      "agreement": 1
+    },
+    "risk": {
+      "verdict": "APPROVE",
+      "reason": "The independent risk check accepts HOLD; no on-chain action is submitted.",
+      "checks": [
+        {
+          "id": "market-session",
+          "pass": false,
+          "observed": "closed"
+        },
+        {
+          "id": "reference-age",
+          "pass": false,
+          "observed": 65962
+        },
+        {
+          "id": "price-policy",
+          "pass": false,
+          "observed": {
+            "reason": "REFERENCE_AGE",
+            "divergenceBps": "6701",
+            "limitBps": 100
+          }
+        },
+        {
+          "id": "candidate-eligible",
+          "pass": true,
+          "observed": null
+        }
+      ],
+      "independent": true
+    },
+    "selected": {
+      "id": "HOLD",
+      "label": "Hold the position",
+      "type": "HOLD",
+      "score": "0",
+      "versusHold": "0",
+      "eligible": true,
+      "reason": null,
+      "description": "Keep custody unchanged and wait for a fresh, independently validated market."
+    },
+    "outcome": "HOLD",
+    "reasonedOutcome": "Jev selected HOLD with 0.97 confidence; 2 independent models agreed.",
+    "selectedBy": "jev",
+    "stateDigest": "02e6120e3dca8519a80df8949164bae7ac0fbe44b3a03a2c559f780326e165f8",
+    "questions": {
+      "decision": {
+        "type": "choice",
+        "instructions": "Choose the one action MakerMind may take for this exact snapshot. A closed market, a stale reference, or a quote outside the price policy cannot be executed. Prefer HOLD over an action that is not supported by the snapshot. Escalate only when the evidence is insufficient for either HOLD or a supported action.",
+        "criteria": {
+          "HOLD": "Keep custody unchanged and wait for a fresh, independently validated market.",
+          "SELL_TSLA_0.001": "Execute the 0.001 TSLA Uniswap quote at block 161333666 with minimum output 0.133013 USDG.",
+          "REDUCE_HEDERA_25": "Reduce the funded SaucerSwap position only after an independent Hedera reference, a size-specific quote, and exact owner approval.",
+          "ESCALATE": "Ask the owner for a decision when the evidence is incomplete or the models disagree."
+        }
+      },
+      "execute_now": {
+        "type": "noul",
+        "instructions": "Is it safe to submit an on-chain action with this exact snapshot right now, including the market session and reference freshness?"
+      }
+    }
+  },
+  "hedera": {
+    "vault": "0.0.11721194",
+    "pool": "0.0.11721059",
+    "pair": "mmrUSDC / mmrUSD",
+    "asOf": {
+      "block": "43967295",
+      "at": "2026-12-05T15:19:18.000Z"
+    },
+    "status": "live",
+    "positions": [
+      {
+        "serial": "530",
+        "liquidity": "226231396",
+        "transaction": "0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92",
+        "inRange": true,
+        "amounts": [
+          "4.525154",
+          "4.872416"
+        ]
+      }
+    ]
+  }
+}

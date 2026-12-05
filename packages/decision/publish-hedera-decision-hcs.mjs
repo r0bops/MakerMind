@@ -39,7 +39,7 @@ const proposal = clean({
   rejected: (decision.rejected ?? []).map(({ id, score }) => [id, score]),
   models: decision.models.votes.map(({ id, choice, confidence, executeProbability }) =>
     [id, choice, Number(confidence.toFixed(2)), Number(executeProbability.toFixed(2))]),
-  quant: [decision.quant?.version, decision.quant?.sha256],
+  quant: [decision.quant?.version, decision.quant?.sha256, decision.quant?.commit],
   outcome: decision.outcome, reason: decision.reasonedOutcome,
 });
 const verdict = clean({

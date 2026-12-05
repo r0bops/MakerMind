@@ -28,11 +28,13 @@ export default function Trader() {
   }, []);
 
   useEffect(() => {
+    let transaction = null;
     try {
-      const transaction = JSON.parse(localStorage.getItem(journal) ?? 'null');
+      transaction = JSON.parse(localStorage.getItem(journal) ?? 'null');
       if (hashPattern.test(transaction?.hash ?? '')) setPending(transaction);
     } catch { /* The quote is available without browser storage. */ }
     refresh();
+    if (transaction) check(transaction);
   }, [refresh]);
 
   async function check(transaction) {
@@ -60,6 +62,7 @@ export default function Trader() {
       if (!updated?.action || updated.action.data !== plan.action.data || updated.action.to !== plan.action.to
         || updated.action.gas !== plan.action.gas || updated.deadline !== plan.deadline
         || updated.quoteRay !== plan.quoteRay || updated.minimumRay !== plan.minimumRay) {
+        if (updated?.action) setPlan(updated);
         throw new Error('The swap quote changed. Review the updated terms before signing.');
       }
       const { provider, address } = wallet;

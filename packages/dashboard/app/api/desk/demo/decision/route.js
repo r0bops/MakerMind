@@ -1,14 +1,13 @@
 import { buildLiveDecision, evaluateDecisionModels } from '../../../../../../decision/decision-models.mjs';
+import { createDecisionRouteController } from '../../../../../../decision/decision-route-guard.mjs';
 import hederaDecision from '../../../../../../decision/fixtures/hedera-live-decision.json' with { type: 'json' };
 import { readDemoPositionCached } from '../../../../../../decision/hedera-demo-position.mjs';
-import { readRobinhoodQuote } from '../../../../../../decision/robinhood-quote.mjs';
+import { readRobinhoodQuote, validateQuoteSize } from '../../../../../../decision/robinhood-quote.mjs';
 import { buildRwaCheck, readRobinhoodReference, rwaPolicyCases } from '../../../../../../decision/rwa-reference.mjs';
 
 export const dynamic = 'force-dynamic';
 
 const headers = { 'Cache-Control': 'no-store' };
-let cached;
-let expires = 0;
 
 async function build(size) {
   const [reference, quote, hedera] = await Promise.all([
@@ -43,18 +42,26 @@ async function build(size) {
   };
 }
 
+const controller = createDecisionRouteController({ build, ttlMs: 30_000,
+  maxInferencePerMinute: 12, maxPerClientPerMinute: 4 });
+
 export async function GET(request) {
-  const size = new URL(request.url).searchParams.get('size') ?? '0.001';
-  if (!/^\d+(?:\.\d+)?$/.test(size) || Number(size) <= 0) {
-    return Response.json({ error: 'Use a positive quote size.' }, { status: 400, headers });
-  }
+  const requested = new URL(request.url).searchParams.get('size') ?? '0.001';
+  let size;
   try {
-    if (!cached || cached.size !== size || Date.now() >= expires) {
-      cached = { size, body: await build(size) };
-      expires = Date.now() + 30_000;
-    }
-    return Response.json(cached.body, { headers });
+    size = validateQuoteSize(requested).size;
   } catch (error) {
-    return Response.json({ error: error.message, status: 'unavailable' }, { status: 502, headers });
+    return Response.json({ error: error.message }, { status: 400, headers });
+  }
+  const client = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    request.headers.get('x-real-ip') || 'anonymous';
+  try {
+    const result = await controller.get(size, { client });
+    return Response.json({ ...result.body, refresh: {
+      cached: result.cached, deduped: result.deduped, stale: Boolean(result.stale), limited: Boolean(result.limited) } },
+    { headers });
+  } catch (error) {
+    return Response.json({ error: error.message, status: 'unavailable' },
+      { status: error.status ?? 502, headers: error.status === 429 ? { ...headers, 'Retry-After': String(error.retryAfter ?? 30) } : headers });
   }
 }

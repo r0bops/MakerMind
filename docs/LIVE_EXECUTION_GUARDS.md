@@ -30,15 +30,18 @@ recorded block it priced WHBAR near `1.78` USDC while Kraken quoted about
 | Independent reference | Kraken USDC/USD, mapped at par as a **labelled benchmark** for the mock stables |
 | Quote size | `0.5` mmrUSDC (`500000` base units) |
 | Policy | 300 bps divergence, 80 bps quote impact, 120 s reference/quote age, ten HBAR gas budget |
+| Authorization | `owner-explicit-approval` on the deployed vault; `reductionNonce` is readable, `mandate()` is not exposed |
 
-This is a benchmark, not a claim that the test tokens are real USDC. The 5
-December 2026 live report is
+This is a benchmark, not a claim that the test tokens are real USDC. The reference
+policy is frozen in `VERIFIED_MARKET.reference` and `policy`: Kraken USDC/USD at
+par for the mock stables, a 300 bps divergence limit and 120-second freshness.
+The reference source must remain independent of the executable SaucerSwap quote.
+The 5 December 2026 live report is
 [hedera-qualification-2026-12-05.json](evidence/hedera-qualification-2026-12-05.json).
-It records position #530 in vault custody (`226231396` liquidity units,
-`4.525154 mmrUSDC` + `4.872416 mmrUSD`), the executable 0.5 mmrUSDC quote
-(`487391 mmrUSD`, minimum `482517`), the reference timestamp, the pool
-creation/mint transactions, owner and vault token balances, the gas budget and
-the current vault heartbeat state.
+A later read records the provider observation and fetch times separately in
+[hedera-qualification-2026-12-05-late.json](evidence/hedera-qualification-2026-12-05-late.json):
+the mock pair remains qualified, the vault is withdraw-only, and the explicit
+owner-approval path is labelled.
 
 The market gate and the execution gate are separate. The report says
 `QUALIFIED` because the pool, quote, reference and custody pass. It also says
@@ -68,10 +71,14 @@ prints the owner action needed when the vault heartbeat is inactive.
 5. An independent reference with its own observation timestamp.
 
 The trigger block and decision block are both recorded when they differ. The
-snapshot includes normalized integer units, source IDs, expiry and a stable
-SHA-256 digest over the pinned evidence. The current vault read is kept in
-`display.currentVault` with its own timestamp and is deliberately excluded from
-the digest.
+snapshot includes normalized integer units, source IDs, provider observation and
+fetch times, provenance, expiry and a stable SHA-256 digest over the pinned
+evidence. The current vault read is kept in `display.currentVault` with its own
+timestamp and is deliberately excluded from the digest. The snapshot expiry is
+the earliest of the executable quote deadline, quote age, independent-reference
+age and decision-block age. Kraken's ticker has no provider timestamp, so the
+response time is recorded as `observedAt` with `observationKind = fetch-time`;
+the later capture time is kept separately as `fetchedAt`.
 
 Ingestion is idempotent in the existing PostgreSQL decision ledger:
 `attachDeskSnapshot()` returns the same row for the same digest and rejects a
@@ -93,8 +100,14 @@ the funded position #530, the executable quote and the Kraken benchmark. Its
 snapshot digest is
 `0865fc08ad450211583cf70e2e3a57c1c015abaf934f8c30033d0cd78e41ef69`; the report is
 [hedera-decision-snapshot-2026-12-05.json](evidence/hedera-decision-snapshot-2026-12-05.json).
+The later READY capture is
+[hedera-decision-snapshot-2026-12-05-late.json](evidence/hedera-decision-snapshot-2026-12-05-late.json)
+with digest `9a45eebf50b944a1ac00162bfd1ff685729bbee843cf6792ae7933fff00550aa`.
+It records `observedAt` and `fetchedAt` separately for the quote and reference,
+the trade/pool/custody/quote provenance, the quote deadline and snapshot expiry.
 Tests cover a missing/unindexed pool log, mismatched custody, stale and future
-references, inconsistent blocks, duplicate receipts and a failed-gate veto.
+references, inconsistent blocks, duplicate receipts, provider observation/fetch
+time, snapshot expiry after approval and a failed-gate veto.
 
 ## #65 Risk Officer verdict and exact owner approval
 
@@ -103,9 +116,17 @@ proposal and Risk Officer verdict must both carry the same:
 
 - decision ID, owner, vault, network, nonce and exact reduction terms;
 - chosen candidate and expected execution calldata;
-- Quant source fingerprint;
+- Quant source fingerprint, including the Git commit;
 - snapshot evidence digest;
 - expiry, normalized to ISO 8601 UTC for the binding and storage.
+
+The expiry is the earliest of the snapshot, quote/reference observation windows,
+exact action deadline and any standing mandate deadline. The same value is stored
+in PostgreSQL, included in the decision ID and v2 HCS-10 action binding, and shown
+in the owner wallet review. The executor validates the snapshot digest and expiry
+at creation, before signing and again before broadcast. An authorization that
+expires after the transaction is journaled enters the reconciliation path as
+`expired-authorization`; it is not re-signed or replaced.
 
 The actor is attached from the verified HCS-10 connection, not the message
 body, so a substituted operator ID cannot pass. The Analyst and Risk Officer
@@ -113,17 +134,18 @@ publish `PROPOSAL` and `RISK_VERDICT` messages with the v2 binding:
 
 ```js
 import { deskActionBinding } from './coordination.mjs';
+import { prepareDeskDecision } from './desk-preparation.mjs';
 
-const action = deskActionBinding(decision);
-// PROPOSAL payload
-{ type: 'PROPOSAL', decisionId: decision.id, action, candidate: decision.candidate.id,
-  calldata: decision.candidate.calldata, quant: decision.quant,
-  evidenceDigest: decision.snapshotDigest, expiresAt: decision.expiresAt, status: 'PROPOSED' }
-// RISK_VERDICT payload, with proposalSequence from the proposal message
-{ type: 'RISK_VERDICT', decisionId: decision.id, action, proposalSequence, status: 'APPROVE',
-  candidate: decision.candidate.id, calldata: decision.candidate.calldata, quant: decision.quant,
-  evidenceDigest: decision.snapshotDigest, expiresAt: decision.expiresAt }
+const prepared = prepareDeskDecision({ owner, vault, market, snapshot, candidate, terms, mandate, coordination });
+// prepared.decision.id is the reproducible desk:… decision ID.
+// prepared.proposal is the exact Analyst payload.
+// prepared.verdict(proposalSequence) is the exact Risk Officer payload.
 ```
+
+`prepare-desk-decision.mjs` writes the same values before publication, so the
+Analyst and Risk Officer never compute their own decision ID or expiry. The
+payload carries the candidate, calldata, nonce, evidence digest, Quant SHA-256
+and commit, and the shared expiry.
 
 `desk-executor.mjs` requires a persisted affirmative risk record and re-reads
 the live HCS record:
@@ -139,6 +161,13 @@ vault's current `reductionNonce`. A veto, missing record, expired verdict, chang
 terms, wrong signer or changed calldata stops execution. The owner's approval
 and revocation authority remain on chain; the executor key never enters the
 dashboard.
+
+The deployed vault `0.0.11721194` exposes `reductionNonce` and the exact
+`approveReduction`/`executeReduction` pair but no standing `mandate()` getter.
+The executor therefore supports two explicit modes: a standing mandate plus the
+owner approval when the getter is present, or **owner-explicit approval** with
+the same nonce, digest and custody checks when it is not. The qualification
+report labels the mode and never invents a mandate.
 
 ## #66 Submission reconciliation
 
@@ -206,6 +235,7 @@ actionable quote.
 npm test --prefix packages/decision
 MAKERMIND_TEST_DATABASE_URL=postgresql://makermind:makermind-test@127.0.0.1:55432/makermind_test \
   npm run test:decisions --prefix packages/decision
+npm run verify:hedera-scores --prefix packages/decision docs/evidence/hedera-fresh-decision-2026-12-05.json
 npm test --prefix packages/dashboard
 node packages/decision/qualify-hedera-market.mjs
 ```

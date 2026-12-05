@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Derive the exact live decision before the Analyst and Risk Officer publish.
+//
+//   node packages/decision/prepare-desk-decision.mjs operator-plan.json \
+//     [--proposal-sequence=14] [--out=prepared.json]
+//
+// The command is read-only and needs no key. It writes the owner-scoped decision
+// ID, the v2 HCS-10 action binding, the Quant SHA-256 and Git commit, the exact
+// candidate calldata, and the expiry shared by the ledger, HCS records and owner
+// wallet review. After the Analyst publishes the proposal, pass its sequence to
+// emit the final Risk Officer verdict payload.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { assertPreparedBoundary, prepareDeskDecision } from './desk-preparation.mjs';
+
+const input = process.argv[2];
+if (!input) throw new Error('Use prepare-desk-decision.mjs <operator-plan.json>');
+const plan = JSON.parse(readFileSync(input, 'utf8'));
+const sequenceArg = process.argv.find((arg) => arg.startsWith('--proposal-sequence='))?.slice('--proposal-sequence='.length);
+const proposalSequence = sequenceArg == null ? null : Number(sequenceArg);
+if (proposalSequence != null && (!Number.isSafeInteger(proposalSequence) || proposalSequence <= 0)) {
+  throw new Error('--proposal-sequence must be a positive integer');
+}
+const prepared = prepareDeskDecision({
+  owner: plan.owner,
+  vault: plan.vault,
+  network: plan.network ?? 'hedera:testnet',
+  asset: plan.asset,
+  action: plan.action ?? 'reduction',
+  terms: plan.terms,
+  mandate: plan.mandate,
+  market: plan.market,
+  snapshot: plan.snapshot,
+  candidate: plan.candidate,
+  coordination: plan.coordination,
+  requestedExpiry: plan.expiresAt,
+});
+const verdict = proposalSequence == null ? prepared.verdictTemplate : prepared.verdict(proposalSequence);
+const result = {
+  schemaVersion: 1,
+  preparedAt: new Date().toISOString(),
+  decision: prepared.decision,
+  action: prepared.action,
+  proposal: prepared.proposal,
+  verdict,
+  publication: {
+    order: ['PROPOSAL', 'RISK_VERDICT'],
+    proposalNeedsSequence: proposalSequence == null,
+    note: 'Publish the proposal first, then pass its HCS sequence to emit the exact verdict payload.',
+  },
+};
+assertPreparedBoundary({ ...prepared, verdictTemplate: verdict });
+const output = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length);
+if (output) {
+  writeFileSync(output, JSON.stringify(result, null, 2) + '\n', { mode: 0o644 });
+  console.log(`Wrote ${output}`);
+} else console.log(JSON.stringify(result, null, 2));

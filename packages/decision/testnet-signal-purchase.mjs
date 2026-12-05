@@ -194,8 +194,10 @@ async function purchase(pool, http, resource, sign) {
   return { status: 'paid', challengeStatus: challenge.status, responseStatus: reply.status, payment, signal: body };
 }
 
-async function run(path, product) {
+async function run(path, product, decisionId = null) {
   assert(!existsSync(path), 'Choose a new evidence file before purchasing a signal');
+  assert(decisionId == null || /^desk:[a-f0-9]{64}$/.test(decisionId),
+    '--decision-id must be the owner-scoped desk decision ID being informed');
   const connectionString = process.env.MAKERMIND_X402_DATABASE_URL;
   const account = await mirror('accounts/' + BUYER);
   const key = PrivateKey.fromStringECDSA(process.env.MAKERMIND_X402_BUYER_KEY ?? '');
@@ -216,7 +218,7 @@ async function run(path, product) {
     const initial = await readSignalBudget(pool, BUYER);
     const sign = (required) => { signatures++; return http.createPaymentPayload(required); };
     const [firstResource, nextResource] = product.resources.keys();
-    const first = await withWorkerActivity({ actor: 'Analyst', decisionId: product.id ?? 'x402-signal-purchase',
+    const first = await withWorkerActivity({ actor: 'Analyst', decisionId: decisionId ?? product.id ?? 'x402-signal-purchase',
       task: 'buying a market signal' }, () => purchase(pool, http, firstResource, sign));
     const beforeNext = signatures;
     const second = await purchase(pool, http, nextResource, sign);
@@ -224,7 +226,7 @@ async function run(path, product) {
     assert(first.status === 'paid' && second.reason === 'SIGNAL_BUDGET_EXHAUSTED' && final.settled === PRICE &&
       final.available === '0' && signatures === beforeNext, 'Expected one payment and a pre-signing budget rejection');
     const replay = await replayProduct(product, first.signal);
-    const report = { buyer: BUYER, merchant: MERCHANT, network: NETWORK, asset: '0.0.0', facilitator,
+    const report = { ...(decisionId ? { decisionId } : {}), buyer: BUYER, merchant: MERCHANT, network: NETWORK, asset: '0.0.0', facilitator,
       ...(product.id ? { product: product.id } : {}), first,
       second: { ...second, signatures: signatures - beforeNext }, budget: { initial, final }, replay };
     writeFileSync(path, canonical(report) + '\n', { flag: 'wx', mode: 0o600, flush: true });
@@ -239,6 +241,8 @@ async function verify(path, product) {
   const report = JSON.parse(readFileSync(path, 'utf8'));
   assert(report.buyer === BUYER && report.merchant === MERCHANT && report.network === NETWORK && report.product === product.id,
     'Unexpected payment scope or signal product');
+  if (report.decisionId != null) assert(/^desk:[a-f0-9]{64}$/.test(report.decisionId),
+    'The report decision ID is not an owner-scoped desk decision');
   const payment = await verifiedPayment(report.first.payment.transaction);
   assert(canonical(payment) === canonical(report.first.payment), 'Report does not match public Hedera settlement');
   assert(report.first.status === 'paid' && report.first.challengeStatus === 402 && report.first.responseStatus === 200 &&
@@ -252,9 +256,12 @@ async function verify(path, product) {
 }
 
 const [, , mode, file, dataFolder] = process.argv;
+const decisionId = process.argv.find((arg) => arg.startsWith('--decision-id='))?.slice('--decision-id='.length) ?? null;
 try {
-  assert(file && ['run', 'verify'].includes(mode), 'Use testnet-signal-purchase.mjs run|verify <local-report.json> [recorded-data-folder]');
-  await (mode === 'run' ? run : verify)(file, purchaseProduct(dataFolder));
+  assert(file && ['run', 'verify'].includes(mode),
+    'Use testnet-signal-purchase.mjs run|verify <local-report.json> [recorded-data-folder] [--decision-id=desk:...]');
+  const product = purchaseProduct(dataFolder);
+  await (mode === 'run' ? run(file, product, decisionId) : verify(file, product));
 } catch (error) {
   console.error(error.status?.toString() ?? error.message);
   process.exitCode = 1;
