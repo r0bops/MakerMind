@@ -139,6 +139,7 @@ export function verifyPoolState({ pool, market = VERIFIED_MARKET, decisionBlock 
   const humanPrice = rawPrice * 10n ** BigInt(market.base.decimals) / 10n ** BigInt(market.quote.decimals);
   return {
     source: pool.source ?? 'hedera-rpc',
+    id: market.venue.pool,
     block: normalized,
     token0: pool.token0, token1: pool.token1, fee: Number(pool.fee),
     sqrtPriceX96: sqrt.toString(), tick: Number(pool.tick), liquidity: bigint(pool.liquidity, 'pool.liquidity').toString(),
