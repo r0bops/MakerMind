@@ -254,6 +254,7 @@ function HederaDecision({ decision }) {
         {hcs.proposal && <ProofLink href={hcs.proposal}>Hedera proposal (HCS)</ProofLink>}
         {hcs.verdict && <ProofLink href={hcs.verdict}>Hedera risk verdict (HCS)</ProofLink>}
         {position?.transaction && <ProofLink href={`https://hashscan.io/testnet/transaction/${position.transaction}`}>Position #{position.serial} mint</ProofLink>}
+        {decision.traderSwap?.url && <ProofLink href={decision.traderSwap.url}>0.5 mmrUSDC trader swap</ProofLink>}
         <ProofLink href={`https://hashscan.io/testnet/contract/${vault?.id ?? '0.0.11721194'}`}>Hedera demo vault</ProofLink>
       </div>
     </div>

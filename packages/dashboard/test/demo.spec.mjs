@@ -66,6 +66,7 @@ const live = {
     risk: { reason: 'The models did not agree on a supported reduction.' },
     hcs: { proposal: 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14',
       verdict: 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15' },
+    traderSwap: { url: `https://hashscan.io/testnet/transaction/${hash}`, input: '0.5 mmrUSDC', output: '0.487947 mmrUSD' },
   },
   evidence: { hederaPosition: `https://hashscan.io/testnet/transaction/${hash}`,
     hederaVault: 'https://hashscan.io/testnet/contract/0.0.11721194',
@@ -115,6 +116,8 @@ test('the judge sees the live reference, model votes, risk verdict and receipts 
     .toHaveAttribute('href', 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14');
   await expect(page.getByRole('link', { name: 'Hedera risk verdict (HCS)' }))
     .toHaveAttribute('href', 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15');
+  await expect(page.getByRole('link', { name: '0.5 mmrUSDC trader swap' }))
+    .toHaveAttribute('href', `https://hashscan.io/testnet/transaction/${hash}`);
   await expect(page.getByRole('link', { name: 'Depeg replay' })).toHaveAttribute('href', '/desk?mode=depeg');
   await expect(page.getByRole('link', { name: 'HIMS replay' })).toHaveAttribute('href', '/desk?mode=hims');
   await page.reload();

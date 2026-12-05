@@ -300,5 +300,12 @@
     "verdict": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15",
     "proposalSequence": "14",
     "verdictSequence": "15"
+  },
+  "traderSwap": {
+    "hash": "0xc3a43056a01819865bdb97b166feb0ac82e5b56019de5c747d3a3b74f7917ce0",
+    "url": "https://hashscan.io/testnet/transaction/0xc3a43056a01819865bdb97b166feb0ac82e5b56019de5c747d3a3b74f7917ce0",
+    "input": "0.5 mmrUSDC",
+    "output": "0.487947 mmrUSD",
+    "timestamp": "2026-12-05T12:35:26.896Z"
   }
 }
