@@ -13,6 +13,7 @@ Deadline: **Sunday 6 December 2026, 17:00 UTC**. Freeze code at **13:00 UTC** an
 | Fresh Hedera decision record | **ESCALATE** on #530; market qualified, models split, no reduction signed. Also a separate Robinhood HOLD record. | [Hedera seq 14](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14) · [seq 15](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15) · [Robinhood seq 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) |
 | Fresh Hedera settlement | Waits for the owner signature; not claimed | Position #530 live; #495 settlement labelled historical |
 | Stretch #57 paid signal | Not started; recorded x402 evidence remains available | [X402_SIGNAL.md](X402_SIGNAL.md) |
+| Clean checkout | Build and `/demo` verified from `origin/main` at `f3b9705` with no `.env`, wallet or local files | Position #530, 0.5 mmrUSDC swap, HCS 14/15 and #495 receipt all render |
 
 The demo vault `0.0.11721194` is withdraw-only with no active mandate. The owner key is not in the repository. A fresh reduction needs the owner to arm the heartbeat and sign `approveReduction`; without that signature the recording shows the live HOLD and the earlier #495 settlement separately.
 
@@ -28,6 +29,8 @@ npm run test:activity --prefix packages/dashboard
 NEXT_TELEMETRY_DISABLED=1 npm run next:build
 cd packages/dashboard && npx playwright test
 ```
+
+If the build host cannot reach Google Fonts, set `NEXT_FONT_GOOGLE_MOCKED_RESPONSES` to the checked-in mock file used by CI. The clean-checkout build above succeeded with that override and with no `.env`.
 
 Then verify the live endpoint from a clean server:
 
