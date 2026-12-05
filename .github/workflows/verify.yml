@@ -48,7 +48,13 @@ jobs:
       - name: Verify Quant fingerprints
         run: |
           npm run verify:scoring --prefix packages/decision
-          npm run verify:hedera-scores --prefix packages/decision docs/evidence/hedera-fresh-decision-2026-12-05.json
+          evidence=docs/evidence/hedera-fresh-decision-2026-12-05.json
+          revision=$(jq -er '.quant.commit | select(test("^[0-9a-f]{40}$"))' "$evidence")
+          # The original scoring revision can predate the published branch history.
+          if ! git cat-file -e "$revision^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$revision"
+          fi
+          npm run verify:hedera-scores --prefix packages/decision "$evidence"
       - name: Verify ledgers and worker activity
         env:
           MAKERMIND_TEST_DATABASE_URL: postgresql://makermind:makermind-test@127.0.0.1:5432/makermind_test
