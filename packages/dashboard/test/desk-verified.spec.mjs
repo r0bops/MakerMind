@@ -57,7 +57,7 @@ function snapshot(overrides = {}) {
 
 async function mockVerified(page, body = snapshot()) {
   await page.route('**/api/desk/verified**', (route) => route.fulfill({ json: body }));
-  await page.route('**/api/desk/market**', (route) => route.fulfill({ json: { asset: 'nvda', live: true, price: 190.5,
+  await page.route('**/api/desk/market**', (route) => route.fulfill({ json: { asset: new URL(route.request().url()).searchParams.get('asset'), live: true, price: 190.5,
     at: Date.now() - 60_000, hourlyVol: 0.012, closes: Array.from({ length: 80 }, (_, index) => [Date.now() - (80 - index) * 60_000, 190 + Math.sin(index / 7) * 2]) } }));
   await page.route('**/api/desk/chain**', (route) => route.fulfill({ json: body.chain }));
   await page.route('**/api/events?**', (route) => route.fulfill({ status: 200,
@@ -174,7 +174,7 @@ test('the template walkthrough connects a demo wallet and launches the configure
   await next.click();
   await expect(page.locator('dl.review').getByText('0.0.11720073', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Start simulation' }).click();
-  await expect(page.getByTestId('source-simulated')).toHaveClass(/on/);
+  await expect(page.getByRole('region', { name: 'Quiet market' })).toBeVisible();
   const setup = await page.evaluate(() => JSON.parse(localStorage.getItem('makermind.setup.v1')));
   expect(setup).toMatchObject({ demoWalletAccount: '0.0.11720073', fundingSnapshot: { tokenId: '0.0.429274', available: 15.699998, allocationPercent: 25 }, capital: 3.924999, asset: 'eth', goal: 'conservative', approval: { mode: 'manual' } });
   expect(setup.shares).not.toHaveProperty('robinhood');
@@ -189,43 +189,37 @@ test('simulation customization and quick reset only save virtual capital', async
   await page.getByRole('button', { name: 'Review' }).click();
   await expect(page.getByText('50,000 mUSD', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Start simulation' }).click();
-  await expect(page.getByTestId('source-simulated')).toHaveClass(/on/);
+  await expect(page.getByRole('region', { name: 'Quiet market' })).toBeVisible();
   expect(await readSetup()).toMatchObject({ source: 'simulation', capital: 50_000 });
 
   await page.getByRole('link', { name: 'Setup', exact: true }).click();
   await page.getByRole('button', { name: 'Start simulation' }).click();
-  await expect(page.getByTestId('source-simulated')).toHaveClass(/on/);
+  await expect(page.getByRole('region', { name: 'Quiet market' })).toBeVisible();
   const reset = await readSetup();
   expect(reset).toMatchObject({ source: 'simulation', capital: 1_000, goal: 'balanced', rules: [] });
   expect(reset).not.toHaveProperty('vault');
 });
 
-test('verified mode is a separate source and never relabels the funded position', async ({ page }) => {
+test('the default and legacy links open the same verified desk with a numbered market chart', async ({ page }) => {
   await mockVerified(page);
-  await page.goto('/desk?mode=verified');
-  await expect(page).toHaveURL(/mode=live&source=verified/);
-  await expect(page.getByTestId('source-verified')).toHaveClass(/on/);
-  await expect(page.getByTestId('funded-position')).toContainText('USDG / TSLA');
+  for (const url of ['/desk', '/desk?source=simulated']) {
+    await page.goto(url);
+    await expect(page.getByRole('group', { name: 'Desk source' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Market price', selected: true })).toBeVisible();
+    await expect(page.getByLabel('Price scale', { exact: true }).locator('text')).toHaveCount(5);
+  }
+  await page.getByRole('tab', { name: 'Position', exact: true }).click();
   await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
-  await expect(page.getByTestId('funded-position')).not.toContainText('WETH');
   await page.getByLabel('Asset').selectOption('eth');
   await expect(page).toHaveURL(/asset=eth/);
   await expect(page.getByTestId('funded-position')).toContainText('USDG / TSLA');
   await expect(page.getByTestId('funded-position')).not.toContainText('WETH');
-  // Switch to simulation and back twice; the verified position remains distinct.
-  for (let index = 0; index < 2; index++) {
-    await page.getByTestId('source-simulated').click();
-    await expect(page.getByTestId('source-simulated')).toHaveClass(/on/);
-    await page.getByTestId('source-verified').click();
-    await expect(page.getByTestId('source-verified')).toHaveClass(/on/);
-    await expect(page.getByTestId('funded-position')).toBeVisible();
-  }
   for (let index = 0; index < 2; index++) {
     await page.getByRole('button', { name: 'USDC depeg' }).click();
     await expect(page).toHaveURL(/mode=depeg/);
     await expect(page.getByText('BACKTEST', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Live', exact: true }).click();
-    await expect(page.getByTestId('source-verified')).toHaveClass(/on/);
+    await expect(page.getByText('VERIFIED', { exact: true }).first()).toBeVisible();
     await expect(page.getByTestId('funded-position')).toBeVisible();
   }
 });
@@ -339,7 +333,7 @@ test('verified mode exposes the SaucerSwap position and the funded desk total', 
   await expect(page.getByTestId('saucerswap-position')).toContainText('serial 493');
   await page.getByRole('tab', { name: 'Funded desk', exact: true }).click();
   await expect(page.getByTestId('funded-desk-value')).toContainText('10.004487 USD stable');
-  await expect(page.getByTestId('source-verified')).toHaveClass(/on/);
+  await expect(page.getByText('VERIFIED', { exact: true }).first()).toBeVisible();
 });
 
 async function chooseScenario(page, name) {
@@ -373,6 +367,7 @@ test('buy pressure quotes the pool and updates its chart only from a confirmed t
   const panel = page.getByRole('region', { name: 'Hedera buy pressure' });
   const submit = panel.getByRole('button', { name: 'Run scenario on Hedera testnet' });
   await expect(page.getByText('Requested target 1.0094')).toBeVisible();
+  await expect(page.getByLabel('Pool price scale').locator('text')).toHaveCount(5);
   await expect(page.getByText(/Observed pool price/)).toContainText('0.98');
   expect(posts).toBe(0);
   await submit.click();
@@ -431,6 +426,8 @@ test('market scenarios use the desk engine, preserve the opening price and open 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Mode' })).toBeVisible();
   await expect(page.getByText('No action submitted.', { exact: false })).toBeVisible();
+  await expect(page.locator('.verified-mode')).toBeVisible();
+  await expect(page.getByTestId('funded-desk-summary')).toBeVisible();
   await chooseScenario(page, 'Price whipsaw');
   const workspace = page.getByRole('region', { name: 'Price whipsaw', exact: true });
   expect(await workspace.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -488,4 +485,18 @@ test('each desk agent opens its own updating worker journal', async ({ page }) =
   await page.getByLabel('Open worker log').selectOption('Analyst');
   await expect(dialog).toBeInViewport();
   await dialog.getByRole('button', { name: 'Close worker log' }).click();
+});
+test('mobile chart labels stay readable above the balances and scenario controls', async ({ page }) => {
+  await mockVerified(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/desk');
+  const ticks = page.getByLabel('Price scale', { exact: true }).locator('text');
+  await expect(ticks).toHaveCount(5);
+  for (const tick of await ticks.all()) {
+    await expect(tick).toBeInViewport({ ratio: 1 });
+    expect(await tick.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2)?.closest('svg') === el.ownerSVGElement;
+    })).toBe(true);
+  }
 });

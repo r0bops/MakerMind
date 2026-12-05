@@ -103,7 +103,7 @@ export default function Funding() {
   return <main className={`onboard demo-page ${fonts}`}>
     <header><Logo size={22} /><PoweredByHedera /></header>
     <div className="demo-frame">
-      <nav className="demo-links" aria-label="Demo navigation"><a href="/demo">Testnet walkthrough</a><a href="/desk?source=verified&view=funded">Funded positions</a></nav>
+      <nav className="demo-links" aria-label="Demo navigation"><a href="/demo">Testnet walkthrough</a><a href="/desk?view=funded">Funded positions</a></nav>
       <section className="demo-intro">
         <span className="demo-label">Owner controls · Hedera testnet</span>
         <h1>Fund the demo vault</h1>
@@ -134,7 +134,7 @@ export default function Funding() {
           </details>}
         </div>}
         {funding.status === 'indexing' && <p role="status">Waiting for Mirror Node to confirm custody. Refresh before starting another mint.</p>}
-        {funding.status === 'funded' && <p>Position #{funding.funded.serial} holds liquidity. <a href="/desk?source=verified&view=funded">View funded position</a>
+        {funding.status === 'funded' && <p>Position #{funding.funded.serial} holds liquidity. <a href="/desk?view=funded">View funded position</a>
           {funding.funded.transaction && <> · <a href={receiptUrl(funding.funded.transaction)}>Mint receipt ↗</a></>}</p>}
         {!pending && <p><button className="demo-secondary" type="button" disabled={busy} onClick={refresh}>Refresh funding status</button></p>}
       </section>}

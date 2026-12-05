@@ -837,15 +837,15 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .pressure-actions button:disabled { opacity: .55; }
 
 @media (max-width: 640px) {
-  .desk3 .world:is(.with-scenario, :has(.hud.top .source)) .chartdock {
+  .desk3.verified-mode .world .chartdock {
     left: 13px;
     width: calc(100% - 26px);
     grid-template-columns: minmax(0, 1fr);
   }
-  .desk3 .world.focus-chart:has(.hud.top .source) .chartdock { transform: none; }
-  .desk3 .world:is(.with-scenario, :has(.hud.top .source)) .chartcard { min-width: 0; }
-  .desk3 .world:is(.with-scenario, :has(.hud.top .source)) .ranges { overflow-x: auto; }
-  .desk3 .world:is(.with-scenario, :has(.hud.top .source)) .hud.bottom { row-gap: 6px; padding-top: 12px; }
+  .desk3.verified-mode .world.focus-chart .chartdock { transform: none; }
+  .desk3.verified-mode .world .chartcard { min-width: 0; }
+  .desk3.verified-mode .world .ranges { overflow-x: auto; }
+  .desk3.verified-mode .world .hud.bottom { row-gap: 6px; padding-top: 12px; }
 }
 
 .scenario-workspace select { padding: 6px 8px; border: 1px solid #51585d; border-radius: 6px; background: #202425; color: #f4f6f5; font: inherit; }
@@ -949,3 +949,40 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .scenario-menu button small { display: block; font-size: 10px; line-height: 1.3; color: #aaaab5; }
 .scenario-menu button small.onchain { color: #8fdcb0; }
 .pressure-actions button[aria-pressed="true"] { border-color: #8fdcb0; color: #8fdcb0; }
+
+.desk3 .reference-chart { width: 100%; min-width: 0; }
+.desk3 .reference-chart > small { display: block; padding: 5px 8px; color: #c2c3c8; background: #141518; font-size: 11px; }
+.desk3 .chartcard .axis { fill: #b4b4bf; font-size: 13px; }
+.desk3 .chartcard ul.ranges:empty { display: none; }
+
+@media (max-width: 900px) {
+  .desk3 { display: block; overflow-y: auto; }
+  .desk3 .world { display: flex; flex-direction: column; overflow: visible; }
+  .desk3 .world .hud, .desk3 .world .chartdock, .desk3 .world .space {
+    position: relative; inset: auto; width: auto; transform: none;
+  }
+  .desk3 .world .hud.top { order: 0; }
+  .desk3 .world .chartdock, .desk3.verified-mode .world .chartdock {
+    order: 1; margin: 4px 12px; width: auto; inset: auto; grid-template-columns: minmax(0, 1fr);
+  }
+  .desk3 .verified-tabs { max-width: 100%; }
+  .desk3 .world .hud.bottom { order: 2; padding: 8px 12px; background: #08080a; }
+  .desk3 .world .space {
+    order: 3; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 8px 12px;
+  }
+  .desk3 .space canvas, .desk3 .space .tag3, .desk3 .space .packet, .desk3 .world .zone { display: none; }
+  .desk3 .space button.tag3.agent {
+    display: block; position: static; transform: none !important; white-space: normal; background: #131418; border-radius: 5px;
+  }
+  .desk3 .space button.tag3.agent::before, .desk3 .space button.tag3.agent p { display: none; }
+  .desk3 .space .venue-labels, .desk3.verified-mode .space .venue-labels { display: contents; }
+  .desk3 .space .venue-labels .tag3.venue, .desk3.verified-mode .space .venue-labels .tag3.venue {
+    position: static; display: grid; min-width: 0; transform: none !important;
+    white-space: normal; overflow-wrap: anywhere; padding: 4px; background: #131418; border-top: 2px solid var(--venue, #aaa);
+  }
+  .desk3 .space .venue-labels .tag3.venue span { flex-wrap: wrap; }
+  .desk3 .talk { min-height: 310px; max-height: 65dvh; }
+  .desk3 .chartcard .axis { font-size: 15px; }
+  .desk3 .world .space canvas { display: none !important; }
+  .desk3 .world .hud.bottom .stat { max-width: 100%; flex-wrap: wrap; white-space: normal; overflow-wrap: anywhere; }
+}

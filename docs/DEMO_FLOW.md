@@ -160,7 +160,7 @@ This is the stronger result. The desk finishes first, and the rule-based LP lose
 
 | Demo element | State | Left to do |
 |---|---|---|
-| Mode dropdown, three modes | Built. The live mode also has a **Verified testnet / Simulated** source switch. | — |
+| Mode dropdown, three modes | The live desk opens on the verified view. The Scenarios menu includes testnet buy pressure, three simulations and two historical replays. | — |
 | Position, guardrail and approval pickers | Built. Approvals work in all three modes. | Write the mandate to the vault on Start |
 | Agent lanes, decision log, scores, route card | Built | Receipt links from real transactions |
 | Live price and volatility | Real: NVDA pool on Robinhood Chain | — |

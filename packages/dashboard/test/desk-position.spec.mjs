@@ -20,30 +20,29 @@ async function mockDesk(page, robinhoodPosition, saucerswapPosition = saucerswap
     const asset = new URL(route.request().url()).searchParams.get('asset') ?? 'nvda';
     await route.fulfill({ json: market(asset) });
   });
-  await page.route('**/api/desk/chain**', (route) => route.fulfill({ json: chain(robinhoodPosition, saucerswapPosition,
-    fundedDesk ?? buildFundedDesk({ robinhood: robinhoodPosition, saucerswap: saucerswapPosition })) }));
+  await page.route('**/api/desk/verified**', (route) => route.fulfill({ json: { position: robinhoodPosition, chain: chain(robinhoodPosition, saucerswapPosition,
+    fundedDesk ?? buildFundedDesk({ robinhood: robinhoodPosition, saucerswap: saucerswapPosition })) } }));
 }
 
 const openReport = async (page) => {
-  await expect(page.getByTestId('funded-tab')).toBeVisible();
-  await page.getByTestId('funded-tab').click();
+  await expect(page.getByTestId('verified-tab-position')).toBeVisible();
+  await page.getByTestId('verified-tab-position').click();
   await expect(page.getByTestId('funded-position')).toBeVisible();
 };
 const openSaucerswap = async (page) => {
-  await expect(page.getByTestId('saucerswap-tab')).toBeVisible();
-  await page.getByTestId('saucerswap-tab').click();
+  await expect(page.getByTestId('verified-tab-saucerswap')).toBeVisible();
+  await page.getByTestId('verified-tab-saucerswap').click();
   await expect(page.getByTestId('saucerswap-position')).toBeVisible();
 };
 const openDesk = async (page) => {
-  await expect(page.getByTestId('funded-desk-tab')).toBeVisible();
-  await page.getByTestId('funded-desk-tab').click();
+  await expect(page.getByTestId('verified-tab-desk')).toBeVisible();
+  await page.getByTestId('verified-tab-desk').click();
   await expect(page.getByTestId('funded-desk')).toBeVisible();
 };
 
 test('the funded USDG/TSLA position stays separate from both selector assets', async ({ page }) => {
   await mockDesk(page, position);
   await page.goto('/desk?asset=nvda');
-  await expect(page.getByTestId('funded-summary')).toContainText('USDG/TSLA');
   await openReport(page);
 
   const report = page.getByTestId('funded-position');
@@ -64,7 +63,6 @@ test('the funded USDG/TSLA position stays separate from both selector assets', a
 
   await page.getByLabel('Asset').selectOption('eth');
   await expect(page).toHaveURL(/asset=eth/);
-  await expect(page.getByTestId('funded-summary')).toContainText('USDG/TSLA');
   await openReport(page);
   await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
   await expect(page.getByTestId('funded-position')).toContainText('Robinhood Chain testnet');
@@ -83,7 +81,6 @@ test('an unavailable position read is not rendered as zero P&L or a fresh block'
   };
   await mockDesk(page, unavailable);
   await page.goto('/desk?asset=nvda');
-  await expect(page.getByTestId('funded-summary')).toContainText('read unavailable');
   await openReport(page);
   await expect(page.getByTestId('position-unavailable')).toContainText('not a zero balance');
   await expect(page.getByTestId('position-unavailable')).toContainText('ECONNREFUSED');

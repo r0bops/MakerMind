@@ -62,7 +62,7 @@ const SOURCE = 'https://github.com/r0bops/MakerMind/blob/main/packages/decision/
 
 function launchSimulation(config) {
   saveSetup({ ...config, source: 'simulation' });
-  window.location.href = `/desk?source=simulated&asset=${config.asset}`;
+  window.location.href = `/desk?scenario=quiet&asset=${config.asset}`;
 }
 
 export default function Onboard({ providedWallet = null, quantHash = null, quantCommit = null }) {
@@ -90,7 +90,7 @@ export default function Onboard({ providedWallet = null, quantHash = null, quant
           </div>
           <div className="entry-actions">
             <a className="entry-primary" href="/demo">Open testnet demo</a>
-            <a className="entry-vault" href="/desk?source=verified&view=funded">View funded positions</a>
+            <a className="entry-vault" href="/desk?view=funded">View funded positions</a>
           </div>
         </div>
         <div className="entry-simulation">

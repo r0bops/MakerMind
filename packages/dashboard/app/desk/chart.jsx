@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Info } from '../brand';
 
 // Two charts for the desk. Both say in words what they show.
-const W = 560, H = 150, LEFT = 8, RIGHT = 62, TOP = 10, BOTTOM = 22;
+const W = 560, H = 150, LEFT = 8, RIGHT = 74, TOP = 18, BOTTOM = 22;
 const UP = '#3ddc97', DOWN = '#f26d85';
 const plotRight = W - RIGHT;
 
@@ -44,7 +44,7 @@ export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain,
   return <figure className="chartcard">
     <figcaption><b>{title}</b><Info>{subtitle}</Info></figcaption>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
-      {ticks.map((tick) => <g key={tick}><line x1={LEFT} x2={plotRight} y1={y(tick)} y2={y(tick)} className="grid" /><text x={plotRight + 6} y={y(tick) + 3} className="axis">{tick.toFixed(digits)}</text></g>)}
+      <g aria-label="Price scale">{ticks.map((tick) => <g key={tick}><line x1={LEFT} x2={plotRight} y1={y(tick)} y2={y(tick)} className="grid" /><text x={plotRight + 6} y={y(tick) + 3} className="axis">{tick.toFixed(digits)}</text></g>)}</g>
       {active.length > 0 && <rect className="envelope" x={LEFT} width={plotRight - LEFT} y={y(Math.max(...active.map(({ upper }) => upper)))}
         height={Math.max(1, y(Math.min(...active.map(({ lower }) => lower))) - y(Math.max(...active.map(({ upper }) => upper))))} />}
       {active.map((range, index) => <g key={range.id} className="range">

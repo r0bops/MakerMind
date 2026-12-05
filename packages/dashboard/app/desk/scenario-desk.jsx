@@ -1,34 +1,29 @@
 'use client';
 
-import { createDesk, positionValue, summary } from '../../lib/desk-engine';
+import { VENUE_COLOR } from './scene';
+import { GUARDRAILS, createDesk, positionValue, summary } from '../../lib/desk-engine';
 import { MARKET_CASES, advanceMarketCase, decideMarketCase, startMarketCase } from '../../lib/market-scenarios';
 
 const number = value => value.toLocaleString('en-US', { maximumFractionDigits: 4 });
 
-export function createScenarioSession(id, live) {
-  const desk = createDesk({ price: live.market.price, capital: live.shown.capital, shares: live.setupShares });
-  const first = startMarketCase(id, desk, live.market, live.guardrail, live.approval, false);
-  return { chart: live.chart, source: live.market.source || 'Desk price feed', first, run: advanceMarketCase(first) };
+export function createScenarioSession(id, market, chart, setup) {
+  const desk = createDesk({ price: market.price, capital: setup?.capital ?? 10_000, shares: setup?.shares });
+  const first = startMarketCase(id, desk, market, setup?.guardrail ?? GUARDRAILS.balanced, setup?.approval ?? { mode: 'auto', ask: [] }, false);
+  return { chart, source: chart.subtitle, hasSetupCapital: setup?.capital != null, first, run: advanceMarketCase(first) };
 }
 
-export function scenarioView(session, live) {
-  const { run, chart } = session;
-  const totals = summary(run.desk);
-  const venues = run.desk.venues.map(v => ({ ...v, value: positionValue(v.position, run.desk.price),
-    range: number(v.position.lower) + ' – ' + number(v.position.upper) }));
-  const ranges = chart.ranges.map((range, index) => {
-    const venue = venues[index];
-    return { ...range, lower: venue.position.lower, upper: venue.position.upper, quote: undefined,
-      active: venue.value > 0, note: number(venue.flowShare * 100) + '% of flow' };
-  });
-  return { ...live, venues, vault: totals.idle, total: totals.value, baseShare: totals.baseShare, latest: {}, active: null,
-    capital: null, flow: null, pending: null, note: MARKET_CASES[run.id].description,
-    chart: { ...chart, ranges, markers: [], title: MARKET_CASES[run.id].name + ' · price and LP ranges',
-      subtitle: 'Candles show observed history. The dashed path shows simulated hourly steps from the opening price.',
-      scenario: { base: run.base, price: run.prices.at(-1), path: run.prices, label: 'Scenario path' } } };
+export function scenarioChart({ run, chart }) {
+  const ranges = run.desk.venues.map(venue => ({
+    id: venue.id, name: venue.name, logo: venue.logo, color: VENUE_COLOR[venue.id],
+    lower: venue.position.lower, upper: venue.position.upper, active: positionValue(venue.position, run.desk.price) > 0,
+    note: number(venue.flowShare * 100) + '% of flow',
+  }));
+  return { ...chart, ranges, title: MARKET_CASES[run.id].name + ' · simulated price and LP ranges',
+    subtitle: 'Candles show observed history. The dashed line shows simulated hourly steps from the opening price.',
+    scenario: { base: run.base, price: run.prices.at(-1), path: run.prices, label: 'Scenario path' } };
 }
 
-export default function ScenarioDesk({ session, update, live }) {
+export default function ScenarioDesk({ session, update, assetSymbol }) {
   const { run, first } = session;
   const setRun = transform => update(previous => ({ ...previous, run: transform(previous.run) }));
   const spec = MARKET_CASES[run.id];
@@ -39,12 +34,12 @@ export default function ScenarioDesk({ session, update, live }) {
   const receipt = currentEvents.find(e => e.type === 'execution.receipt');
   const totals = summary(run.desk);
   return <section className="scenario-workspace" aria-label={spec.name}>
-    <header><small>Simulated desk · {live.assetSymbol}</small><h1>{spec.name}</h1><p>{spec.description}</p></header>
+    <header><small>Simulated scenario · {assetSymbol}</small><h1>{spec.name}</h1><p>{spec.description}</p></header>
     {run.id === 'flow' && <label>Destination quote <select value={run.divergent ? 'divergent' : 'aligned'} onChange={event => {
       const next = { ...first, divergent: event.target.value === 'divergent' };
       update({ ...session, first: next, run: advanceMarketCase(next) });
     }}><option value="aligned">Aligned</option><option value="divergent">5% divergent</option></select></label>}
-    <p><small>Opening price {number(run.base)} · {session.source} · {new Date(run.observedAt).toISOString()} · virtual starting capital {number(run.initial.capital)} ({live.hasSetupCapital ? 'desk setup' : 'demo default'})</small></p>
+    <p><small>Opening price {number(run.base)} · {session.source} · {new Date(run.observedAt).toISOString()} · virtual starting capital {number(run.initial.capital)} ({session.hasSetupCapital ? 'desk setup' : 'demo default'})</small></p>
     <div className="scenario-step"><strong>Step {run.steps.length} of {spec.moves.length}</strong>
       {run.steps.length < spec.moves.length && <button disabled={!!run.desk.pending} onClick={() => setRun(advanceMarketCase)}>Next step</button>}
       <button onClick={() => setRun(() => first)}>Reset to opening price</button></div>
@@ -60,7 +55,7 @@ export default function ScenarioDesk({ session, update, live }) {
         <button onClick={() => setRun(r => decideMarketCase(r, true))}>Approve simulated action</button>
         <button onClick={() => setRun(r => decideMarketCase(r, false))}>Reject simulated action</button></div>
         : <p><b>Executor</b> · {receipt ? 'Simulated fill · ' + receipt.payload.action : currentEvents.some(e => e.type === 'approval.owner' && !e.payload.approved) ? 'Owner rejected the action.' : 'No action submitted.'}</p>}
-      <p>LP and vault value {number(totals.value)} · holding the starting assets {number(totals.hold)}</p>
+      <p>Simulated LP and vault value {number(totals.value)} · holding the starting assets {number(totals.hold)}</p>
     </section>}
   </section>;
 }

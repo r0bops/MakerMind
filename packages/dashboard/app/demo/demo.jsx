@@ -391,7 +391,7 @@ export default function Demo({ initialSwap = '' }) {
         <a href="#live-decision">Live decision</a>
         <a href="#hedera-decision">Hedera decision</a>
         <a href="#receipts">Receipts</a>
-        <a href="/desk?source=verified&view=funded">Funded positions</a>
+        <a href="/desk?view=funded">Funded positions</a>
         <a href="/desk?mode=depeg">Depeg replay</a>
         <a href="/desk?mode=hims">HIMS replay</a>
         <a href="/onboard">Setup</a>
@@ -400,7 +400,7 @@ export default function Demo({ initialSwap = '' }) {
         <span className="demo-label">Live check + recorded settlement · Hedera testnet</span>
         <h1 id="demo-title">Stress-test a liquidity position</h1>
         <p>Choose a price shock, see how a swap would change the funded SaucerSwap position, and run the LP desk against that scenario.</p>
-        <div className="demo-links"><a href="/desk?source=simulated&view=scenarios">Explore market scenarios</a></div>
+        <div className="demo-links"><a href="/desk?view=scenarios">Explore market scenarios</a></div>
       </section>
 
       <LiveDecision live={live} error={liveError} loading={liveLoading} />

@@ -40,7 +40,7 @@
             },
             {
               "label": "Open the desk in read-only verified mode",
-              "url": "http://localhost:3000/desk?mode=live&source=verified"
+              "url": "http://localhost:3000/desk"
             }
           ]
         },
@@ -53,7 +53,7 @@
             },
             {
               "label": "Open the Docker-backed desk",
-              "url": "http://127.0.0.1:3107/desk?mode=live&source=verified"
+              "url": "http://127.0.0.1:3107/desk"
             }
           ]
         },

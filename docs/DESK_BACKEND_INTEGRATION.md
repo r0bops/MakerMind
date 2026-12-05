@@ -6,8 +6,8 @@ This document describes the integration added on `feat/desk-backend-integration`
 
 | Surface | Change | Evidence class |
 | --- | --- | --- |
-| `/desk` source switch | `Verified testnet` and `Simulation` are separate sources. Verified starts no pass timer, no randomized flow and no fill animation. | live read + deterministic fixtures |
-| `/desk` verified tabs | Position, Activity, Exposure, Venue shift, Owner/vault, Decision and Quant code. | mixed, labelled per panel |
+| `/desk` | The desk opens on the observed reference price. Funded positions come from testnet reads. Buy pressure previews a SaucerSwap quote and submits on explicit confirmation. Quiet market, price whipsaw and venue flow have their own simulated paths. | observed prices, testnet receipts and labeled scenarios |
+| `/desk` verified tabs | Market price, Position, SaucerSwap, Funded desk, Activity, Exposure, Venue shift, Owner/vault, Decision and Quant code. | mixed, labelled per panel |
 | `/api/desk/chain` | Adds `source` metadata per quote, retained observation time, `robinhoodPosition`, and the existing NFT 1102981 read. | live or cached |
 | `/api/desk/verified` | Aggregates chain, owner exposure, venue shifts, scoring and vault readback with a status per producer. | live / unavailable |
 | `/api/events` | Owner/vault filters, stable IDs, original timestamps, replay dedupe, producer status and budget. | live or receipt replay |

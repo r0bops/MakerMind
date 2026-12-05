@@ -66,6 +66,11 @@ export function PressureChart({ baseline, quote, trade }) {
   const y = price => 78 - 60 * (price - min + pad) / (max - min + 2 * pad);
   return <figure className="chartcard"><figcaption><b>SaucerSwap · mmrUSD per mmrUSDC</b></figcaption>
     <svg viewBox="0 0 480 108" role="img" aria-label="Testnet pool price and requested buy target">
+      <g aria-label="Pool price scale">{[0, 1, 2, 3, 4].map(index => {
+        const price = min - pad + (max - min + 2 * pad) * index / 4;
+        return <g key={index}><line x1="16" x2="375" y1={y(price)} y2={y(price)} className="grid" />
+          <text x="386" y={y(price) + 3} className="axis">{price.toFixed(5)}</text></g>;
+      })}</g>
       <text x="10" y="101" fill="#b5b7be" fontSize="12">Quote block {baseline?.block ?? receipt.beforeBlock}</text>
       {quote && <line x1="25" x2="375" y1={y(opening)} y2={y(Number(quote.target))} stroke="#efb66b" strokeDasharray="5 4" />}
       {receipt && <line x1="25" x2="375" y1={y(Number(receipt.before))} y2={y(Number(receipt.price))} stroke="#8fdcb0" strokeWidth="2" />}
