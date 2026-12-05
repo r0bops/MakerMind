@@ -5,7 +5,9 @@ import { hederaAddress, VERIFIED_MARKET } from '../../hedera-market.mjs';
 import { parsePrice, sqrtPriceFor } from '../../pool-price.mjs';
 
 const market = VERIFIED_MARKET;
-export const decisionAt = 1_800_000_000;
+// Use the current clock so the integration tests exercise the same freshness
+// gate as the live operator. Every value remains relative to this instant.
+export const decisionAt = Math.floor(Date.now() / 1000);
 const hash = `0x${'1'.repeat(64)}`;
 const blockHash = `0x${'2'.repeat(64)}`;
 const tradeHash = `0x${'3'.repeat(64)}`;
@@ -28,7 +30,7 @@ export const snapshotFixture = {
     riskInbound: '0.0.11720939', topic: '0.0.11720942', requestSequence: 1, confirmedSequence: 2 },
 };
 
-export function evidenceSnapshot({ decisionId = null, reference = {} } = {}) {
+export function evidenceSnapshot({ decisionId = null, reference = {}, quote = {}, now = decisionAt } = {}) {
   const { data, topics } = swapAbi.encodeEventLog('Swap', [
     market.trader.wallet, market.trader.wallet, 500000n, -487391n, sqrtPriceX96, 865229109n, -220n,
   ]);
@@ -46,9 +48,9 @@ export function evidenceSnapshot({ decisionId = null, reference = {} } = {}) {
     quote: { source: 'saucerswap-v2-quote', block: decisionBlock.number, observedAt: decisionAt,
       snapshot: `${blockHash}:500000`, sizeBaseUnits: '500000', amountIn: '500000', amountOut: '487391',
       minimumOut: '482517', tokenIn: base, tokenOut: quoteToken, fee: 3000, recipient: market.trader.wallet,
-      deadline: decisionAt + 120, priceBaseUnits: '97478200' },
+      deadline: decisionAt + 120, priceBaseUnits: '97478200', ...quote },
     reference: { source: market.reference.source, kind: 'benchmark', priceBaseUnits: '99985000',
-      observedAt: decisionAt, snapshot: 'kraken:USDCUSD:test', ...reference },
-    decisionBlock, now: decisionAt,
+      observedAt: decisionAt, observationKind: 'provider-timestamp', snapshot: 'kraken:USDCUSD:test', ...reference },
+    decisionBlock, now,
   });
 }

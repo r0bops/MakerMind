@@ -45,6 +45,10 @@ jobs:
         run: npm ci --prefix packages/decision
       - name: Run decision tests
         run: npm test --prefix packages/decision
+      - name: Verify Quant fingerprints
+        run: |
+          npm run verify:scoring --prefix packages/decision
+          npm run verify:hedera-scores --prefix packages/decision docs/evidence/hedera-fresh-decision-2026-12-05.json
       - name: Verify ledgers and worker activity
         env:
           MAKERMIND_TEST_DATABASE_URL: postgresql://makermind:makermind-test@127.0.0.1:5432/makermind_test

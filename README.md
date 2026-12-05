@@ -16,6 +16,10 @@ MakerMind is especially built for **stablecoins, forex and tokenised stocks**. T
 
 _The live desk in simulation mode. Left: the price and the liquidity in each of the three markets. Centre: the agents and the Hedera record. Right: one pass of the desk. The Analyst pays for a volatility forecast over x402, the Risk Officer vetoes a 100% withdrawal as too large, and a 60% withdrawal is approved inside the owner's guardrail._
 
+On the desk, **Market scenarios → Buy pressure** quotes a purchase of mmrUSDC at a specific Hedera testnet block. The dashed chart line shows the requested target. When the operator enables the funded trader, **Run scenario on Hedera testnet** submits the bounded swap. A verified swap receipt links to the observed pool price and inventory of position #530 at the confirmation block. Select an agent to see its owner-scoped worker journal.
+
+The wallet-free `/demo` shows the TSLA reference, Uniswap quote, model votes and independent risk review. The recorded decision for position #530 escalated with a mapped benchmark. A new reduction requires an eligible market reference, an active owner heartbeat and exact approval. [Fresh settlement runbook](docs/FRESH_SETTLEMENT.md) · [Decision evidence](docs/evidence/README.md)
+
 Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
 
 ## The problem
@@ -401,6 +405,7 @@ npm run uniswap:quote
 
 # The Quant's scoring code still reproduces the recorded scores
 npm run verify:scoring
+npm run verify:hedera-scores --prefix packages/decision docs/evidence/hedera-fresh-decision-2026-12-05.json
 ```
 
 ## What is in the repo

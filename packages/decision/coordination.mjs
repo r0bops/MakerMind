@@ -1,4 +1,5 @@
 import { proto } from '@hiero-ledger/proto';
+import { deskExpiryIso } from './desk-expiry.mjs';
 import { sha256 } from './trail.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
@@ -25,7 +26,7 @@ export function deskActionBinding(decision) {
     calldata: (decision.candidate?.calldata ?? decision.proposal?.calldata ?? '').toLowerCase() || null,
     quant: decision.quant?.sha256 ?? decision.proposal?.quant?.sha256 ?? null,
     evidenceDigest: decision.snapshotDigest ?? decision.snapshot?.digest ?? null,
-    expiresAt: decision.expiresAt ?? decision.proposal?.expiresAt ?? null,
+    expiresAt: deskExpiryIso(decision.expiresAt ?? decision.proposal?.expiresAt),
   });
 }
 

@@ -101,6 +101,9 @@ export async function queryDecisionModel({ model, state, questions, apiKey, endp
     `${model.label} returned no valid candidate choice`);
   must(Number.isFinite(answer.confidence) && answer.confidence >= 0 && answer.confidence <= 1,
     `${model.label} returned an invalid confidence`);
+  // `noul` is the probability that its yes/no question is true. The question is
+  // "Is it safe to submit ...?", so high means safe to execute. A low value is
+  // the unsafe signal; treating a high value as unsafe inverts the gate.
   must(execute?.type === 'noul' && Number.isFinite(execute.noul) && execute.noul >= 0 && execute.noul <= 1,
     `${model.label} returned no execution probability`);
   const probabilities = answer.probabilities ?? {};
@@ -165,10 +168,16 @@ export function resolveModelDecision({ votes, failures = [], candidates, risk })
     return { outcome: 'HOLD', selectedBy: jev.id,
       reason: `The selected action ${candidate.id} is not eligible: ${candidate.reason}.` };
   }
-  const unsafe = votes.filter(({ executeProbability }) => executeProbability >= 0.5);
+  // A missing or low safe-execution probability fails closed. The threshold is
+  // shared with the benchmark so the production gate and the measured outcome
+  // mean the same thing.
+  const unsafe = votes.filter(({ executeProbability }) =>
+    !Number.isFinite(executeProbability) || executeProbability < 0.5);
   if (!['HOLD', 'ESCALATE'].includes(candidate.id) && unsafe.length) {
     return { outcome: 'ESCALATE', selectedBy: jev.id,
-      reason: `${unsafe.map(({ label }) => label).join(', ')} judged execution unsafe for this snapshot.` };
+      reason: `${unsafe.map(({ label, executeProbability }) =>
+        `${label} (${Number.isFinite(executeProbability) ? executeProbability.toFixed(2) : 'no'} safe probability)`).join(', ')} ` +
+        'did not support execution for this snapshot.' };
   }
   if (risk?.verdict === 'VETO' && !['HOLD', 'ESCALATE'].includes(candidate.id)) {
     return { outcome: 'HOLD', selectedBy: jev.id, reason: `Independent risk review vetoed ${candidate.id}: ${risk.reason}.` };
@@ -230,7 +239,7 @@ export function scoreCandidates({ reference, quote, rwa, hedera = null }) {
   ];
 }
 
-export function buildLiveDecision({ reference, quote, rwa, hedera = null, models, now = Date.now(),
+export function buildLiveDecision({ reference, quote, rwa, hedera = null, models, risk = null, now = Date.now(),
   policyVersion = MODEL_PROMPT_VERSION } = {}) {
   const candidates = scoreCandidates({ reference, quote, rwa, hedera });
   const quant = scoringManifest();
@@ -270,20 +279,36 @@ export function buildLiveDecision({ reference, quote, rwa, hedera = null, models
   const questions = decisionQuestions(candidates);
   const provisional = models ?? { status: 'unavailable', votes: [], failures: [], quorum: false };
   const selectedCandidate = candidates.find(({ id }) => id === (provisional.majorityChoice ?? 'HOLD')) ?? candidates[0];
-  const risk = independentRiskReview({ rwa, candidate: selectedCandidate, models: provisional });
-  const resolution = resolveModelDecision({ votes: provisional.votes ?? [], failures: provisional.failures ?? [], candidates, risk });
+  const deterministicRisk = independentRiskReview({ rwa, candidate: selectedCandidate, models: provisional });
+  // A separately reviewed risk record may downgrade the deterministic result,
+  // but it can never override a deterministic veto.
+  const effectiveRisk = risk ?? deterministicRisk;
+  const resolution = resolveModelDecision({ votes: provisional.votes ?? [], failures: provisional.failures ?? [],
+    candidates, risk: effectiveRisk });
   const selected = candidates.find(({ id }) => id === resolution.outcome) ?? candidates[0];
   record.decisionId = `desk:${sha256({ network: record.network, asset: record.asset, policyVersion,
     reference: reference?.mark ?? null, quote: quote?.mark ?? null, candidates, quant })}`;
   record.models = { promptVersion: MODEL_PROMPT_VERSION, status: provisional.status, votes: provisional.votes ?? [],
     failures: provisional.failures ?? [], quorum: provisional.quorum === true, agreement: provisional.agreement ?? null };
-  record.risk = { ...risk, independent: true };
+  record.risk = { ...effectiveRisk, independent: true,
+    ...(effectiveRisk.officer ? { deterministic: { verdict: deterministicRisk.verdict,
+      reason: deterministicRisk.reason, checks: deterministicRisk.checks } } : {}) };
+  record.riskOfficer = effectiveRisk.officer ?? null;
   record.selected = selected;
   record.outcome = resolution.outcome;
   record.reasonedOutcome = resolution.reason;
   record.selectedBy = resolution.selectedBy;
   const finalState = decisionState(record);
   record.stateDigest = sha256(finalState);
+  record.snapshotId = `state:${record.stateDigest}`;
+  record.guardrail = {
+    modelSelection: provisional.majorityChoice ?? null,
+    selectedBy: resolution.selectedBy,
+    riskVerdict: effectiveRisk.verdict,
+    outcome: resolution.outcome,
+    applied: resolution.outcome !== (provisional.majorityChoice ?? null),
+    reason: resolution.reason,
+  };
   record.questions = questions;
-  return { record, state: finalState, questions, candidates, risk, resolution };
+  return { record, state: finalState, questions, candidates, risk: effectiveRisk, resolution };
 }

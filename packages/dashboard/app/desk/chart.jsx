@@ -24,19 +24,23 @@ function toCandles(points, bucketMs, [from, to]) {
   return { first, count: last - first, list: [...candles.values()].filter(({ slot }) => slot >= first && slot < last && (slot + 1) * bucketMs <= lastTime) };
 }
 
-export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain, ranges, markers = [], digits = 2, last, timeLabel }) {
+export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain, ranges, markers = [], digits = 2, last, scenario, timeLabel }) {
   const { first, count, list } = toCandles(points, bucketMs, domain);
   const active = ranges.filter((range) => range.active);
   const values = (yDomain ?? list.flatMap(({ high, low }) => [high, low]).concat(last ?? [])).concat(active.flatMap(({ lower, upper }) => [lower, upper]));
+  if (scenario) values.push(...(scenario.path ?? [scenario.base, scenario.price]));
   let low = Math.min(...values), high = Math.max(...values);
   if (!Number.isFinite(low)) { low = 0; high = 1; }
   const pad = (high - low || 1) * 0.08; low -= pad; high += pad;
-  const slotWidth = (plotRight - LEFT) / count;
+  const projectionWidth = scenario?.path ? 160 : 85;
+  const historyRight = scenario ? plotRight - projectionWidth : plotRight;
+  const slotWidth = (historyRight - LEFT) / count;
   const x = (slot) => LEFT + (slot - first + 0.5) * slotWidth;
-  const xt = (time) => LEFT + Math.min(1, Math.max(0, (time / bucketMs - first) / count)) * (plotRight - LEFT);
+  const xt = (time) => LEFT + Math.min(1, Math.max(0, (time / bucketMs - first) / count)) * (historyRight - LEFT);
   const y = (value) => TOP + (1 - (value - low) / (high - low)) * (H - TOP - BOTTOM);
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((step) => low + (high - low) * step);
 
+  const rangePrice = scenario?.price ?? last;
   return <figure className="chartcard">
     <figcaption><b>{title}</b><Info>{subtitle}</Info></figcaption>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title}>
@@ -55,12 +59,21 @@ export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain,
       {markers.map((marker, index) => <g key={`${marker.x}-${index}`} className="mark"><line x1={xt(marker.x)} x2={xt(marker.x)} y1={TOP} y2={H - BOTTOM} />
         <text x={xt(marker.x) + 4} y={TOP + 9 + (index % 3) * 11}>{marker.label}</text></g>)}
       {last != null && <g className="last"><line x1={LEFT} x2={plotRight} y1={y(last)} y2={y(last)} /><rect x={plotRight + 2} y={y(last) - 8} width="52" height="16" rx="3" /><text x={plotRight + 28} y={y(last) + 3.5} textAnchor="middle">{last.toFixed(digits)}</text></g>}
+      {scenario && <g aria-label="Simulated price level">
+        <rect x={historyRight} y={TOP} width={plotRight - historyRight} height={H - TOP - BOTTOM} fill="#101114" />
+        <line x1={historyRight} x2={historyRight} y1={TOP} y2={H - BOTTOM} stroke="#5f5141" />
+        <circle cx={historyRight + 5} cy={y(scenario.base)} r="2.7" fill="#b9b3a9" />
+        <polyline points={(scenario.path ?? [scenario.base, scenario.price]).map((p, i, path) => `${historyRight + 5 + i * (plotRight - historyRight - 10) / Math.max(1, path.length - 1)},${y(p)}`).join(' ')} fill="none" stroke="#efb66b" strokeWidth="2" strokeDasharray="4 3" />
+        <circle cx={scenario.path?.length === 1 ? historyRight + 5 : plotRight - 5} cy={y(scenario.price)} r="3.5" fill="#efb66b" />
+        <text x={plotRight - 4} y={H - 6} textAnchor="end" fill="#efb66b" fontSize="10">{scenario.label ?? `+${scenario.bps / 100}% shock`}</text>
+        <text x={plotRight - 4} y={Math.max(TOP + 9, y(scenario.price) - 4)} textAnchor="end" fill="#efb66b" fontSize="9">Scenario {scenario.price.toFixed(digits)}</text>
+      </g>}
       <text x={LEFT} y={H - 6} className="axis">{timeLabel(domain[0])}</text>
-      <text x={plotRight} y={H - 6} textAnchor="end" className="axis">{timeLabel(domain[1])}</text>
+      <text x={historyRight} y={H - 6} textAnchor="end" className="axis">{timeLabel(domain[1])}</text>
     </svg>
-    <ul className={'ranges' + (ranges.some((range) => range.quote !== undefined) ? ' quoted' : '')}>{ranges.some((range) => range.quote !== undefined) && <li className="head"><span>Venue</span><span>Range</span><span>Mainnet price</span><span>Width</span><span>Status</span></li>}{ranges.map((range) => { const inside = range.active && last >= range.lower && last <= range.upper;
-      const span = Math.max(...ranges.filter((item) => item.active).map((item) => Math.max(Math.abs(item.upper / last - 1), Math.abs(item.lower / last - 1))), 0.001) * 1.25;
-      const place = (value) => Math.min(100, Math.max(0, ((value / last - 1) / span + 1) * 50));
+    <ul className={'ranges' + (ranges.some((range) => range.quote !== undefined) ? ' quoted' : '')}>{ranges.some((range) => range.quote !== undefined) && <li className="head"><span>Venue</span><span>Range</span><span>Mainnet price</span><span>Width</span><span>Status</span></li>}{ranges.map((range) => { const inside = range.active && rangePrice >= range.lower && rangePrice <= range.upper;
+      const span = Math.max(...ranges.filter((item) => item.active).map((item) => Math.max(Math.abs(item.upper / rangePrice - 1), Math.abs(item.lower / rangePrice - 1))), 0.001) * 1.25;
+      const place = (value) => Math.min(100, Math.max(0, ((value / rangePrice - 1) / span + 1) * 50));
       return <li key={range.id} className={range.active ? '' : 'off'} style={{ '--venue': range.color }}>
         <span className="who">{range.logo && <img src={range.logo} alt="" />}{range.name}</span>
         <span className="track">{range.active && <i style={{ left: `${place(range.lower)}%`, width: `${Math.max(2, place(range.upper) - place(range.lower))}%` }} />}<b /></span>

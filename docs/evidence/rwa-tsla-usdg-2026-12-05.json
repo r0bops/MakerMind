@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T13:24:11.628Z",
+  "generatedAt": "2026-12-05T15:12:21.658Z",
   "network": {
     "reference": "Robinhood Chain mainnet reference (4663)",
     "quote": "Robinhood Chain testnet (46630)",
@@ -14,8 +14,8 @@
     "mapping": "benchmark",
     "mappingNote": "Robinhood REST deployment 0x322F0929c4625eD5bAd873c95208D54E1c003b2d is on mainnet 4663; the funded position is a test token on 46630.",
     "provider": {
-      "generatedAt": "2026-12-05T13:23:58.801Z",
-      "fetchedAt": "2026-12-05T13:24:11.035Z",
+      "generatedAt": "2026-12-05T15:12:14.407Z",
+      "fetchedAt": "2026-12-05T15:12:20.966Z",
       "currency": "USD",
       "isTradingHalt": false,
       "dailyTradingVolume": "31365755"
@@ -35,7 +35,7 @@
       "observationKind": "inferred-last-close"
     },
     "marketObservationAt": "2026-12-04T21:00:00.000Z",
-    "ageSeconds": 59051,
+    "ageSeconds": 65540,
     "stale": true,
     "usable": false,
     "multiplier": "1.000000000000000000",
@@ -49,12 +49,12 @@
       "pair": "USDG/USD",
       "source": "kraken-ticker",
       "mid": "0.999950000000000000",
-      "fetchedAt": "2026-12-05T13:24:11.035Z",
+      "fetchedAt": "2026-12-05T15:12:20.966Z",
       "note": "Kraken has no provider observation timestamp on this ticker; the fetch time is recorded separately."
     },
     "mark": {
       "source": "robinhood-rhq-tsla-usdg",
-      "snapshot": "TSLA/USDG@2026-12-05T13:23:58.801Z",
+      "snapshot": "TSLA/USDG@2026-12-05T15:12:14.407Z",
       "decimals": 8,
       "observedAt": 1796418000,
       "priceBaseUnits": "40533026651"
@@ -75,6 +75,17 @@
     },
     "venue": "Uniswap v4",
     "pair": "TSLA/USDG",
+    "position": {
+      "status": "verified",
+      "network": "robinhood-chain-testnet",
+      "chainId": "46630",
+      "tokenId": "1103185",
+      "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+      "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+      "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+      "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+      "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185"
+    },
     "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
     "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
     "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
@@ -108,19 +119,19 @@
     "priceBaseUnits": "13368200000",
     "gasEstimate": "37656",
     "block": {
-      "number": "161298403",
-      "hash": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3",
-      "timestamp": "2026-12-05T13:24:10.000Z",
-      "timestampSeconds": "1796477050"
+      "number": "161331555",
+      "hash": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85",
+      "timestamp": "2026-12-05T15:12:20.000Z",
+      "timestampSeconds": "1796483540"
     },
-    "observedAt": 1796477050,
-    "fetchedAt": "2026-12-05T13:24:11.070Z",
+    "observedAt": 1796483540,
+    "fetchedAt": "2026-12-05T15:12:21.005Z",
     "ageSeconds": 1,
     "mark": {
       "source": "uniswap-v4-quote",
-      "snapshot": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3:SELL_TSLA:0.001",
+      "snapshot": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85:SELL_TSLA:0.001",
       "decimals": 8,
-      "observedAt": 1796477050,
+      "observedAt": 1796483540,
       "priceBaseUnits": "13368200000"
     }
   },
@@ -148,8 +159,8 @@
       "mapping": "benchmark",
       "mappingNote": "Robinhood REST deployment 0x322F0929c4625eD5bAd873c95208D54E1c003b2d is on mainnet 4663; the funded position is a test token on 46630.",
       "provider": {
-        "generatedAt": "2026-12-05T13:23:58.801Z",
-        "fetchedAt": "2026-12-05T13:24:11.035Z",
+        "generatedAt": "2026-12-05T15:12:14.407Z",
+        "fetchedAt": "2026-12-05T15:12:20.966Z",
         "currency": "USD",
         "isTradingHalt": false,
         "dailyTradingVolume": "31365755"
@@ -169,7 +180,7 @@
         "observationKind": "inferred-last-close"
       },
       "marketObservationAt": "2026-12-04T21:00:00.000Z",
-      "ageSeconds": 59051,
+      "ageSeconds": 65540,
       "stale": true,
       "usable": false,
       "multiplier": "1.000000000000000000",
@@ -183,12 +194,12 @@
         "pair": "USDG/USD",
         "source": "kraken-ticker",
         "mid": "0.999950000000000000",
-        "fetchedAt": "2026-12-05T13:24:11.035Z",
+        "fetchedAt": "2026-12-05T15:12:20.966Z",
         "note": "Kraken has no provider observation timestamp on this ticker; the fetch time is recorded separately."
       },
       "mark": {
         "source": "robinhood-rhq-tsla-usdg",
-        "snapshot": "TSLA/USDG@2026-12-05T13:23:58.801Z",
+        "snapshot": "TSLA/USDG@2026-12-05T15:12:14.407Z",
         "decimals": 8,
         "observedAt": 1796418000,
         "priceBaseUnits": "40533026651"
@@ -209,6 +220,17 @@
       },
       "venue": "Uniswap v4",
       "pair": "TSLA/USDG",
+      "position": {
+        "status": "verified",
+        "network": "robinhood-chain-testnet",
+        "chainId": "46630",
+        "tokenId": "1103185",
+        "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+        "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+        "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+        "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+        "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185"
+      },
       "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
       "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
       "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
@@ -242,19 +264,19 @@
       "priceBaseUnits": "13368200000",
       "gasEstimate": "37656",
       "block": {
-        "number": "161298403",
-        "hash": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3",
-        "timestamp": "2026-12-05T13:24:10.000Z",
-        "timestampSeconds": "1796477050"
+        "number": "161331555",
+        "hash": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85",
+        "timestamp": "2026-12-05T15:12:20.000Z",
+        "timestampSeconds": "1796483540"
       },
-      "observedAt": 1796477050,
-      "fetchedAt": "2026-12-05T13:24:11.070Z",
+      "observedAt": 1796483540,
+      "fetchedAt": "2026-12-05T15:12:21.005Z",
       "ageSeconds": 1,
       "mark": {
         "source": "uniswap-v4-quote",
-        "snapshot": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3:SELL_TSLA:0.001",
+        "snapshot": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85:SELL_TSLA:0.001",
         "decimals": 8,
-        "observedAt": 1796477050,
+        "observedAt": 1796483540,
         "priceBaseUnits": "13368200000"
       }
     },
@@ -293,8 +315,8 @@
         "mapping": "benchmark",
         "mappingNote": "Robinhood REST deployment 0x322F0929c4625eD5bAd873c95208D54E1c003b2d is on mainnet 4663; the funded position is a test token on 46630.",
         "provider": {
-          "generatedAt": "2026-12-05T13:23:58.801Z",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "generatedAt": "2026-12-05T15:12:14.407Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "currency": "USD",
           "isTradingHalt": false,
           "dailyTradingVolume": "31365755"
@@ -314,7 +336,7 @@
           "observationKind": "inferred-last-close"
         },
         "marketObservationAt": "2026-12-04T21:00:00.000Z",
-        "ageSeconds": 59051,
+        "ageSeconds": 65540,
         "stale": true,
         "usable": false,
         "multiplier": "1.000000000000000000",
@@ -328,12 +350,12 @@
           "pair": "USDG/USD",
           "source": "kraken-ticker",
           "mid": "0.999950000000000000",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "note": "Kraken has no provider observation timestamp on this ticker; the fetch time is recorded separately."
         },
         "mark": {
           "source": "robinhood-rhq-tsla-usdg",
-          "snapshot": "TSLA/USDG@2026-12-05T13:23:58.801Z",
+          "snapshot": "TSLA/USDG@2026-12-05T15:12:14.407Z",
           "decimals": 8,
           "observedAt": 1796418000,
           "priceBaseUnits": "40533026651"
@@ -354,6 +376,17 @@
         },
         "venue": "Uniswap v4",
         "pair": "TSLA/USDG",
+        "position": {
+          "status": "verified",
+          "network": "robinhood-chain-testnet",
+          "chainId": "46630",
+          "tokenId": "1103185",
+          "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+          "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+          "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+          "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+          "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185"
+        },
         "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
         "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
         "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
@@ -387,19 +420,19 @@
         "priceBaseUnits": "13368200000",
         "gasEstimate": "37656",
         "block": {
-          "number": "161298403",
-          "hash": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3",
-          "timestamp": "2026-12-05T13:24:10.000Z",
-          "timestampSeconds": "1796477050"
+          "number": "161331555",
+          "hash": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85",
+          "timestamp": "2026-12-05T15:12:20.000Z",
+          "timestampSeconds": "1796483540"
         },
-        "observedAt": 1796477050,
-        "fetchedAt": "2026-12-05T13:24:11.070Z",
+        "observedAt": 1796483540,
+        "fetchedAt": "2026-12-05T15:12:21.005Z",
         "ageSeconds": 1,
         "mark": {
           "source": "uniswap-v4-quote",
-          "snapshot": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3:SELL_TSLA:0.001",
+          "snapshot": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85:SELL_TSLA:0.001",
           "decimals": 8,
-          "observedAt": 1796477050,
+          "observedAt": 1796483540,
           "priceBaseUnits": "13368200000"
         }
       },
@@ -437,8 +470,8 @@
         "mapping": "benchmark",
         "mappingNote": "Robinhood REST deployment 0x322F0929c4625eD5bAd873c95208D54E1c003b2d is on mainnet 4663; the funded position is a test token on 46630.",
         "provider": {
-          "generatedAt": "2026-12-05T13:23:58.801Z",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "generatedAt": "2026-12-05T15:12:14.407Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "currency": "USD",
           "isTradingHalt": false,
           "dailyTradingVolume": "31365755"
@@ -458,7 +491,7 @@
           "observationKind": "inferred-last-close"
         },
         "marketObservationAt": "2026-12-04T21:00:00.000Z",
-        "ageSeconds": 59051,
+        "ageSeconds": 65540,
         "stale": true,
         "usable": false,
         "multiplier": "1.000000000000000000",
@@ -472,12 +505,12 @@
           "pair": "USDG/USD",
           "source": "kraken-ticker",
           "mid": "0.999950000000000000",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "note": "Kraken has no provider observation timestamp on this ticker; the fetch time is recorded separately."
         },
         "mark": {
           "source": "robinhood-rhq-tsla-usdg",
-          "snapshot": "TSLA/USDG@2026-12-05T13:23:58.801Z",
+          "snapshot": "TSLA/USDG@2026-12-05T15:12:14.407Z",
           "decimals": 8,
           "observedAt": 1796418000,
           "priceBaseUnits": "40533026651"
@@ -498,6 +531,17 @@
         },
         "venue": "Uniswap v4",
         "pair": "TSLA/USDG",
+        "position": {
+          "status": "verified",
+          "network": "robinhood-chain-testnet",
+          "chainId": "46630",
+          "tokenId": "1103185",
+          "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+          "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+          "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+          "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+          "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185"
+        },
         "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
         "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
         "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
@@ -531,19 +575,19 @@
         "priceBaseUnits": "13368200000",
         "gasEstimate": "37656",
         "block": {
-          "number": "161298403",
-          "hash": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3",
-          "timestamp": "2026-12-05T13:24:10.000Z",
-          "timestampSeconds": "1796477050"
+          "number": "161331555",
+          "hash": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85",
+          "timestamp": "2026-12-05T15:12:20.000Z",
+          "timestampSeconds": "1796483540"
         },
-        "observedAt": 1796477050,
-        "fetchedAt": "2026-12-05T13:24:11.070Z",
+        "observedAt": 1796483540,
+        "fetchedAt": "2026-12-05T15:12:21.005Z",
         "ageSeconds": 1,
         "mark": {
           "source": "uniswap-v4-quote",
-          "snapshot": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3:SELL_TSLA:0.001",
+          "snapshot": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85:SELL_TSLA:0.001",
           "decimals": 8,
-          "observedAt": 1796477050,
+          "observedAt": 1796483540,
           "priceBaseUnits": "13368200000"
         }
       },
@@ -581,8 +625,8 @@
         "mapping": "benchmark",
         "mappingNote": "Robinhood REST deployment 0x322F0929c4625eD5bAd873c95208D54E1c003b2d is on mainnet 4663; the funded position is a test token on 46630.",
         "provider": {
-          "generatedAt": "2026-12-05T13:23:58.801Z",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "generatedAt": "2026-12-05T15:12:14.407Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "currency": "USD",
           "isTradingHalt": false,
           "dailyTradingVolume": "31365755"
@@ -598,11 +642,11 @@
           "isTradingDay": false,
           "lastCloseAt": "2026-12-04T21:00:00.000Z",
           "lastCloseUnix": 1796418000,
-          "observedAt": "2026-12-05T13:24:11.628Z",
+          "observedAt": "2026-12-05T15:12:21.658Z",
           "observationKind": "synthetic-open-session"
         },
-        "marketObservationAt": "2026-12-05T13:22:40.000Z",
-        "ageSeconds": 59051,
+        "marketObservationAt": "2026-12-05T15:10:50.000Z",
+        "ageSeconds": 65540,
         "stale": true,
         "usable": false,
         "multiplier": "1.000000000000000000",
@@ -616,14 +660,14 @@
           "pair": "USDG/USD",
           "source": "kraken-ticker",
           "mid": "0.999950000000000000",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "note": "Kraken has no provider observation timestamp on this ticker; the fetch time is recorded separately."
         },
         "mark": {
           "source": "robinhood-rhq-tsla-usdg",
-          "snapshot": "TSLA/USDG@2026-12-05T13:23:58.801Z",
+          "snapshot": "TSLA/USDG@2026-12-05T15:12:14.407Z",
           "decimals": 8,
-          "observedAt": 1796476960,
+          "observedAt": 1796483450,
           "priceBaseUnits": "40533026651"
         },
         "policy": {
@@ -642,6 +686,17 @@
         },
         "venue": "Uniswap v4",
         "pair": "TSLA/USDG",
+        "position": {
+          "status": "verified",
+          "network": "robinhood-chain-testnet",
+          "chainId": "46630",
+          "tokenId": "1103185",
+          "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+          "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+          "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+          "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+          "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185"
+        },
         "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
         "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
         "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
@@ -675,19 +730,264 @@
         "priceBaseUnits": "13368200000",
         "gasEstimate": "37656",
         "block": {
-          "number": "161298403",
-          "hash": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3",
-          "timestamp": "2026-12-05T13:24:10.000Z",
-          "timestampSeconds": "1796477050"
+          "number": "161331555",
+          "hash": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85",
+          "timestamp": "2026-12-05T15:12:20.000Z",
+          "timestampSeconds": "1796483540"
         },
-        "observedAt": 1796477050,
-        "fetchedAt": "2026-12-05T13:24:11.070Z",
+        "observedAt": 1796483540,
+        "fetchedAt": "2026-12-05T15:12:21.005Z",
         "ageSeconds": 1,
         "mark": {
           "source": "uniswap-v4-quote",
-          "snapshot": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3:SELL_TSLA:0.001",
+          "snapshot": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85:SELL_TSLA:0.001",
           "decimals": 8,
-          "observedAt": 1796477050,
+          "observedAt": 1796483540,
+          "priceBaseUnits": "13368200000"
+        }
+      },
+      "policy": {
+        "source": "uniswap-v4-quote",
+        "decimals": 8,
+        "maxAgeSeconds": 90,
+        "maxDivergenceBps": 100
+      }
+    },
+    {
+      "id": "halted",
+      "label": "Halted asset",
+      "synthetic": true,
+      "status": "hold",
+      "allowed": false,
+      "verdict": "HOLD",
+      "reason": "ASSET_HALTED",
+      "summary": "The asset is halted. No action is permitted until the provider clears the halt.",
+      "gate": {
+        "valid": false,
+        "reason": "MARK_DIVERGENCE",
+        "ageSeconds": 1,
+        "divergenceBps": "6701"
+      },
+      "divergenceBps": "6701",
+      "referenceGap": {
+        "bps": "6701",
+        "limitBps": "100"
+      },
+      "reference": {
+        "status": "halted",
+        "source": "robinhood-rhq-tsla-usdg",
+        "symbol": "TSLA",
+        "pair": "TSLA/USDG",
+        "chainId": 4663,
+        "mapping": "benchmark",
+        "mappingNote": "Robinhood REST deployment 0x322F0929c4625eD5bAd873c95208D54E1c003b2d is on mainnet 4663; the funded position is a test token on 46630.",
+        "provider": {
+          "generatedAt": "2026-12-05T15:12:14.407Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
+          "currency": "USD",
+          "isTradingHalt": false,
+          "dailyTradingVolume": "31365755"
+        },
+        "session": {
+          "state": "halted",
+          "label": "Trading halted (synthetic)",
+          "timeZone": "America/New_York",
+          "regularSession": {
+            "open": "09:30",
+            "close": "16:00"
+          },
+          "isTradingDay": false,
+          "lastCloseAt": "2026-12-04T21:00:00.000Z",
+          "lastCloseUnix": 1796418000,
+          "observedAt": "2026-12-05T15:12:21.658Z",
+          "observationKind": "synthetic-halt"
+        },
+        "marketObservationAt": "2026-12-05T15:12:21.658Z",
+        "ageSeconds": 65540,
+        "stale": false,
+        "usable": false,
+        "multiplier": "1.000000000000000000",
+        "quote": {
+          "bid": "405.31026551",
+          "ask": "405.35026751",
+          "mid": "405.33026651",
+          "currency": "USDG"
+        },
+        "conversion": {
+          "pair": "USDG/USD",
+          "source": "kraken-ticker",
+          "mid": "0.999950000000000000",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
+          "note": "Kraken has no provider observation timestamp on this ticker; the fetch time is recorded separately."
+        },
+        "mark": {
+          "source": "robinhood-rhq-tsla-usdg",
+          "snapshot": "TSLA/USDG@2026-12-05T15:12:14.407Z",
+          "decimals": 8,
+          "observedAt": 1796483541,
+          "priceBaseUnits": "40533026651"
+        },
+        "policy": {
+          "source": "uniswap-v4-quote",
+          "decimals": 8,
+          "maxAgeSeconds": 90,
+          "maxDivergenceBps": 100
+        }
+      },
+      "quote": {
+        "status": "live",
+        "source": "uniswap-v4-quote",
+        "network": {
+          "name": "Robinhood Chain testnet",
+          "chainId": "46630"
+        },
+        "venue": "Uniswap v4",
+        "pair": "TSLA/USDG",
+        "position": {
+          "status": "verified",
+          "network": "robinhood-chain-testnet",
+          "chainId": "46630",
+          "tokenId": "1103185",
+          "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+          "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+          "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+          "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+          "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185"
+        },
+        "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
+        "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+        "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+        "poolKey": [
+          "0x7e955252e15c84f5768b83c41a71f9eba181802f",
+          "0xc9f9c86933092bbbfff3ccb4b105a4a94bf3bd4e",
+          3000,
+          60,
+          "0x0000000000000000000000000000000000000000"
+        ],
+        "feeTier": 3000,
+        "tickSpacing": 60,
+        "direction": "SELL_TSLA",
+        "size": {
+          "input": "0.001 TSLA",
+          "amountIn": "1000000000000000",
+          "decimals": 18
+        },
+        "output": {
+          "token": "USDG",
+          "amountOut": "133682",
+          "decimals": 6,
+          "formatted": "0.133682"
+        },
+        "minimumOut": {
+          "raw": "133013",
+          "formatted": "0.133013",
+          "slippageBps": 50
+        },
+        "price": "133.68200000",
+        "priceBaseUnits": "13368200000",
+        "gasEstimate": "37656",
+        "block": {
+          "number": "161331555",
+          "hash": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85",
+          "timestamp": "2026-12-05T15:12:20.000Z",
+          "timestampSeconds": "1796483540"
+        },
+        "observedAt": 1796483540,
+        "fetchedAt": "2026-12-05T15:12:21.005Z",
+        "ageSeconds": 1,
+        "mark": {
+          "source": "uniswap-v4-quote",
+          "snapshot": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85:SELL_TSLA:0.001",
+          "decimals": 8,
+          "observedAt": 1796483540,
+          "priceBaseUnits": "13368200000"
+        }
+      },
+      "policy": {
+        "source": "uniswap-v4-quote",
+        "decimals": 8,
+        "maxAgeSeconds": 90,
+        "maxDivergenceBps": 100
+      }
+    },
+    {
+      "id": "unavailable",
+      "label": "Provider unavailable",
+      "synthetic": true,
+      "status": "unavailable",
+      "allowed": false,
+      "verdict": "HOLD",
+      "reason": "REFERENCE_UNAVAILABLE",
+      "summary": "The independent reference is unavailable. No action is permitted without a fresh benchmark.",
+      "reference": {
+        "status": "unavailable"
+      },
+      "quote": {
+        "status": "live",
+        "source": "uniswap-v4-quote",
+        "network": {
+          "name": "Robinhood Chain testnet",
+          "chainId": "46630"
+        },
+        "venue": "Uniswap v4",
+        "pair": "TSLA/USDG",
+        "position": {
+          "status": "verified",
+          "network": "robinhood-chain-testnet",
+          "chainId": "46630",
+          "tokenId": "1103185",
+          "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+          "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+          "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+          "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+          "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185"
+        },
+        "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
+        "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+        "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+        "poolKey": [
+          "0x7e955252e15c84f5768b83c41a71f9eba181802f",
+          "0xc9f9c86933092bbbfff3ccb4b105a4a94bf3bd4e",
+          3000,
+          60,
+          "0x0000000000000000000000000000000000000000"
+        ],
+        "feeTier": 3000,
+        "tickSpacing": 60,
+        "direction": "SELL_TSLA",
+        "size": {
+          "input": "0.001 TSLA",
+          "amountIn": "1000000000000000",
+          "decimals": 18
+        },
+        "output": {
+          "token": "USDG",
+          "amountOut": "133682",
+          "decimals": 6,
+          "formatted": "0.133682"
+        },
+        "minimumOut": {
+          "raw": "133013",
+          "formatted": "0.133013",
+          "slippageBps": 50
+        },
+        "price": "133.68200000",
+        "priceBaseUnits": "13368200000",
+        "gasEstimate": "37656",
+        "block": {
+          "number": "161331555",
+          "hash": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85",
+          "timestamp": "2026-12-05T15:12:20.000Z",
+          "timestampSeconds": "1796483540"
+        },
+        "observedAt": 1796483540,
+        "fetchedAt": "2026-12-05T15:12:21.005Z",
+        "ageSeconds": 1,
+        "mark": {
+          "source": "uniswap-v4-quote",
+          "snapshot": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85:SELL_TSLA:0.001",
+          "decimals": 8,
+          "observedAt": 1796483540,
           "priceBaseUnits": "13368200000"
         }
       },
@@ -727,8 +1027,8 @@
         "mapping": "benchmark",
         "mappingNote": "Robinhood REST deployment 0x322F0929c4625eD5bAd873c95208D54E1c003b2d is on mainnet 4663; the funded position is a test token on 46630.",
         "provider": {
-          "generatedAt": "2026-12-05T13:23:58.801Z",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "generatedAt": "2026-12-05T15:12:14.407Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "currency": "USD",
           "isTradingHalt": false,
           "dailyTradingVolume": "31365755"
@@ -744,10 +1044,10 @@
           "isTradingDay": false,
           "lastCloseAt": "2026-12-04T21:00:00.000Z",
           "lastCloseUnix": 1796418000,
-          "observedAt": "2026-12-05T13:24:11.628Z",
+          "observedAt": "2026-12-05T15:12:21.658Z",
           "observationKind": "synthetic-open-session"
         },
-        "marketObservationAt": "2026-12-05T13:24:11.628Z",
+        "marketObservationAt": "2026-12-05T15:12:21.658Z",
         "ageSeconds": 0,
         "stale": false,
         "usable": true,
@@ -762,14 +1062,14 @@
           "pair": "USDG/USD",
           "source": "kraken-ticker",
           "mid": "0.999950000000000000",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "note": "Kraken has no provider observation timestamp on this ticker; the fetch time is recorded separately."
         },
         "mark": {
           "source": "robinhood-rhq-tsla-usdg",
-          "snapshot": "TSLA/USDG@2026-12-05T13:23:58.801Z",
+          "snapshot": "TSLA/USDG@2026-12-05T15:12:14.407Z",
           "decimals": 8,
-          "observedAt": 1796477051,
+          "observedAt": 1796483541,
           "priceBaseUnits": "13368200000"
         },
         "policy": {
@@ -788,6 +1088,17 @@
         },
         "venue": "Uniswap v4",
         "pair": "TSLA/USDG",
+        "position": {
+          "status": "verified",
+          "network": "robinhood-chain-testnet",
+          "chainId": "46630",
+          "tokenId": "1103185",
+          "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+          "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+          "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+          "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+          "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185"
+        },
         "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
         "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
         "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
@@ -821,19 +1132,19 @@
         "priceBaseUnits": "13368200000",
         "gasEstimate": "37656",
         "block": {
-          "number": "161298403",
-          "hash": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3",
-          "timestamp": "2026-12-05T13:24:10.000Z",
-          "timestampSeconds": "1796477050"
+          "number": "161331555",
+          "hash": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85",
+          "timestamp": "2026-12-05T15:12:20.000Z",
+          "timestampSeconds": "1796483540"
         },
-        "observedAt": 1796477050,
-        "fetchedAt": "2026-12-05T13:24:11.070Z",
+        "observedAt": 1796483540,
+        "fetchedAt": "2026-12-05T15:12:21.005Z",
         "ageSeconds": 1,
         "mark": {
           "source": "uniswap-v4-quote",
-          "snapshot": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3:SELL_TSLA:0.001",
+          "snapshot": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85:SELL_TSLA:0.001",
           "decimals": 8,
-          "observedAt": 1796477050,
+          "observedAt": 1796483540,
           "priceBaseUnits": "13368200000"
         }
       },
@@ -873,8 +1184,8 @@
         "mapping": "benchmark",
         "mappingNote": "Robinhood REST deployment 0x322F0929c4625eD5bAd873c95208D54E1c003b2d is on mainnet 4663; the funded position is a test token on 46630.",
         "provider": {
-          "generatedAt": "2026-12-05T13:23:58.801Z",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "generatedAt": "2026-12-05T15:12:14.407Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "currency": "USD",
           "isTradingHalt": false,
           "dailyTradingVolume": "31365755"
@@ -890,11 +1201,11 @@
           "isTradingDay": false,
           "lastCloseAt": "2026-12-04T21:00:00.000Z",
           "lastCloseUnix": 1796418000,
-          "observedAt": "2026-12-05T13:24:11.628Z",
+          "observedAt": "2026-12-05T15:12:21.658Z",
           "observationKind": "synthetic-open-session"
         },
-        "marketObservationAt": "2026-12-05T13:24:11.628Z",
-        "ageSeconds": 59051,
+        "marketObservationAt": "2026-12-05T15:12:21.658Z",
+        "ageSeconds": 65540,
         "stale": true,
         "usable": true,
         "multiplier": "1.000000000000000000",
@@ -908,14 +1219,14 @@
           "pair": "USDG/USD",
           "source": "kraken-ticker",
           "mid": "0.999950000000000000",
-          "fetchedAt": "2026-12-05T13:24:11.035Z",
+          "fetchedAt": "2026-12-05T15:12:20.966Z",
           "note": "Kraken has no provider observation timestamp on this ticker; the fetch time is recorded separately."
         },
         "mark": {
           "source": "robinhood-rhq-tsla-usdg",
-          "snapshot": "TSLA/USDG@2026-12-05T13:23:58.801Z",
+          "snapshot": "TSLA/USDG@2026-12-05T15:12:14.407Z",
           "decimals": 8,
-          "observedAt": 1796477051,
+          "observedAt": 1796483541,
           "priceBaseUnits": "41343687184"
         },
         "policy": {
@@ -934,6 +1245,17 @@
         },
         "venue": "Uniswap v4",
         "pair": "TSLA/USDG",
+        "position": {
+          "status": "verified",
+          "network": "robinhood-chain-testnet",
+          "chainId": "46630",
+          "tokenId": "1103185",
+          "owner": "0x8EEd9B6Fbe43E34a683FB467ffBb7e6f82dbC4cB",
+          "manager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+          "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+          "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
+          "nft": "https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/1103185"
+        },
         "quoter": "0x4E474422826915f36597348CC183330EdD9EEF31",
         "poolManager": "0x8366a39cc670b4001a1121b8f6a443a643e40951",
         "poolId": "0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b",
@@ -967,19 +1289,19 @@
         "priceBaseUnits": "13368200000",
         "gasEstimate": "37656",
         "block": {
-          "number": "161298403",
-          "hash": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3",
-          "timestamp": "2026-12-05T13:24:10.000Z",
-          "timestampSeconds": "1796477050"
+          "number": "161331555",
+          "hash": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85",
+          "timestamp": "2026-12-05T15:12:20.000Z",
+          "timestampSeconds": "1796483540"
         },
-        "observedAt": 1796477050,
-        "fetchedAt": "2026-12-05T13:24:11.070Z",
+        "observedAt": 1796483540,
+        "fetchedAt": "2026-12-05T15:12:21.005Z",
         "ageSeconds": 1,
         "mark": {
           "source": "uniswap-v4-quote",
-          "snapshot": "0x15f5cb4d77de13452581698fed12e7c18d74a5c378b9a75729e9cecd318db1b3:SELL_TSLA:0.001",
+          "snapshot": "0xdde17d76420787be298d718c06a64e6a02664f69110b05515c4ef109c8c16a85:SELL_TSLA:0.001",
           "decimals": 8,
-          "observedAt": 1796477050,
+          "observedAt": 1796483540,
           "priceBaseUnits": "13368200000"
         }
       },

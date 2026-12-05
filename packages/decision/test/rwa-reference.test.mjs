@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildRwaCheck, marketSession, normalizeRobinhoodReference, RWA_POLICY, rwaPolicyCases } from '../rwa-reference.mjs';
-import { quotePriceScaled } from '../robinhood-quote.mjs';
+import { fundedPositionBinding, quotePriceScaled, validateQuoteSize } from '../robinhood-quote.mjs';
+import { robinhoodPool } from '../uniswap-v4-position.mjs';
 
 const generatedAt = '2026-12-07T15:00:00.000Z';
 const openNow = Date.parse(generatedAt);
@@ -25,6 +26,19 @@ const quoteAt = (price, observedAt = openNow, snapshot = 'quote-1') => ({
   mark: { source: 'uniswap-v4-quote', snapshot, decimals: 8,
     observedAt: Math.floor(observedAt / 1000), priceBaseUnits: price },
   price, block: { number: '1', hash: snapshot, timestamp: new Date(observedAt).toISOString() },
+});
+
+test('the executable quote is bound to the funded NFT 1103185, chain, manager and pool', () => {
+  const binding = fundedPositionBinding();
+  assert.equal(binding.tokenId, '1103185');
+  assert.equal(binding.chainId, '46630');
+  assert.equal(binding.poolId, robinhoodPool.id);
+  assert.equal(binding.manager, robinhoodPool.manager);
+  assert.match(binding.nft, /\/instance\/1103185$/);
+  assert.throws(() => fundedPositionBinding({ poolId: `0x${'0'.repeat(64)}` }), /funded position pool/);
+  assert.throws(() => fundedPositionBinding({ manager: '0x' + '1'.repeat(40) }), /funded position manager/);
+  assert.throws(() => fundedPositionBinding({ poolKey: [...robinhoodPool.key.slice(0, 4), '0x' + '1'.repeat(40)] }), /pool key/);
+  assert.throws(() => fundedPositionBinding({ quoteChainId: 4663 }), /network/);
 });
 
 test('a live TSLA quote is normalized through the multiplier and the USDG market', () => {
@@ -86,9 +100,11 @@ test('the deterministic policy distinguishes fresh, closed, stale and divergent 
   assert.equal(divergent.allowed, false);
 
   const controls = rwaPolicyCases({ reference, quote: freshQuote, now: openNow });
-  assert.deepEqual(controls.map(({ id }) => id), ['current', 'closed', 'stale', 'fresh', 'divergent']);
+  assert.deepEqual(controls.map(({ id }) => id), ['current', 'closed', 'stale', 'halted', 'unavailable', 'fresh', 'divergent']);
   assert.equal(controls.find(({ id }) => id === 'fresh').allowed, true);
   assert.equal(controls.find(({ id }) => id === 'stale').reason, 'REFERENCE_AGE');
+  assert.equal(controls.find(({ id }) => id === 'halted').reason, 'ASSET_HALTED');
+  assert.equal(controls.find(({ id }) => id === 'unavailable').reason, 'REFERENCE_UNAVAILABLE');
   assert.equal(controls.find(({ id }) => id === 'divergent').reason, 'MARK_DIVERGENCE');
 });
 
@@ -105,6 +121,16 @@ test('a weekend observation resolves to the previous Friday close', () => {
   assert.equal(session.state, 'closed');
   assert.equal(session.isTradingDay, false);
   assert.equal(session.lastCloseAt, '2026-12-04T21:00:00.000Z');
+});
+
+test('public quote sizes are bounded before a paid provider call', () => {
+  assert.equal(validateQuoteSize('0.001').amountIn, 10n ** 15n);
+  assert.equal(validateQuoteSize('0.000001').amountIn, 10n ** 12n);
+  assert.throws(() => validateQuoteSize('0'), /between/);
+  assert.throws(() => validateQuoteSize('1.000001'), /between/);
+  assert.throws(() => validateQuoteSize('0.0000001'), /between/);
+  assert.throws(() => validateQuoteSize('1e-3'), /decimal/);
+  assert.throws(() => validateQuoteSize('0.001', { direction: 'SIDEWAYS' }), /direction/);
 });
 
 test('the quote price uses token decimals and keeps eight decimal places', () => {

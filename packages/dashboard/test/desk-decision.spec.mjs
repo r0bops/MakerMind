@@ -110,6 +110,16 @@ test('a vetoed or expired decision exposes no submission control', async ({ page
   await expect(page.getByText(/No submission is allowed/)).toBeVisible();
 });
 
+test('an expired decision and a disconnected wallet cannot approve', async ({ page }) => {
+  const state = await mock(page, { decision: { expiresAt: '2020-01-01T00:00:00.000Z', expired: true } });
+  await page.goto(`/vault?decision=desk:dec-1&owner=${owner}&vault=${vault}`);
+  await connect(page);
+  await expect(page.getByTestId('approve-decision')).toBeDisabled();
+  await page.getByRole('button', { name: /Disconnect/ }).click();
+  await expect(page.getByTestId('approve-decision')).toBeDisabled();
+  expect(state.posts).toHaveLength(0);
+});
+
 test('an approval survives reload before the backend records it', async ({ page }) => {
   const state = await mock(page);
   await page.addInitScript(({ hash }) => localStorage.setItem('makermind.decision-approval:desk:dec-1', hash), { hash });

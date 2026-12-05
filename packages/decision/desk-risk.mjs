@@ -5,18 +5,18 @@
 // decision: the same decision ID, exact terms, candidate, expected calldata,
 // Quant fingerprint, snapshot digest and expiry. A veto, missing record, stale
 // approval or changed term stops execution before signing.
-import { deskActionBinding } from './coordination.mjs';
-import { readDeskCoordination } from './coordination.mjs';
+import { deskActionBinding, readDeskCoordination } from './coordination.mjs';
+import { deskExpiryMillis } from './desk-expiry.mjs';
+import { sha256 } from './trail.mjs';
 
 const ACCOUNT = /^0\.0\.\d+$/;
 const same = (left, right) => String(left ?? '').toLowerCase() === String(right ?? '').toLowerCase();
-const num = (value) => Number(value);
 
 export function expectedRiskBinding(decision) {
   return deskActionBinding(decision);
 }
 
-export function checkDeskVerdict({ decision, proposal, verdict, now = Math.floor(Date.now() / 1000) } = {}) {
+export function checkDeskVerdict({ decision, proposal, verdict, now = Date.now() / 1000 } = {}) {
   if (!decision?.id) throw new Error('A persisted desk decision is required');
   if (!proposal || !verdict) throw new Error('Missing HCS-10 Analyst proposal or Risk Officer verdict');
   const connection = decision.coordination;
@@ -51,44 +51,101 @@ export function checkDeskVerdict({ decision, proposal, verdict, now = Math.floor
     throw new Error('The HCS-10 records do not choose the persisted candidate');
   }
   const calldata = decision.candidate?.calldata ?? decision.proposal?.calldata;
-  if (!calldata || !same(proposal.calldata, calldata) || !same(verdict.calldata, calldata)) {
+  const matchesCalldata = (message) => message.calldataHash == null ? same(message.calldata, calldata) :
+    same(message.calldataHash, sha256(calldata.toLowerCase())) && message.quant?.commit === decision.quant?.commit &&
+    String(message.nonce) === String(decision.terms?.nonce);
+  if (!calldata || !matchesCalldata(proposal) || !matchesCalldata(verdict)) {
     throw new Error('The HCS-10 records do not bind the expected execution calldata');
   }
-  const expiresAt = decision.expiresAt ?? decision.proposal?.expiresAt;
-  if (!expiresAt || same(proposal.expiresAt, expiresAt) === false || same(verdict.expiresAt, expiresAt) === false) {
+  const expiryMillis = deskExpiryMillis(decision.expiresAt ?? decision.proposal?.expiresAt);
+  if (!Number.isFinite(expiryMillis) || deskExpiryMillis(proposal.expiresAt) !== expiryMillis ||
+      deskExpiryMillis(verdict.expiresAt) !== expiryMillis) {
     throw new Error('The HCS-10 records do not bind the decision expiry');
   }
   if (verdict.status !== 'APPROVE') throw new Error(`HCS-10 veto: ${verdict.reason ?? 'NO_RISK_APPROVAL'}`);
-  if (!Number.isFinite(num(expiresAt)) || num(expiresAt) <= now) throw new Error('HCS-10 approval expired');
+  if (expiryMillis <= now * 1000) throw new Error('HCS-10 approval expired');
   if (proposal.status && proposal.status !== 'PROPOSED') throw new Error('The Analyst proposal is not executable');
   return {
     status: 'APPROVE', binding, analyst: connection.analyst, risk: connection.risk,
     proposalSequence: proposal.sequence, verdictSequence: verdict.sequence,
-    expiresAt: num(expiresAt), quant, evidenceDigest: evidence, candidate,
+    reviewer: typeof verdict.reviewer === 'string' ? verdict.reviewer : null,
+    expiresAt: expiryMillis / 1000, quant, evidenceDigest: evidence, candidate,
   };
 }
 
-export async function verifyDeskRisk(decision, { now = Math.floor(Date.now() / 1000), query, throughTimestamp } = {}) {
+export async function verifyDeskRisk(decision, { now, query, throughTimestamp } = {}) {
   const { proposal, verdict, topic, connection } = await readDeskCoordination(decision, { query, throughTimestamp });
-  const checked = checkDeskVerdict({ decision, proposal, verdict, now });
+  const checkedAt = now ?? Date.now() / 1000;
+  const checked = checkDeskVerdict({ decision, proposal, verdict, now: checkedAt });
   return {
-    ...checked, topic, verifiedAt: new Date(now * 1000).toISOString(),
+    ...checked, topic, verifiedAt: new Date(checkedAt * 1000).toISOString(),
     proposal: { sequence: proposal.sequence, actor: proposal.actor, action: proposal.action,
       decisionId: proposal.decisionId, candidate: proposal.candidate?.id ?? proposal.candidate,
       quant: proposal.quant, evidenceDigest: proposal.evidenceDigest, expiresAt: proposal.expiresAt },
     verdict: { sequence: verdict.sequence, actor: verdict.actor, action: verdict.action,
       decisionId: verdict.decisionId, proposalSequence: verdict.proposalSequence,
       status: verdict.status, reason: verdict.reason ?? null, candidate: verdict.candidate?.id ?? verdict.candidate,
+      reviewer: verdict.reviewer ?? null,
       quant: verdict.quant, evidenceDigest: verdict.evidenceDigest, expiresAt: verdict.expiresAt },
     connection,
   };
 }
 
-export function assertStoredRisk(decision, { now = Math.floor(Date.now() / 1000) } = {}) {
+export function assertStoredRisk(decision, { now = Date.now() / 1000 } = {}) {
   const risk = decision?.risk;
   if (!risk) throw new Error('No verified Risk Officer record is persisted');
   if (risk.status !== 'APPROVE') throw new Error(`Persisted risk status is ${risk.status}`);
+  if (risk.verdict?.status && risk.verdict.status !== 'APPROVE') {
+    throw new Error(`Persisted Risk Officer verdict is ${risk.verdict.status}`);
+  }
   if (risk.binding !== expectedRiskBinding(decision)) throw new Error('Persisted risk record is bound to different terms');
-  if (num(risk.expiresAt) <= now) throw new Error('Persisted risk approval expired');
+  const connection = decision.coordination;
+  if (!connection || risk.analyst !== connection.analyst || risk.risk !== connection.risk ||
+      risk.analyst === risk.risk) {
+    throw new Error('Persisted risk record does not name the separately registered Analyst and Risk Officer');
+  }
+  if (risk.topic && risk.topic !== connection.topic) throw new Error('Persisted risk record names a different HCS topic');
+  const candidate = decision.candidate?.id ?? decision.proposal?.candidate?.id;
+  if (risk.candidate !== candidate) throw new Error('Persisted risk record chose a different candidate');
+  const quant = decision.quant?.sha256 ?? decision.proposal?.quant?.sha256;
+  if (risk.quant !== quant) throw new Error('Persisted risk record carries a different Quant fingerprint');
+  const evidence = decision.snapshotDigest ?? decision.snapshot?.digest;
+  if (risk.evidenceDigest !== evidence) throw new Error('Persisted risk record carries a different evidence digest');
+  if (!Number.isSafeInteger(risk.proposalSequence) || risk.proposalSequence <= 0 ||
+      !Number.isSafeInteger(risk.verdictSequence) || risk.verdictSequence <= risk.proposalSequence) {
+    throw new Error('Persisted risk record is not bound to a published Analyst proposal sequence');
+  }
+  const expiryMillis = deskExpiryMillis(risk.expiresAt);
+  if (!Number.isFinite(expiryMillis) || expiryMillis <= now * 1000) throw new Error('Persisted risk approval expired');
+  const decisionExpiryMillis = deskExpiryMillis(decision.expiresAt ?? decision.proposal?.expiresAt);
+  if (expiryMillis !== decisionExpiryMillis) throw new Error('Persisted risk record carries a different decision expiry');
   return risk;
+}
+
+// The executor's live gate. `live` is the freshly re-read HCS-10 record from
+// verifyDeskRisk(); it must agree with the persisted record and the immutable
+// decision before signing or broadcast. A veto, missing record, changed
+// evidence, wrong actor or expired approval stops execution.
+export function assertLiveRisk({ decision, live, now = Date.now() / 1000 } = {}) {
+  const stored = assertStoredRisk(decision, { now });
+  if (!live) throw new Error('Missing live HCS-10 Risk Officer verdict');
+  if (live.status !== 'APPROVE') throw new Error(`Live risk status is ${live.status}`);
+  if (live.binding !== expectedRiskBinding(decision)) {
+    throw new Error('The live HCS-10 record is bound to different evidence');
+  }
+  if (live.binding !== stored.binding) {
+    throw new Error('The live Risk Officer record differs from the persisted record');
+  }
+  if (live.analyst !== stored.analyst || live.risk !== stored.risk) {
+    throw new Error('The live Risk Officer record names different agent identities');
+  }
+  if (live.candidate !== stored.candidate) throw new Error('The live Risk Officer record chose a different candidate');
+  if (live.quant !== stored.quant) throw new Error('The live Risk Officer record carries a different Quant fingerprint');
+  if (live.evidenceDigest !== stored.evidenceDigest) {
+    throw new Error('The live Risk Officer record carries a different evidence digest');
+  }
+  if (live.proposalSequence !== stored.proposalSequence || live.verdictSequence !== stored.verdictSequence) {
+    throw new Error('The live Risk Officer record does not answer the persisted proposal');
+  }
+  return live;
 }

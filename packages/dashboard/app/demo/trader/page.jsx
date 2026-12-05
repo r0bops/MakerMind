@@ -1,7 +1,5 @@
-import Trader from './trader';
-
-export const metadata = { title: 'Swap on Hedera testnet · MakerMind' };
+import { redirect } from 'next/navigation';
 
 export default function Page() {
-  return <Trader />;
+  redirect('/desk?source=verified&view=pressure');
 }

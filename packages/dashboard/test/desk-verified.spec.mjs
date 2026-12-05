@@ -88,6 +88,10 @@ test('funding entry shows the Sepolia LP alongside the other funded positions wi
     status: 'live', vault: '0.0.11721194', pair: 'mmrUSDC / mmrUSD',
     asOf: { block: '43961000' }, positions: [{ serial: '512', transaction, amounts: ['4.5', '4.25'], inRange: true }],
   };
+  body.vaultState.assets = [
+    { symbol: 'mmrUSDC', decimals: 6, balance: '0' },
+    { symbol: 'mmrUSD', decimals: 6, balance: '3125000' },
+  ];
   body.chain.fundedDesk = buildFundedDesk({ robinhood: position, saucerswap, ethereum, demoPosition });
   await mockVerified(page, body);
   const requests = [];
@@ -112,8 +116,68 @@ test('funding entry shows the Sepolia LP alongside the other funded positions wi
   await expect(demoVault).toContainText('4.25');
   await expect(demoVault.getByRole('link', { name: 'Vault mint receipt' })).toHaveAttribute('href', `https://hashscan.io/testnet/transaction/${transaction}`);
   await expect(page.getByTestId('funded-desk-value')).toHaveText('10.004487 USD stable');
+  const card = id => page.locator(`[data-anchor="venue:${id}"]`);
+  await expect(card('saucerswap')).toContainText('4.5 mmrUSDC');
+  await expect(card('saucerswap')).toContainText('4.25 mmrUSD');
+  await expect(card('robinhood')).toContainText('0.004489 USDG');
+  await expect(card('uniswap')).toContainText('0.499999 WETH');
+  await expect(card('vault')).toContainText('0 mmrUSDC');
+  await expect(card('vault')).toContainText('3.125 mmrUSD');
   expect(requests.map(({ path }) => path)).not.toContain('/api/desk/market');
   expect(requests.every(({ method }) => method === 'GET')).toBe(true);
+});
+
+test('the template walkthrough connects a demo wallet and launches the configured simulation', async ({ page }) => {
+  await mockVerified(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Scaffold HBAR template' }).click();
+  await page.getByRole('link', { name: 'Try the wallet and setup walkthrough' }).click();
+  const useWallet = page.getByRole('button', { name: 'Use provided wallet' });
+  const accountUrl = 'https://testnet.mirrornode.hedera.com/api/v1/accounts/0.0.11720073';
+  const tokenUrl = `${accountUrl}/tokens?token.id=0.0.429274`;
+  let tokens = [];
+  let mockDollars = [];
+  await page.route(`${accountUrl}/tokens?token.id=0.0.11721058`, route => route.fulfill({ json: { tokens: mockDollars } }));
+  await page.route(tokenUrl, route => route.fulfill({ json: { tokens } }));
+  await page.route(accountUrl, route => route.fulfill({ json: { account: '0.0.1' } }));
+  await useWallet.click();
+  await expect(page.getByRole('region', { name: 'Use the MakerMind demo wallet' }).getByRole('alert')).toContainText('Could not verify');
+  await page.route(accountUrl, route => route.fulfill({ json: {
+    account: '0.0.11720073', evm_address: '0x8eed9b6fbe43e34a683fb467ffbb7e6f82dbc4cb', deleted: false, balance: { balance: 150000000 },
+  } }));
+  await useWallet.click();
+  const walletAlert = page.getByRole('region', { name: 'Use the MakerMind demo wallet' }).getByRole('alert');
+  await expect(walletAlert).toContainText('no testnet USDC');
+  tokens = [{ token_id: '0.0.11721057', decimals: 6, balance: 250000000 }];
+  await useWallet.click();
+  await expect(walletAlert).toContainText('Could not verify');
+  mockDollars = [{ token_id: '0.0.11721058', decimals: 6, balance: 500000000 }];
+  tokens = [{ token_id: '0.0.429274', decimals: 6, balance: 15699998 }];
+  await useWallet.click();
+  await expect(page.getByText('Demo wallet 0.0.11720073 · 1.5 testnet HBAR')).toBeVisible();
+  await expect(page.locator('.figure')).toHaveText('500 testnet mmrUSD');
+  await page.getByLabel('Funding token').selectOption({ label: 'USDC · 15.699998 available' });
+  await expect(page.locator('.figure')).toHaveText('15.699998 testnet USDC');
+  await page.getByRole('button', { name: '25%', exact: true }).click();
+  await expect(page.locator('.figure')).toHaveText('3.924999 testnet USDC');
+  const next = page.getByRole('button', { name: 'Continue', exact: true });
+  await next.click();
+  await page.getByRole('button', { name: /WETH \/ USDC/ }).click();
+  await next.click();
+  await page.getByRole('button', { name: /Robinhood Chain/ }).click();
+  await next.click();
+  await page.getByRole('button', { name: /Protect capital first/ }).click();
+  await next.click();
+  await page.getByRole('button', { name: 'Ask every time', exact: true }).click();
+  await next.click();
+  await expect(page.getByRole('heading', { name: /Your agents/ })).toBeVisible();
+  await next.click();
+  await expect(page.locator('dl.review').getByText('0.0.11720073', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Start simulation' }).click();
+  await expect(page.getByTestId('source-simulated')).toHaveClass(/on/);
+  const setup = await page.evaluate(() => JSON.parse(localStorage.getItem('makermind.setup.v1')));
+  expect(setup).toMatchObject({ demoWalletAccount: '0.0.11720073', fundingSnapshot: { tokenId: '0.0.429274', available: 15.699998, allocationPercent: 25 }, capital: 3.924999, asset: 'eth', goal: 'conservative', approval: { mode: 'manual' } });
+  expect(setup.shares).not.toHaveProperty('robinhood');
 });
 
 test('simulation customization and quick reset only save virtual capital', async ({ page }) => {
@@ -191,6 +255,43 @@ test('activity, exposure, shift and code tabs expose source, spend and receipts'
   await expect(page.getByTestId('scoring-panel')).toContainText('verify:scoring');
 });
 
+test('the decision tab follows one owner-scoped decision through risk, approval, submission and receipt', async ({ page }) => {
+  const body = snapshot();
+  await mockVerified(page, body);
+  const decision = {
+    id: `desk:${'d'.repeat(64)}`, owner: body.owner, vault: body.vault, network: 'hedera:testnet',
+    asset: 'mmrUSDC/mmrUSD', action: 'reduction', status: 'pending-approval',
+    terms: { serial: '530', liquidity: '1000000', amount0Min: '1', amount1Min: '1', nonce: '8',
+      deadline: 1893456000 }, termsHash: 'a'.repeat(64),
+    proposal: { summary: 'Reduce SaucerSwap position #530 by the exact approved liquidity.',
+      source: 'verified-testnet-operator' },
+    scores: { output: { expectedNet: -1.123379 } }, verdict: { status: 'APPROVE', reason: 'WITHIN_MANDATE' },
+    quant: { sha256: 'b'.repeat(64), commit: 'c'.repeat(40) }, snapshotDigest: 'e'.repeat(64),
+    candidate: { id: 'reduce-50bps' },
+    coordination: { topic: '0.0.11720942' },
+    risk: { status: 'APPROVE', reason: 'WITHIN_POLICY: matched the exact evidence',
+      analyst: '0.0.11720934', risk: '0.0.11720937', reviewer: 'gemini-decision-1',
+      proposalSequence: 14, verdictSequence: 15 },
+    approval: { transactionId: '0.0.1@1.1' }, submission: { transactionId: '0.0.1@2.2' },
+    receipt: null, expiresAt: '2030-01-01T00:00:00.000Z',
+    createdAt: now, updatedAt: now,
+  };
+  await page.route('**/api/desk/decisions**', (route) => route.fulfill({ json: { status: 'ok', owner: body.owner, decisions: [decision] } }));
+  await page.goto('/desk?mode=verified');
+  await page.getByTestId('verified-tab-decision').click();
+  await expect(page.getByTestId('decision-panel')).toContainText('Owner-authorized decision lifecycle');
+  await expect(page.getByTestId('decision-pending-approval')).toContainText('reduce-50bps');
+  await expect(page.getByTestId('decision-pending-approval')).toContainText('WITHIN_MANDATE');
+  await expect(page.getByTestId('decision-risk')).toContainText('APPROVE');
+  await expect(page.getByTestId('decision-risk')).toContainText('WITHIN_POLICY');
+  await expect(page.getByTestId('decision-risk')).toContainText('gemini-decision-1');
+  await expect(page.getByTestId('decision-risk').getByRole('link', { name: /HCS verdict/ }))
+    .toHaveAttribute('href', /topics\/0\.0\.11720942\/messages\/15/);
+  await expect(page.getByTestId('decision-pending-approval').getByRole('link', { name: /Owner approval/ }))
+    .toHaveAttribute('href', /hashscan\.io\/testnet\/transaction\/0\.0\.1@1\.1/);
+  await expect(page.getByTestId('decision-pending-approval')).toContainText('0.0.1@2.2');
+});
+
 test('an unavailable source and a stale snapshot are labelled, not turned into zero', async ({ page }) => {
   const unavailable = snapshot({ position: { ...position, status: 'unavailable', asOf: null, valuation: null, amounts: null,
     fees: { status: 'unavailable' }, error: 'RPC 503', source: 'rpc' },
@@ -213,6 +314,7 @@ test('a failed verified snapshot does not render a reading or a zero position', 
   await expect(page.getByTestId('funded-source-unavailable')).toContainText('verified snapshot offline');
   await expect(page.getByTestId('funded-source-unavailable')).toContainText('not a zero position');
   await expect(page.getByTestId('funded-block')).toHaveCount(0);
+  await expect(page.locator('[data-anchor="venue:vault"]')).toContainText('Unavailable');
   await page.getByTestId('verified-tab-exposure').click();
   await expect(page.getByTestId('exposure-unavailable')).toContainText('verified snapshot offline');
 });
@@ -238,4 +340,152 @@ test('verified mode exposes the SaucerSwap position and the funded desk total', 
   await page.getByRole('tab', { name: 'Funded desk', exact: true }).click();
   await expect(page.getByTestId('funded-desk-value')).toContainText('10.004487 USD stable');
   await expect(page.getByTestId('source-verified')).toHaveClass(/on/);
+});
+
+async function chooseScenario(page, name) {
+  await page.getByRole('button', { name: 'Market scenarios' }).click();
+  await page.getByRole(name === 'Return to desk' ? 'menuitem' : 'menuitemradio', { name, exact: true }).click();
+}
+
+test('buy pressure quotes the pool and updates its chart only from a confirmed testnet receipt', async ({ page }) => {
+  await mockVerified(page);
+  const base = { block: '43980000', before: '0.98', position: '530', inventoryBefore: { base: '5', quote: '5', inRange: true }, tradingEnabled: true };
+  const quote = { ...base, bps: 300, target: '1.0094', reached: true, quotedInput: '12.78', output: '12.83',
+    inventoryAfter: { base: '0', quote: '10', inRange: false } };
+  let posts = 0;
+  let settled = false;
+  const txId = '0.0.11721056@1.000000000';
+  await page.route('**/api/desk/pressure?bps=0', route => route.fulfill({ json: base }));
+  await page.route('**/api/desk/pressure?bps=300&block=43980000', route => route.fulfill({ json: quote }));
+  await page.route('**/api/desk/pressure/trade', route => {
+    posts++;
+    expect(route.request().postDataJSON()).toEqual({ block: base.block, bps: 300 });
+    return route.fulfill({ json: { status: 'pending', txId } });
+  });
+  await page.route('**/api/desk/pressure/trade?block=*', route => route.fulfill({ json: settled ? {
+    status: 'confirmed', url: 'https://hashscan.io/testnet/transaction/example', txId, block: '43980010', before: '0.98',
+    beforeBlock: base.block, target: quote.target, executionPrice: '1.0082', price: '1.0081', inventory: { base: '0.1', quote: '9.8' },
+  } : { status: 'pending', txId } }));
+  await page.goto('/desk?view=scenarios');
+  await expect(page.getByRole('button', { name: '+3%', exact: true })).toHaveCount(0);
+  await chooseScenario(page, 'Buy pressure');
+  await page.getByRole('button', { name: '+3%', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Hedera buy pressure' });
+  const submit = panel.getByRole('button', { name: 'Run scenario on Hedera testnet' });
+  await expect(page.getByText('Requested target 1.0094')).toBeVisible();
+  await expect(page.getByText(/Observed pool price/)).toContainText('0.98');
+  expect(posts).toBe(0);
+  await submit.click();
+  await expect(submit).toBeDisabled();
+  await expect(page.getByText(/Checking Hedera confirmation/)).toContainText(txId);
+  await page.reload();
+  await expect(page.getByText(/Checking Hedera confirmation/)).toContainText(txId);
+  settled = true;
+  await expect(page.getByText(/Observed pool price/)).toContainText('1.0081');
+  await expect(page.getByRole('link', { name: /Testnet receipt/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Last confirmed scenario' })).toContainText('+2.87%');
+  expect(posts).toBe(1);
+});
+
+test('buy pressure keeps the observed price if a quote fails or funded trading is disabled', async ({ page }) => {
+  await mockVerified(page);
+  const base = { block: '43980000', before: '1.00', position: '530', inventoryBefore: { base: '5', quote: '5' }, tradingEnabled: false };
+  let unavailable = true;
+  await page.route('**/api/desk/pressure?bps=0', route => route.fulfill({ json: base }));
+  await page.route('**/api/desk/pressure?bps=500&block=*', route => route.fulfill(unavailable ?
+    { status: 503, json: { error: 'Quote unavailable' } } : { json: { ...base, bps: 500, target: '1.05', reached: true, output: '1', quotedInput: '1', inventoryAfter: base.inventoryBefore } }));
+  await page.goto('/desk?view=pressure');
+  await page.getByRole('button', { name: '+5%' }).click();
+  await expect(page.getByRole('region', { name: 'Hedera buy pressure' }).getByRole('alert')).toHaveText('Quote unavailable');
+  unavailable = false;
+  await page.getByRole('button', { name: '+5%' }).click();
+  await expect(page.getByRole('button', { name: 'Run scenario on Hedera testnet' })).toBeDisabled();
+  await expect(page.getByText(/Observed pool price/)).toContainText('1.00');
+});
+
+test('market scenarios use the desk engine, preserve the opening price and open historical replays', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockVerified(page);
+  const tradeRequests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/desk/pressure/trade' && request.method() === 'POST') tradeRequests.push(request.url());
+  });
+  await page.goto('/desk?view=scenarios');
+  const trigger = page.getByRole('button', { name: 'Market scenarios' });
+  const volatility = page.locator('footer .dial').filter({ hasText: 'Hourly volatility' });
+  const menu = page.getByRole('menu', { name: 'Market scenarios' });
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await trigger.press('ArrowUp');
+    await expect(menu.getByRole('menuitemradio')).toHaveCount(6);
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    const box = await trigger.boundingBox(), list = await menu.boundingBox(), dial = await volatility.boundingBox();
+    expect(list.y + list.height).toBeLessThanOrEqual(box.y);
+    expect(box.x + box.width).toBeLessThanOrEqual(dial.x);
+    expect(Math.abs((box.y + box.height / 2) - (dial.y + dial.height / 2))).toBeLessThan(2);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
+  await chooseScenario(page, 'Quiet market');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Mode' })).toBeVisible();
+  await expect(page.getByText('No action submitted.', { exact: false })).toBeVisible();
+  await chooseScenario(page, 'Price whipsaw');
+  const workspace = page.getByRole('region', { name: 'Price whipsaw', exact: true });
+  expect(await workspace.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const path = page.getByLabel('Simulated price level').locator('polyline');
+  await expect(page.getByText('Scenario 196.22', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Next step' }).click();
+  await expect(page.getByText('Scenario 184.78', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Next step' }).click();
+  await expect(page.getByText('Scenario 190.50', { exact: true })).toBeVisible();
+  expect((await path.getAttribute('points')).split(' ')).toHaveLength(4);
+  await page.getByRole('button', { name: 'Reset to opening price' }).click();
+  await expect(page.getByText('Step 0 of 3')).toBeVisible();
+  expect((await path.getAttribute('points')).split(' ')).toHaveLength(1);
+  await chooseScenario(page, 'Liquidity shifts between venues');
+  await page.getByLabel('Destination quote').selectOption('divergent');
+  await expect(page.getByText('Risk Officer · VETO')).toBeVisible();
+  for (const replay of ['depeg', 'hims']) {
+    await chooseScenario(page, replay === 'depeg' ? 'Stablecoin depeg and recovery' : 'Weekend stock squeeze');
+    await expect(page).toHaveURL(new RegExp('mode=' + replay));
+    await expect(page.getByRole('img', { name: replay === 'depeg' ? /USDC price/ : /HIMS stock-token price/ })).toBeVisible();
+  }
+  expect(tradeRequests).toEqual([]);
+});
+
+test('each desk agent opens its own updating worker journal', async ({ page }) => {
+  await mockVerified(page);
+  let completed = false;
+  await page.route('**/api/desk/workers?actor=*', route => {
+    const actor = new URL(route.request().url()).searchParams.get('actor');
+    if (actor === 'Risk Officer') return route.fulfill({ status: 503, json: {} });
+    const jobs = actor === 'Analyst' ? [{ id: 'one', task: 'Reviewing the quoted price', decision: 'desk:one',
+      source: 'hedera-testnet', summary: completed ? '3 valid votes · HOLD' : null, started: now, ended: completed ? now : null, outcome: completed ? 'COMPLETED' : null }] : [];
+    return route.fulfill({ json: { actor, jobs } });
+  });
+  await page.goto('/desk?mode=verified');
+  const dialog = page.getByRole('dialog');
+  for (const actor of ['Analyst', 'Risk Officer', 'Quant engine', 'Executor']) {
+    await page.getByRole('button', { name: actor + ' worker log', exact: true }).click();
+    await expect(dialog).toHaveAccessibleName(actor + ' · worker log');
+    if (actor === 'Analyst') {
+      await expect(dialog).toContainText('Started');
+      completed = true;
+      await expect(dialog).toContainText('Completed');
+      await expect(dialog.locator('li')).toHaveCount(2);
+      await expect(dialog).toContainText('3 valid votes · HOLD');
+    } else if (actor === 'Risk Officer') {
+      await expect(dialog).toContainText('unavailable');
+    } else {
+      await expect(dialog).toContainText('No jobs recorded');
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel('Open worker log').selectOption('Analyst');
+  await expect(dialog).toBeInViewport();
+  await dialog.getByRole('button', { name: 'Close worker log' }).click();
 });

@@ -26,11 +26,11 @@ export function prepareWorkerActivityStorage(pool) {
   return transaction(pool, async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('makermind-worker-activity'))");
     await client.query(schema);
-    await client.query('ALTER TABLE worker_activity ADD COLUMN IF NOT EXISTS owner_id text');
+    await client.query('ALTER TABLE worker_activity ADD COLUMN IF NOT EXISTS owner_id text, ADD COLUMN IF NOT EXISTS summary text');
   });
 }
 
-export async function withWorkerActivity({ actor, decisionId, source = 'hedera-testnet', task, owner }, work) {
+export async function withWorkerActivity({ actor, decisionId, source = 'hedera-testnet', task, owner, summarize }, work) {
   const connectionString = process.env.MAKERMIND_WORKER_ACTIVITY_DATABASE_URL;
   if (!connectionString) return work();
 
@@ -48,13 +48,17 @@ export async function withWorkerActivity({ actor, decisionId, source = 'hedera-t
   }
 
   let outcome = 'FAILED';
+  let result;
   try {
-    const result = await work();
+    result = await work();
     outcome = 'COMPLETED';
     return result;
   } finally {
     try {
-      await writerPool.query('UPDATE worker_activity SET finished_at=clock_timestamp(), outcome=$2 WHERE id=$1', [id, outcome]);
+      // Only store an explicitly selected public result. Provider responses and errors can contain credentials.
+      const summary = outcome === 'COMPLETED' && summarize ? summarize(result) : null;
+      await writerPool.query('UPDATE worker_activity SET finished_at=clock_timestamp(), outcome=$2, summary=$3 WHERE id=$1',
+        [id, outcome, summary]);
     } catch {
       console.error('Worker completion could not be recorded.');
     }
@@ -63,16 +67,16 @@ export async function withWorkerActivity({ actor, decisionId, source = 'hedera-t
 
 export function openWorkerActivityReader(connectionString, owner = null) {
   const pool = connect(connectionString);
-  return async () => {
+  return async (actor = null) => {
     const { rows } = await pool.query(`
-      SELECT id, actor, owner_id, decision_id, source, task, started_at,
+      SELECT id, actor, owner_id, decision_id, source, task, started_at, to_jsonb(recent)->>'summary' AS summary,
         CASE WHEN finished_at <= expires_at THEN finished_at WHEN expires_at <= now() THEN expires_at END AS ended_at,
         CASE WHEN finished_at <= expires_at THEN outcome WHEN expires_at <= now() THEN 'ACTIVITY_EXPIRED' END AS outcome
       FROM (
         SELECT * FROM worker_activity
-        WHERE ($1::text IS NULL OR owner_id = $1)
+        WHERE ($1::text IS NULL OR owner_id = $1) AND ($2::text IS NULL OR actor = $2)
         ORDER BY (finished_at IS NULL AND expires_at > now()) DESC, started_at DESC LIMIT 100
-      ) AS recent ORDER BY started_at ASC`, [owner ?? null]);
+      ) AS recent ORDER BY started_at ASC`, [owner ?? null, actor]);
     return rows;
   };
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { startMarketCase, advanceMarketCase, decideMarketCase } from '../lib/market-scenarios.js';
 import { GUARDRAILS, createDesk, economics, execute, routeCosts, runPass, summary } from '../lib/desk-engine.js';
 
 const base = { price: 144, liveVol: 0.004, guardrail: GUARDRAILS.balanced, approval: { mode: 'auto', ask: [] }, elapsedHours: 0, at: 0 };
@@ -54,4 +55,21 @@ test('a patient trade rests on the book when calm and goes to the pool when vola
   assert.equal(routeCosts(1_000, 0.03).chosen, 'pool');
   assert.notEqual(routeCosts(1_000, 0.002, { urgent: true }).chosen, 'rest');
   assert.equal(routeCosts(1_000, 0.002, { book: { takerBps: 12, halfSpreadBps: 25, fillRate: 0, waitMinutes: 5 } }).chosen, 'pool');
+});
+
+test('market scenarios leave opening capital intact and enforce owner review before the next step', () => {
+  const desk = createDesk({ price: 144, capital: 600 });
+  const opening = structuredClone(desk);
+  const initial = startMarketCase('whipsaw', desk, { price: 144, at: 1000 }, GUARDRAILS.balanced, { mode: 'manual', ask: [] }, false);
+  const awaiting = advanceMarketCase(initial);
+  assert.ok(awaiting.desk.pending);
+  assert.equal(advanceMarketCase(awaiting), awaiting);
+  assert.deepEqual(desk, opening);
+  const rejected = decideMarketCase(awaiting, false);
+  assert.equal(rejected.desk.pending, null);
+  assert.equal(rejected.events.some(e => e.type === 'execution.receipt'), false);
+  const approved = decideMarketCase(awaiting, true);
+  assert.equal(approved.events.filter(e => e.type === 'execution.receipt').length, 1);
+  assert.equal(decideMarketCase(approved, true), approved);
+  assert.equal(advanceMarketCase(approved).steps.length, 2);
 });

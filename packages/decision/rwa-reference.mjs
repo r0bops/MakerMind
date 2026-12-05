@@ -292,6 +292,15 @@ export function rwaPolicyCases({ reference, quote, now = Date.now(), policy = RW
       mark: { ...reference.mark, observedAt: Math.floor(now / 1000) - policy.maxAgeSeconds - 1 } };
     cases.push({ id: 'stale', label: 'Stale reference feed', synthetic: true,
       ...buildRwaCheck({ reference: stale, quote, now, policy }) });
+    const halted = { ...reference, status: 'halted', usable: false, stale: false,
+      session: { ...reference.session, state: 'halted', label: 'Trading halted (synthetic)',
+        observedAt: new Date(now).toISOString(), observationKind: 'synthetic-halt' },
+      marketObservationAt: new Date(now).toISOString(),
+      mark: { ...reference.mark, observedAt: Math.floor(now / 1000) } };
+    cases.push({ id: 'halted', label: 'Halted asset', synthetic: true,
+      ...buildRwaCheck({ reference: halted, quote, now, policy }) });
+    cases.push({ id: 'unavailable', label: 'Provider unavailable', synthetic: true,
+      ...buildRwaCheck({ reference: { status: 'unavailable' }, quote, now, policy }) });
     if (referencePrice != null && quote?.mark?.priceBaseUnits) {
       const matched = { ...reference, status: 'live', usable: true,
         session: openSession, marketObservationAt: new Date(now).toISOString(), ageSeconds: 0, stale: false,

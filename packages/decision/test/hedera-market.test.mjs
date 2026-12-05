@@ -43,6 +43,8 @@ function reader(overrides = {}) {
     token0: [baseAddress], token1: [quoteAddress],
     positionNft: [config.venue.positionNftAddress], positionManager: [config.venue.positionManagerAddress],
     withdrawOnly: [false], heartbeatDeadline: [BigInt(decisionAt + 600)],
+    mandate: [true, false, 6000n, -887220n, 887220n, 200000000n, 2n, BigInt(decisionAt + 7200)],
+    reductionNonce: [7n],
   };
   return async (address, abi, name, args = [], extra = {}, at = block) => {
     if (overrides[name]) return overrides[name]({ address, args, at });
@@ -78,8 +80,14 @@ function quote(overrides = {}) {
 
 const reference = {
   source: config.reference.source, kind: 'benchmark', priceBaseUnits: '99980000',
-  observedAt: decisionAt, snapshot: 'kraken:USDCUSD:2026-12-05T13:24:25Z',
+  observedAt: decisionAt, observationKind: 'provider-timestamp',
+  snapshot: 'kraken:USDCUSD:2026-12-05T13:24:25Z',
 };
+const providerConfig = {
+  ...config,
+  reference: { source: 'test:exact-pair', kind: 'provider-feed', mapping: 'Exact test assets' },
+};
+const providerReference = { ...reference, ...providerConfig.reference, snapshot: 'test:exact-pair:1' };
 
 function qualified(overrides = {}) {
   return {
@@ -89,7 +97,9 @@ function qualified(overrides = {}) {
         token0: baseAddress, token1: quoteAddress, liquidity: '865229109',
         priceBaseUnits: poolPrice.toString(), price: priceForSqrt(sqrtPriceX96, true).toString(), tick: -220,
       },
-      vault: { ownerVerified: true, executorVerified: true, withdrawOnly: false, heartbeatDeadline: String(decisionAt + 600) },
+      vault: { ownerVerified: true, executorVerified: true, withdrawOnly: false, heartbeatDeadline: String(decisionAt + 600),
+        reductionNonce: '7', mandate: { active: true, autoReduce: true, maxReductionBps: 6000,
+          maxHbarFee: '200000000', expiry: decisionAt + 7200 } },
     },
     custody: {
       serial: '530', holder: vaultAddress, vault: vaultAddress, token0: baseAddress, token1: quoteAddress,
@@ -124,6 +134,9 @@ test('a mismatched token, pool, reference or custody is rejected', async () => {
   const changedReference = qualifyHederaMarket(qualified({ reference: { ...reference, priceBaseUnits: '50000000' } }));
   assert.equal(changedReference.status, 'HOLD');
   assert.equal(changedReference.reason, 'MARK_DIVERGENCE');
+  for (const invalidReference of [{ ...reference, source: 'other:pair' }, { ...reference, kind: 'provider-feed' }]) {
+    assert.equal(qualifyHederaMarket(qualified({ reference: invalidReference })).reason, 'REFERENCE_MISMATCH');
+  }
   const changedCustody = qualifyHederaMarket(qualified({ custody: { ...qualified().custody, holder: config.vault.ownerAddress } }));
   assert.equal(changedCustody.reason, 'CUSTODY_MISMATCH');
 });
@@ -133,7 +146,8 @@ test('the executable quote and custody are pinned to the resolved block', async 
   const custody = await readCustody({ config, serial: '530', readCall: reader(), query: query(), block });
   const result = qualifyHederaMarket({ config, resolved, custody, quote: quote(), reference, decisionAt });
   assert.equal(result.status, 'QUALIFIED');
-  assert.equal(result.executionReady, true);
+  assert.equal(result.executionReady, false);
+  assert.equal(result.executionReason, 'REFERENCE_READ_ONLY');
   assert.equal(result.reason, null);
   assert.equal(result.pool.price, '0.99979999');
   assert.equal(result.custody.serial, '530');
@@ -145,14 +159,57 @@ test('the executable quote and custody are pinned to the resolved block', async 
 test('stale or future references, a wide quote and an inactive vault hold action', () => {
   assert.equal(qualifyHederaMarket(qualified({ reference: { ...reference, observedAt: decisionAt - 121 } })).reason, 'REFERENCE_AGE');
   assert.equal(qualifyHederaMarket(qualified({ reference: { ...reference, observedAt: decisionAt + 1 } })).reason, 'REFERENCE_AGE');
+  assert.equal(qualifyHederaMarket(qualified({ reference: { ...reference, observationKind: 'fetch-time' } })).reason,
+    'REFERENCE_TIMESTAMP');
   const wide = qualifyHederaMarket(qualified({ quote: quote({ amountOut: 490000n, minimumOut: 485000n }) }));
   assert.equal(wide.reason, 'QUOTE_IMPACT');
-  const paused = qualified();
+  const paused = qualified({ config: providerConfig, reference: providerReference });
   paused.resolved.vault.withdrawOnly = true;
   const blocked = qualifyHederaMarket(paused);
   assert.equal(blocked.status, 'QUALIFIED');
   assert.equal(blocked.executionReady, false);
   assert.equal(blocked.executionReason, 'HEARTBEAT_INACTIVE');
+  const unmetered = qualified({ config: providerConfig, reference: providerReference });
+  unmetered.resolved.vault.mandate = { ...unmetered.resolved.vault.mandate, active: false };
+  unmetered.resolved.vault.mandateStatus = 'available';
+  const absent = qualifyHederaMarket(unmetered);
+  assert.equal(absent.status, 'QUALIFIED');
+  assert.equal(absent.executionReady, false);
+  assert.equal(absent.executionReason, 'MANDATE_INACTIVE');
+  const explicit = qualified({ config: providerConfig, reference: providerReference });
+  explicit.resolved.vault.mandate = null;
+  explicit.resolved.vault.mandateStatus = 'unavailable';
+  const explicitResult = qualifyHederaMarket(explicit);
+  assert.equal(explicitResult.executionReady, true, 'the deployed vault may use explicit owner approval without a standing mandate');
+  assert.ok(explicitResult.checks.includes('EXPLICIT_OWNER_APPROVAL'));
+});
+
+test('an inactive heartbeat does not conceal a read-only market reference', () => {
+  const input = qualified();
+  input.resolved.vault.withdrawOnly = true;
+  const result = qualifyHederaMarket(input);
+  assert.equal(result.status, 'QUALIFIED');
+  assert.equal(result.executionReady, false);
+  assert.equal(result.executionReason, 'REFERENCE_READ_ONLY');
+  assert.deepEqual(result.executionBlockers.map(({ code }) => code), ['REFERENCE_READ_ONLY', 'HEARTBEAT_INACTIVE']);
+});
+
+test('a vault without the standing mandate getter uses explicit owner approval', async () => {
+  const readCall = reader({ mandate: () => { throw new Error('execution reverted: CONTRACT_REVERT_EXECUTED'); } });
+  const resolved = await resolveMarketConfig({ config: providerConfig, readCall, query: query(), block });
+  assert.equal(resolved.vault.mandateStatus, 'unavailable');
+  assert.equal(resolved.vault.authorization, 'owner-explicit-approval');
+  assert.equal(resolved.vault.mandate, null);
+  const result = qualifyHederaMarket({ config: providerConfig, resolved, custody: qualified().custody, quote: quote(),
+    reference: providerReference, decisionAt });
+  assert.equal(result.status, 'QUALIFIED');
+  assert.equal(result.executionReady, true);
+  assert.ok(result.checks.includes('EXPLICIT_OWNER_APPROVAL'));
+});
+
+test('an RPC failure reading the mandate is not treated as an absent getter', async () => {
+  const readCall = reader({ mandate: () => { throw new Error('relay timeout'); } });
+  await assert.rejects(resolveMarketConfig({ config, readCall, query: query(), block }), /relay timeout/);
 });
 
 test('the rejected WHBAR candidate is documented and quote math is normalized', () => {

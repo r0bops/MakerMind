@@ -1,5 +1,7 @@
 import { Pool } from 'pg';
 import { verifySnapshotDigest } from './decision-snapshot.mjs';
+import { decisionExpiry, inspectDecisionFreshness, inspectSnapshotFreshness } from './desk-freshness.mjs';
+import { deskExpiryIso, deskExpiryMillis } from './desk-expiry.mjs';
 import { hederaAddress, validateMarketConfig } from './hedera-market.mjs';
 import { transaction } from './postgres.mjs';
 import { scoreFixture } from './quant-scoring.mjs';
@@ -116,9 +118,9 @@ function checkSnapshot({ snapshot, owner, vault, network, market }) {
   return snapshot;
 }
 
-export async function createDeskDecision(pool, input, { verifiedOperator = false } = {}) {
+export async function createDeskDecision(pool, input, { verifiedOperator = false, now = Math.floor(Date.now() / 1000) } = {}) {
   await (ready ??= prepareDeskDecisionStorage(pool));
-  const { owner, vault, network = 'hedera:testnet', asset, action, terms, mandate, scoreInput, expiresAt,
+  const { owner, vault, network = 'hedera:testnet', asset, action, terms, mandate, scoreInput,
     market = null, snapshot = null, candidate = null, coordination = null, risk = null } = input;
   assert(typeof owner === 'string' && owner.length, 'The verified owner is required');
   assert(typeof vault === 'string' && vault.length, 'The selected vault is required');
@@ -126,9 +128,20 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
   assert(ACTIONS.has(action), 'Unsupported decision action');
   const exactTerms = validateTerms(terms);
   assert(scoreInput && typeof scoreInput === 'object', 'The deterministic score input is required');
-  assert(expiresAt && Number.isFinite(Date.parse(expiresAt)), 'An expiry is required');
+  const requestedExpiry = deskExpiryIso(input.expiresAt);
+  assert(requestedExpiry, 'An expiry is required');
+  const expiresAt = deskExpiryIso(decisionExpiry({ snapshot, terms: exactTerms, mandate, requestedExpiry }));
+  assert(expiresAt, 'The decision expiry must be bounded by the snapshot, action and mandate');
   if (market) validateMarketConfig(market);
   checkSnapshot({ snapshot, owner, vault, network, market });
+  if (snapshot?.eligible === true) {
+    const freshness = inspectSnapshotFreshness(snapshot, { now, policy: snapshot.policy });
+    assert(freshness.current, `The snapshot is not current at creation: ${freshness.reason}: ${freshness.detail}`);
+  }
+  if (verifiedOperator) {
+    assert(snapshot && market?.id, 'A live operator decision requires the verified market and block-pinned snapshot');
+    assert(candidate && typeof candidate.id === 'string' && candidate.id, 'A live operator decision requires a scored candidate');
+  }
   if (snapshot) {
     assert(market && market.id, 'A verified market is required with a decision snapshot');
     assert(candidate && typeof candidate.id === 'string' && candidate.id, 'A scored candidate is required with a decision snapshot');
@@ -139,15 +152,16 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
   const id = deskDecisionId({ owner, vault, network, asset, action, terms: exactTerms, verifiedOperator,
     marketId: market?.id ?? null, candidateId: candidate?.id ?? null,
     calldataHash: candidate?.calldata ? sha256(candidate.calldata.toLowerCase()) : null,
-    snapshotDigest: snapshot?.digest ?? null, quantSha: quant.sha256 });
+    snapshotDigest: snapshot?.digest ?? null, quantSha: quant.sha256, expiresAt });
   if (snapshot) {
     assert(snapshot.decisionId === id, 'The snapshot decision ID does not match the exact decision');
   }
-  const verdict = checkVerdict({ mandate, terms: exactTerms, vault, owner, network, snapshot });
+  const verdict = checkVerdict({ mandate, terms: exactTerms, vault, owner, network, snapshot, now });
   const proposal = {
     summary: input.proposal ?? `Reduce SaucerSwap position ${exactTerms.serial} by the exact approved liquidity`,
     action, venue: 'SaucerSwap V2', owner, vault, network, asset: asset ?? null,
     terms: exactTerms, termsHash, expiresAt, source: verifiedOperator ? 'verified-testnet-operator' : 'rehearsal',
+    authorization: mandate?.authorization ?? null,
     market: market ?? null, candidate: candidate ?? null, snapshotDigest: snapshot?.digest ?? null,
     calldata: candidate?.calldata ?? null, quant,
   };
@@ -182,8 +196,8 @@ function serialize(row) {
     reconciliation: row.reconciliation,
     approval: row.approval, submission: row.submission && { transactionId: row.submission.transactionId, recordedAt: row.submission.recordedAt }, receipt: row.receipt, error: row.error,
     claimedAt: row.claimed_at ?? null,
-    createdAt: row.created_at, updatedAt: row.updated_at, expiresAt: row.expires_at,
-    expired: Date.parse(row.expires_at) <= Date.now() && !['settled', 'failed', 'rejected', 'vetoed'].includes(row.status),
+    createdAt: row.created_at, updatedAt: row.updated_at, expiresAt: deskExpiryIso(row.expires_at),
+    expired: deskExpiryMillis(row.expires_at) <= Date.now() && !['settled', 'failed', 'rejected', 'vetoed'].includes(row.status),
   };
 }
 
@@ -264,7 +278,7 @@ export async function rejectDeskDecision(pool, { owner, id, reason = 'OWNER_REJE
   });
 }
 
-export async function approveDeskDecision(pool, { owner, id, termsHash, approval }) {
+export async function approveDeskDecision(pool, { owner, id, termsHash, approval, now = Math.floor(Date.now() / 1000) }) {
   await (ready ??= prepareDeskDecisionStorage(pool));
   assert(HASH.test(termsHash), 'The exact terms hash is required');
   assert(approval && typeof approval === 'object' && typeof approval.transactionId === 'string' && approval.transactionId.length,
@@ -278,16 +292,18 @@ export async function approveDeskDecision(pool, { owner, id, termsHash, approval
       throw new Error('A different approval is already recorded for this decision');
     }
     assert(row.status === 'pending-approval', 'Only a pending decision can be approved');
-    assert(Date.parse(row.expires_at) > Date.now(), 'Decision approval expired');
+    assert(deskExpiryMillis(row.expires_at) > now * 1000, 'Decision approval expired');
     assert(row.verdict?.status === 'APPROVE', 'A vetoed decision cannot be approved');
     assert(row.snapshot_digest || !row.snapshot, 'A snapshot is bound but has no digest');
+    const current = inspectDecisionFreshness(serialize(row), { now });
+    assert(current.current, `Decision approval is not current: ${current.reason}: ${current.detail}`);
     const { rows: [updated] } = await client.query(`UPDATE desk_decision SET status='approved', approval=$3,
       updated_at=clock_timestamp() WHERE owner_id=$1 AND id=$2 RETURNING *`, [owner, id, approval]);
     return serialize(updated);
   });
 }
 
-export async function claimDeskSubmission(pool, { owner, id, termsHash }) {
+export async function claimDeskSubmission(pool, { owner, id, termsHash, now = Math.floor(Date.now() / 1000) }) {
   await (ready ??= prepareDeskDecisionStorage(pool));
   return transaction(pool, async (client) => {
     const { rows: [row] } = await client.query('SELECT * FROM desk_decision WHERE owner_id=$1 AND id=$2 FOR UPDATE', [owner, id]);
@@ -295,11 +311,13 @@ export async function claimDeskSubmission(pool, { owner, id, termsHash }) {
     assert(row.terms_hash === termsHash, 'Submission does not match the exact terms');
     if (row.status === 'submitting' || row.status === 'submitted' || row.status === 'settled') return serialize(row);
     assert(row.status === 'approved', `Decision is ${row.status}, not approved`);
-    assert(Date.parse(row.expires_at) > Date.now(), 'Decision expired before submission');
+    assert(deskExpiryMillis(row.expires_at) > now * 1000, 'Decision expired before submission');
     assert(row.verdict?.status === 'APPROVE', 'A vetoed decision cannot be submitted');
     assert(row.approval?.transactionId, 'Owner approval is missing');
     assert(row.proposal?.source !== 'verified-testnet-operator' || row.snapshot_digest,
       'Live submission requires a verified decision snapshot');
+    const current = inspectDecisionFreshness(serialize(row), { now });
+    assert(current.current, `Decision submission is not current: ${current.reason}: ${current.detail}`);
     const { rows: [updated] } = await client.query(`UPDATE desk_decision SET status='submitting',
       claimed_at=clock_timestamp(), updated_at=clock_timestamp() WHERE owner_id=$1 AND id=$2 RETURNING *`, [owner, id]);
     return serialize(updated);
@@ -398,9 +416,11 @@ export function openDeskDecisionStore(connectionString) {
 }
 
 export const deskDecisionId = ({ owner, vault, network, asset, action, terms, verifiedOperator = false,
-  marketId = null, candidateId = null, calldataHash = null, snapshotDigest = null, quantSha = null }) =>
+  marketId = null, candidateId = null, calldataHash = null, snapshotDigest = null, quantSha = null,
+  expiresAt = null }) =>
   `desk:${sha256({ owner, vault, network, asset: asset ?? null, action, terms,
     ...(verifiedOperator ? { verifiedOperator } : {}),
     ...(marketId ? { marketId } : {}), ...(candidateId ? { candidateId } : {}),
     ...(calldataHash ? { calldataHash } : {}),
-    ...(snapshotDigest ? { snapshotDigest } : {}), ...(quantSha ? { quantSha } : {}) })}`;
+    ...(snapshotDigest ? { snapshotDigest } : {}), ...(quantSha ? { quantSha } : {}),
+    ...(expiresAt != null ? { expiresAt: deskExpiryIso(expiresAt) } : {}) })}`;

@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { evaluateDecisionModels } from './decision-models.mjs';
+import { scoreReduction, verifyReductionScores } from './hedera-decision-score.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
 import { sha256 } from './trail.mjs';
 import { formatRaw, positionAmountsAt } from './uniswap-math.mjs';
@@ -27,16 +28,20 @@ const quarterAmounts = at(removed);
 const halfAmounts = at(half);
 const referencePrice = BigInt(report.reference.priceBaseUnits);
 const poolPrice = BigInt(pool.priceBaseUnits);
-const value = ({ amount0, amount1 }) => amount0 * poolPrice / 100_000_000n + amount1;
-const referenceValue = ({ amount0, amount1 }) => amount0 * referencePrice / 100_000_000n + amount1;
+const score = (amounts) => scoreReduction({
+  amount0: amounts.amount0, amount1: amounts.amount1,
+  poolPriceBaseUnits: poolPrice, referencePriceBaseUnits: referencePrice, costs: 0n,
+});
+const quarterScore = score(quarterAmounts);
+const halfScore = score(halfAmounts);
 const quarter = { liquidity: removed.toString(), amount0: quarterAmounts.amount0.toString(),
   amount1: quarterAmounts.amount1.toString(), min0: (quarterAmounts.amount0 * 99n / 100n).toString(),
   min1: (quarterAmounts.amount1 * 99n / 100n).toString(),
-  score: (value(quarterAmounts) - referenceValue(quarterAmounts)).toString() };
+  score: quarterScore.output.versusHold, scoreInput: quarterScore.input, scoreOutput: quarterScore.output };
 const halfPosition = { liquidity: half.toString(), amount0: halfAmounts.amount0.toString(),
   amount1: halfAmounts.amount1.toString(), min0: (halfAmounts.amount0 * 99n / 100n).toString(),
   min1: (halfAmounts.amount1 * 99n / 100n).toString(),
-  score: (value(halfAmounts) - referenceValue(halfAmounts)).toString() };
+  score: halfScore.output.versusHold, scoreInput: halfScore.input, scoreOutput: halfScore.output };
 const divergenceBps = Number((BigInt(report.reference.priceBaseUnits) - poolPrice) * 10_000n / BigInt(report.reference.priceBaseUnits));
 const candidates = [
   { id: 'HOLD', label: 'Hold position #530', description: `Keep all liquidity. The executable pool price is ${divergenceBps} bps below the labelled Kraken USDC/USD benchmark.`, eligible: true, score: '0', reason: null },
@@ -80,6 +85,9 @@ const risk = { verdict: outcome === 'HOLD' ? 'APPROVE' : 'ESCALATE', independent
     ? 'All three models HOLD. The market is qualified but the executable price is only 216 bps below the benchmark and the quant scores do not justify a reduction.'
     : 'The models did not agree on a supported reduction, so no on-chain action is proposed.' };
 const quant = scoringManifest();
+const scoredCandidates = candidates.filter((candidate) => candidate.scoreInput);
+const scoringCheck = verifyReductionScores(scoredCandidates);
+if (!scoringCheck.verified) throw new Error(`The deterministic scores do not reproduce: ${scoringCheck.failures.join('; ')}`);
 const decisionId = `desk:${sha256({ kind: 'hedera-position-decision', network: 'hedera:testnet',
   marketId: report.market.id, marketDigest: report.market.digest, block: report.block,
   reference: report.reference, pool: report.qualification.pool, custody: report.qualification.custody,
@@ -108,6 +116,8 @@ const record = {
     majorityChoice: models.majorityChoice, agreement: models.agreement, quorum: models.quorum },
   risk,
   quant,
+  scoring: { verified: scoringCheck.verified, implementation: quant.files,
+    candidates: scoredCandidates.map(({ id, score, scoreInput, scoreOutput }) => ({ id, score, scoreInput, scoreOutput })) },
   selected: candidates.find(({ id }) => id === outcome) ?? candidates[0],
   rejected: candidates.filter(({ id }) => !['HOLD', 'ESCALATE'].includes(id)).map(({ id, label, score }) => ({ id, label, score })),
   reasonedOutcome: outcome === 'HOLD'

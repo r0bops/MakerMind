@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deskActionBinding } from '../coordination.mjs';
-import { assertStoredRisk, checkDeskVerdict, expectedRiskBinding } from '../desk-risk.mjs';
+import { assertLiveRisk, assertStoredRisk, checkDeskVerdict, expectedRiskBinding } from '../desk-risk.mjs';
 
 const now = 1_800_000_000;
 const decision = {
@@ -33,6 +33,24 @@ test('a current affirmative Risk Officer verdict binds the exact decision action
   assert.equal(checked.candidate, 'reduce-50bps');
   assert.equal(checked.proposalSequence, 12);
   assert.equal(checked.verdictSequence, 13);
+  assert.equal(checkDeskVerdict({ decision, proposal,
+    verdict: { ...verdict, reviewer: 'gemini-decision-1' }, now }).reviewer, 'gemini-decision-1');
+});
+
+test('ISO, database dates and Unix seconds bind the same decision expiry', () => {
+  const date = new Date(decision.expiresAt * 1000);
+  const iso = date.toISOString();
+  const signedProposal = { ...proposal, expiresAt: iso };
+  const signedVerdict = { ...verdict, expiresAt: iso };
+  for (const expiresAt of [iso, date, String(decision.expiresAt)]) {
+    const draft = { ...decision, expiresAt };
+    assert.equal(deskActionBinding(draft), binding);
+    assert.equal(checkDeskVerdict({ decision: draft, proposal: signedProposal, verdict: signedVerdict, now }).expiresAt,
+      decision.expiresAt);
+  }
+  assert.throws(() => checkDeskVerdict({ decision: { ...decision, expiresAt: iso }, proposal: signedProposal,
+    verdict: signedVerdict, now: decision.expiresAt }), /expired/);
+  assert.throws(() => checkDeskVerdict({ decision, proposal: signedProposal, verdict: { ...signedVerdict, expiresAt: 'invalid' }, now }), /expiry/);
 });
 
 test('a veto, expiry, missing record or wrong signer stops execution', () => {
@@ -53,11 +71,52 @@ test('changed terms, evidence, candidate, calldata or score fingerprint cannot r
   assert.throws(() => checkDeskVerdict({ decision, proposal: { ...proposal, expiresAt: now + 999 }, verdict, now }), /expiry/);
 });
 
+function storedRisk(overrides = {}) {
+  return {
+    status: 'APPROVE', binding, expiresAt: decision.expiresAt, candidate: decision.candidate.id,
+    analyst: decision.coordination.analyst, risk: decision.coordination.risk, topic: decision.coordination.topic,
+    quant: decision.quant.sha256, evidenceDigest: decision.snapshotDigest,
+    proposalSequence: 12, verdictSequence: 13,
+    verdict: { status: 'APPROVE', actor: decision.coordination.risk },
+    ...overrides,
+  };
+}
+
 test('the persisted risk record must still match the live decision', () => {
-  const risk = { status: 'APPROVE', binding, expiresAt: decision.expiresAt, candidate: decision.candidate.id };
+  const risk = storedRisk();
   assert.equal(assertStoredRisk({ ...decision, risk }, { now }).binding, binding);
-  assert.throws(() => assertStoredRisk({ ...decision, risk: { ...risk, status: 'VETO' } }, { now }), /VETO/);
-  assert.throws(() => assertStoredRisk({ ...decision, risk: { ...risk, expiresAt: now - 1 } }, { now }), /expired/);
-  assert.throws(() => assertStoredRisk({ ...decision, risk: { ...risk, binding: 'other' } }, { now }), /different terms/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ status: 'VETO' }) }, { now }), /VETO/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ expiresAt: now - 1 }) }, { now }), /expired/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ expiresAt: 'invalid' }) }, { now }), /expired/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ binding: 'other' }) }, { now }), /different terms/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ analyst: decision.coordination.risk }) }, { now }), /separately registered/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ candidate: 'other' }) }, { now }), /different candidate/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ quant: 'e'.repeat(64) }) }, { now }), /Quant/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ evidenceDigest: 'e'.repeat(64) }) }, { now }), /evidence/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ proposalSequence: null }) }, { now }), /published/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: storedRisk({ verdictSequence: 12 }) }, { now }), /published/);
   assert.throws(() => assertStoredRisk(decision, { now }), /No verified/);
+});
+
+test('the executor live gate rejects a missing, vetoed, mismatched or expired HCS-10 record', () => {
+  const persisted = storedRisk();
+  const live = { ...persisted };
+  assert.equal(assertLiveRisk({ decision: { ...decision, risk: persisted }, live, now }).binding, binding);
+  assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: persisted }, live: null, now }), /Missing live/);
+  assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: persisted },
+    live: { ...live, status: 'VETO' }, now }), /Live risk status/);
+  assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: persisted },
+    live: { ...live, binding: 'other' }, now }), /different evidence/);
+  assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: persisted },
+    live: { ...live, analyst: decision.coordination.risk }, now }), /different agent identities/);
+  assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: persisted },
+    live: { ...live, candidate: 'other' }, now }), /different candidate/);
+  assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: persisted },
+    live: { ...live, quant: 'f'.repeat(64) }, now }), /Quant/);
+  assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: persisted },
+    live: { ...live, evidenceDigest: 'f'.repeat(64) }, now }), /evidence/);
+  assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: persisted },
+    live: { ...live, verdictSequence: 14 }, now }), /persisted proposal/);
+  assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: { ...persisted, expiresAt: now - 1 } },
+    live, now }), /expired/);
 });
