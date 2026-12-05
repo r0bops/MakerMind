@@ -12,7 +12,11 @@ Open `/onboard` and choose **Open testnet demo**. The walkthrough verifies the f
 
 **Verify another testnet swap** accepts a hash from the allowlisted SaucerSwap test pool. It verifies the router, successful receipt and exchange amounts before showing a preview. An independent reference is required before a new swap can authorize a reduction. The demo pair uses mock tokens.
 
-**Make a testnet swap** opens the same pool for the pre-funded trader `0.0.11721056`. The trader approves and swaps exactly 0.5 mmrUSDC. The router quote sets the minimum output with 2% slippage. After settlement, the page links the transaction directly to the verification and risk preview.
+**Explore market scenarios** opens the case selector on the LP desk. Quiet market, Price whipsaw and Liquidity shifts run the engine with simulated inputs. USDC depeg and HIMS squeeze open recorded backtests. **Buy pressure** quotes a 0.05% to 5% price rise using the funded SaucerSwap testnet pool. Compare the dashed target with the observed price. With funded trading enabled, submit a buy, follow its receipt, then inspect the pool price and LP inventory at the confirmation block. Refresh reads a new baseline.
+
+For local funded buys, start PostgreSQL with `docker compose up -d --wait postgres`, then run `node --env-file=.env packages/decision/prepare-local-ledger.mjs`. Set `MAKERMIND_PRESSURE_DATABASE_URL`, the dedicated testnet trader’s `MAKERMIND_PRESSURE_TRADER_KEY` (0.0.11721056), and `MAKERMIND_PRESSURE_MAX_TRADES` in the local environment. A positive limit enables that many journaled buys across visitors and restarts. Each buy caps input at the lesser of 40 mmrUSD, wallet balance and router allowance, with a 6 HBAR transaction fee cap. Restart the dashboard after changing settings.
+
+Select the Analyst, Quant, Risk Officer or Executor on the desk to see job starts and outcomes. The dashboard and workers must share `MAKERMIND_WORKER_ACTIVITY_DATABASE_URL` and the same desk owner. The log updates once per second while open.
 
 **Fund the Hedera demo vault** opens the live setup for vault `0.0.11721194`. The existing LP owner signs the heartbeat, exact allowances and one mint approval for up to 5 mmrUSDC and 5 mmrUSD. The page recovers the active owner approval from Hedera after a reload. The restricted executor, `0.0.11719995`, can review the exact payable mint in their wallet or run the displayed local command. The checks bind the mint to the owner approval, live heartbeat, caps, and allowances. The team's existing testnet funding account is `0.0.10434865`.
 

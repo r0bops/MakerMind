@@ -10,7 +10,7 @@ The whole demo is one page. A dropdown in the header picks the mode:
 
 | Mode | Prices | Transactions | Label on screen |
 |---|---|---|---|
-| **Live desk** | Live reference price, plus the volatility dial | Simulated today; real testnet transactions once the executor is connected | `LIVE PRICE · SIMULATED FLOW AND FILLS` |
+| **Live desk** | Live reference price and a funded SaucerSwap pressure scenario | Scenario fills are simulated. Funded buys show a testnet receipt after confirmation. | `LIVE PRICE · SIMULATED FLOW AND FILLS` |
 | **Backtest: USDC depeg, March 2023** | Recorded | Simulated | `RECORDED DATA · SIMULATED FILLS` |
 | **Backtest: HIMS squeeze, August 2026** | Recorded | Simulated | `RECORDED DATA · SIMULATED FILLS` |
 
@@ -39,7 +39,7 @@ Target length 3 minutes 50 seconds. The upload limit is four minutes.
 | 0:00–0:20 | Problem | Title, then the empty desk | Fixed-range strategies react late, and small LPs cannot staff a desk. |
 | 0:20–0:40 | **Live: set up** | Pick the position. Pick a guardrail. Press Start. | "I choose what to deploy and the limits. That is all I do." |
 | 0:40–1:25 | **Live: the loop** | Three venue tiles with live ranges. Agents light up in turn. A payment appears in Data bought. The log fills line by line with names. One rebalance settles with a link. | Name each agent as it lights up. Point at the payment and the receipt. |
-| 1:25–2:10 | **Why it acts** | Payoff curve. Turn the volatility dial up: the range widens. Turn it down: it narrows. The hedge route switches from order book to pool. | "Providing liquidity is like selling an option. Fees are the premium. Movement is the cost." |
+| 1:25–2:10 | **Why it acts** | Open Scenarios → Buy pressure, choose +3% and follow the dashed projection on the price chart. Inspect the quoted spend for the funded pool. When enabled, run the buy and compare the requested target with the confirmed pool price and LP inventory. | "Providing liquidity is like selling an option. Fees are the premium. Movement is the cost." |
 | 2:10–2:50 | **Backtest: USDC depeg** | Switch the dropdown. Timeline plays. Warning fires. The venue tile empties and the vault fills before the price breaks. | "The money is out of the protocol five hours before the pool price breaks." |
 | 2:50–3:25 | **Backtest: HIMS squeeze** | Switch the dropdown. The desk pulls half, hedges into the premium, refuses to buy at the top, re-enters after. | "A rule-based rebalancer lost 38% here. The desk finished ahead." |
 | 3:25–3:50 | Controls and close | Pause button, owner withdrawal, the public record | Ask LPs to run a shadow report. |
@@ -164,7 +164,7 @@ This is the stronger result. The desk finishes first, and the rule-based LP lose
 | Position, guardrail and approval pickers | Built. Approvals work in all three modes. | Write the mandate to the vault on Start |
 | Agent lanes, decision log, scores, route card | Built | Receipt links from real transactions |
 | Live price and volatility | Real: NVDA pool on Robinhood Chain | — |
-| Volatility dial, payoff chart, fees against loss | Built. Dial-driven events are tagged `TEST READING`. | — |
+| Market pressure, payoff chart, fees against loss | Built. The desk shows the Hedera block used to simulate the swap and plots the actual receipt-block price after a confirmed buy. | — |
 | Order book or pool choice | Built in scoring and on screen | Place the resting order on the SaucerSwap testnet book |
 | Backtests | Built. Real recorded data, simulated fills. | — |
 | Execution in live mode | **Simulated.** The desk decides on live data but does not send transactions. | Connect the executor to the vault's mandate functions |

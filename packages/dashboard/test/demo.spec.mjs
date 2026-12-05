@@ -91,7 +91,7 @@ test('judges reach the receipt walkthrough and can verify a swap without signing
   }));
   await page.goto('/onboard');
   await page.getByRole('link', { name: 'Open testnet demo' }).click();
-  await expect(page.getByRole('heading', { name: 'From swap to settlement' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Stress-test a liquidity position' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reduction receipt' })).toHaveAttribute('href', proof.settlement.url);
   await page.getByText('Verify another testnet swap', { exact: true }).click();
   await page.getByLabel('Hedera transaction hash').fill(`https://hashscan.io/testnet/transaction/${hash}`);
@@ -111,15 +111,17 @@ test('the judge sees the live reference, model votes, risk verdict and receipts 
   await expect(page.locator('#live-decision').getByText('Luna Decision')).toBeVisible();
   await expect(page.locator('#live-decision').getByText('Gemini Decision')).toBeVisible();
   await expect(page.getByText('Independent risk check')).toBeVisible();
+  await expect(page.getByText('No transaction', { exact: true })).toBeVisible();
   await expect(page.getByTestId('risk-officer')).toContainText('gemini-decision-1');
   await expect(page.getByTestId('risk-officer')).toContainText('VETO');
   await expect(page.getByTestId('risk-officer-review')).toContainText('Exact evidence match');
   await expect(page.getByRole('link', { name: 'Risk Officer veto replay' }))
     .toHaveAttribute('href', 'https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/risk-officer-veto-2026-12-05.json');
-  await expect(page.getByRole('link', { name: 'Hedera position #530 mint' }))
+  await expect(page.getByRole('link', { name: 'Hedera position #530 mint', exact: true }))
     .toHaveAttribute('href', `https://hashscan.io/testnet/transaction/${hash}`);
   await expect(page.getByRole('link', { name: 'Reduction receipt' })).toHaveAttribute('href', proof.settlement.url);
   await expect(page.getByRole('heading', { name: 'Agent decision on the Hedera position' })).toBeVisible();
+  await expect(page.getByText('Recorded decision · Hedera testnet position #530')).toBeVisible();
   await expect(page.getByText('0.99985000 USDC/USD')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Hedera proposal (HCS)' }))
     .toHaveAttribute('href', 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14');
@@ -246,108 +248,4 @@ test('a reloaded approval submits the exact payable mint only from the restricte
   expect(await page.evaluate(() => window.demoSigned)).toEqual({
     from: executorAddress, to: action.to, data: action.data, gas: action.gas, value: action.value, maxFeePerGas: gasPrice, maxPriorityFeePerGas: '0x0',
   });
-});
-
-const traderWallet = '0xb91096fb0bd1ebcc9c11290cbad317956e38e889';
-const traderDeadline = Math.floor(Date.now() / 1000) + 120;
-const traderPlan = {
-  status: 'ready', account: '0.0.11721056', wallet: traderWallet, pool: '0.0.11721059',
-  quote: '0.487391', minimum: '0.477643', quoteRay: '487391', minimumRay: '477643', deadline: traderDeadline,
-  action: { kind: 'swap', label: 'Swap 0.5 mmrUSDC', to: '0x0000000000000000000000000000000000159398',
-    data: '0x0123', gas: '0x27ac40' },
-};
-
-function traderWalletMock({ balance = signerBalance, gas = gasPrice } = {}) {
-  return ({ trader, tx, signerBalance: localBalance, gasPrice: localGas, rejectSend }) => {
-    window.ethereum = { request: async ({ method, params }) => {
-      if (method === 'eth_chainId') return '0x128';
-      if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [trader];
-      if (method === 'eth_gasPrice') return localGas;
-      if (method === 'eth_getBalance') return localBalance;
-      if (method === 'eth_getBlockByNumber') return { timestamp: `0x${Math.floor(Date.now() / 1000).toString(16)}` };
-      if (method === 'eth_sendTransaction') {
-        if (rejectSend) throw new Error('Relay rejected the transaction.');
-        window.demoSigned = params[0];
-        return tx;
-      }
-    } };
-  };
-}
-
-async function routeTrader(page, plan = traderPlan) {
-  await page.route('**/api/desk/demo/trader', (route) => route.fulfill({ json: plan }));
-}
-
-test('the trader reviews a capped swap, pays a fresh bounded fee and opens the receipt', async ({ page }) => {
-  await routeTrader(page);
-  await page.route('**/api/receipt?**', (route) => route.fulfill({ json: { status: 'success' } }));
-  await page.route('**/api/desk/demo', (route) => route.fulfill({ json: proof }));
-  await page.route('**/api/desk/demo?hash=**', (route) => route.fulfill({
-    json: { mode: 'testnet', trade: proof.trade, verdict: 'HOLD', reason: 'No independent reference price.',
-      currentVault: { status: 'empty', vault: funding.vault, asOf: { block: '43899637', at: '2026-12-05T12:00:00.000Z' }, positions: [] } },
-  }));
-  await page.addInitScript(traderWalletMock(), {
-    trader: traderWallet, tx: hash, signerBalance, gasPrice,
-  });
-  await page.goto('/demo/trader');
-  await expect(page.getByText('0.477643 mmrUSD')).toBeVisible();
-  await page.getByRole('button', { name: 'Connect trader wallet' }).click();
-  await page.getByRole('button', { name: 'Review in MetaMask' }).click();
-  await page.waitForFunction(() => window.demoSigned !== undefined);
-  expect(await page.evaluate(() => window.demoSigned)).toEqual({
-    from: traderWallet, to: traderPlan.action.to, data: traderPlan.action.data, gas: traderPlan.action.gas,
-    value: '0x0', maxFeePerGas: gasPrice, maxPriorityFeePerGas: '0x0',
-  });
-  await page.getByRole('link', { name: 'Review the verified swap and risk preview' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'HOLD · Preview' })).toBeVisible();
-  await expect(page.getByText('The vault has no active position in this pool.')).toBeVisible();
-  await expect(page.getByText('43899637')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Fund this vault' })).toHaveAttribute('href', '/demo/funding');
-});
-
-test('the trader refuses low HBAR and a changed quote without submitting', async ({ page }) => {
-  let current = traderPlan;
-  await page.route('**/api/desk/demo/trader', (route) => route.fulfill({ json: current }));
-  await page.addInitScript(traderWalletMock({ balance: '0x1' }), {
-    trader: traderWallet, tx: hash, signerBalance: '0x1', gasPrice,
-  });
-  await page.goto('/demo/trader');
-  await page.getByRole('button', { name: 'Connect trader wallet' }).click();
-  await page.getByRole('button', { name: 'Review in MetaMask' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'requires up to' })).toBeVisible();
-  expect(await page.evaluate(() => window.demoSigned)).toBeUndefined();
-
-  current = { ...traderPlan, quoteRay: '477643', minimumRay: '468090', quote: '0.477643' };
-  await page.getByRole('button', { name: 'Review in MetaMask' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'swap quote changed' })).toBeVisible();
-  expect(await page.evaluate(() => window.demoSigned)).toBeUndefined();
-});
-
-test('the trader reports a wallet or relay rejection without a pending hash', async ({ page }) => {
-  await routeTrader(page);
-  await page.addInitScript(traderWalletMock(), {
-    trader: traderWallet, tx: hash, signerBalance, gasPrice, rejectSend: true,
-  });
-  await page.goto('/demo/trader');
-  await page.getByRole('button', { name: 'Connect trader wallet' }).click();
-  await page.getByRole('button', { name: 'Review in MetaMask' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'wallet or Hedera relay rejected the swap' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Trader transaction' })).toHaveCount(0);
-});
-
-test('the trader keeps a returned hash across reload and does not resubmit during Mirror lag', async ({ page }) => {
-  await routeTrader(page);
-  await page.route('**/api/receipt?**', (route) => route.fulfill({ json: { status: 'pending' } }));
-  await page.addInitScript(({ tx }) => {
-    localStorage.setItem('makermind.hedera.demo-trade', JSON.stringify({ hash: tx, kind: 'swap' }));
-  }, { tx: hash });
-  await page.addInitScript(traderWalletMock(), {
-    trader: traderWallet, tx: hash, signerBalance, gasPrice,
-  });
-  await page.goto('/demo/trader');
-  await expect(page.getByRole('link', { name: 'Trader transaction' })).toHaveAttribute('href', `https://hashscan.io/testnet/transaction/${hash}`);
-  await expect(page.getByRole('button', { name: 'Review in MetaMask' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Check receipt' }).click();
-  await expect(page.getByRole('link', { name: 'Trader transaction' })).toBeVisible();
-  expect(await page.evaluate(() => window.demoSigned)).toBeUndefined();
 });

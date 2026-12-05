@@ -162,8 +162,9 @@ export function validateMarketConfig(config = VERIFIED_MARKET) {
   if (!ADDRESS.test(config.trader?.wallet ?? '') || !ADDRESS.test(config.vault?.ownerAddress ?? '') ||
       !ADDRESS.test(config.vault?.executorAddress ?? '')) fail('VAULT_MISMATCH', 'A trader or vault EVM address is invalid');
   if (typeof config.reference?.source !== 'string' || !config.reference.source ||
+      typeof config.reference?.kind !== 'string' || !config.reference.kind ||
       typeof config.reference?.mapping !== 'string' || !config.reference.mapping) {
-    fail('REFERENCE_MISMATCH', 'An independent reference source and mapping are required');
+    fail('REFERENCE_MISMATCH', 'A reference source, kind and mapping are required');
   }
   if (!/^\d+$/.test(config.quoteSizeBaseUnits ?? '') || BigInt(config.quoteSizeBaseUnits) <= 0n) {
     fail('QUOTE_MISMATCH', 'A positive quote size is required');
@@ -394,6 +395,9 @@ export function qualifyHederaMarket({
   if (!custody || custody.serial == null) add('CUSTODY_MISMATCH', 'A funded vault position is required');
   if (!quote || quote.amountOut == null) add('QUOTE_MISMATCH', 'A size-specific executable quote is required');
   if (!reference || reference.priceBaseUnits == null) add('REFERENCE_MISMATCH', 'An independent reference observation is required');
+  else if (reference.source !== config.reference.source || reference.kind !== config.reference.kind) {
+    add('REFERENCE_MISMATCH', 'The reference source and kind must match the verified market configuration');
+  }
   if (reference?.priceBaseUnits != null && reference.observationKind !== 'provider-timestamp') {
     add('REFERENCE_TIMESTAMP', 'The independent reference needs the provider observation time, not the HTTP fetch time');
   }
@@ -475,6 +479,9 @@ export function qualifyHederaMarket({
   }
 
   const vault = resolved?.vault;
+  if (config.reference.kind === 'benchmark') {
+    addExecution('REFERENCE_READ_ONLY', 'A mapped benchmark supports read-only decisions. Execution needs a reference for the exact market assets.');
+  }
   if (!vault || vault.ownerVerified !== true || vault.executorVerified !== true) {
     addExecution('VAULT_MISMATCH', 'The live vault owner or restricted executor is not verified');
   }

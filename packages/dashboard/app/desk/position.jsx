@@ -61,6 +61,40 @@ function Summary({ position }) {
 
 export function fundedSummary(position) { return Summary({ position }); }
 
+// Each venue uses its own test tokens. The bars indicate funded custody,
+// while the labels retain the units and precision of the on-chain read.
+export function verifiedHoldings(snapshot, error) {
+  const desk = snapshot?.chain?.fundedDesk;
+  const demo = desk?.demoPosition;
+  const robinhood = snapshot?.position;
+  const sepolia = desk?.venues?.find(venue => venue.id === 'ethereum');
+  const vault = snapshot?.vaultState;
+  const usable = read => ['live', 'cached', 'empty'].includes(read?.status);
+  const card = (read, amounts, detail) => {
+    const values = usable(read) ? amounts.filter(amount => amount.value != null) : [];
+    const missing = snapshot || error ? (STATUS[read?.status]?.label ?? 'Unavailable') : 'Reading…';
+    const cached = read?.stale || read?.source === 'cache' || read?.status === 'cached';
+    return {
+      balances: values.length ? values.map(({ value, symbol }) => `${value} ${symbol}`) : [usable(read) && read.status !== 'empty' ? 'Balance unavailable' : missing],
+      hasFunds: values.some(amount => Number(amount.value) > 0),
+      range: [cached && 'Cached', detail].filter(Boolean).join(' · '),
+    };
+  };
+  const demoPositions = demo?.positions ?? [];
+  const demoAmounts = demoPositions.flatMap(position => position.amounts.map((value, i) => ({
+    value, symbol: ['mmrUSDC', 'mmrUSD'][i] + (demoPositions.length > 1 ? ` · #${position.serial}` : ''),
+  })));
+  const idle = vault?.live ? (vault.assets ?? []).map(asset => ({
+    value: asset.balance == null ? null : decimal(asset.balance, asset.decimals), symbol: asset.symbol,
+  })) : [];
+  return {
+    saucerswap: card(demo, demoAmounts, ['Hedera', ...demoPositions.map(p => `#${p.serial}`)].join(' · ')),
+    robinhood: card(robinhood, [{ value: robinhood?.valuation?.formatted?.lpTotal, symbol: 'USDG' }], 'USDG / TSLA'),
+    uniswap: card(sepolia, (sepolia?.amounts ?? []).map(a => ({ value: a.formatted, symbol: a.label })), 'Ethereum Sepolia'),
+    vault: card(vault?.live ? { status: 'live' } : null, idle, 'Idle tokens · Hedera'),
+  };
+}
+
 function RawAccounting({ position }) {
   const fees = position.fees?.accounting;
   return <details className="position-raw">

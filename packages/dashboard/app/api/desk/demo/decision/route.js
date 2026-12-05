@@ -1,3 +1,5 @@
+import { DEFAULT_HEDERA_OWNER } from '../../../../../lib/verified';
+import { withWorkerActivity } from '../../../../../../decision/worker-activity.mjs';
 import { buildLiveDecision, evaluateDecisionModels } from '../../../../../../decision/decision-models.mjs';
 import { createDecisionRouteController } from '../../../../../../decision/decision-route-guard.mjs';
 import { mergeRiskReview, reviewLiveDecision } from '../../../../../../decision/risk-officer-review.mjs';
@@ -19,12 +21,19 @@ async function build(size) {
   const rwa = buildRwaCheck({ reference, quote });
   const cases = reference?.mark ? rwaPolicyCases({ reference, quote }) : [];
   const base = buildLiveDecision({ reference, quote, rwa, hedera });
-  const models = await evaluateDecisionModels({ state: base.state, questions: base.questions });
-  const provisional = buildLiveDecision({ reference, quote, rwa, hedera, models });
+  const context = { owner: DEFAULT_HEDERA_OWNER, decisionId: base.record.decisionId };
+  const models = await withWorkerActivity({ ...context, actor: 'Analyst', task: 'requesting candidate votes for TSLA/USDG',
+    summarize: result => `${result.votes.length} valid votes · ${result.majorityChoice ?? 'no majority'}` },
+    () => evaluateDecisionModels({ state: base.state, questions: base.questions }));
+  const provisional = await withWorkerActivity({ ...context, actor: 'Quant engine', task: 'scoring TSLA/USDG alternatives against holding',
+    summarize: result => `${result.candidates.length} alternatives · ${result.candidates.filter(candidate => candidate.eligible).length} eligible` },
+    () => buildLiveDecision({ reference, quote, rwa, hedera, models }));
   // The separately prompted Risk Officer reviews the Analyst's exact selected
   // candidate and pinned inputs. A veto or escalation downgrades an actionable
   // proposal; a deterministic veto always remains in force.
-  const riskReview = await reviewLiveDecision({ record: provisional.record });
+  const riskReview = await withWorkerActivity({ ...context, actor: 'Risk Officer', task: 'reviewing the selected candidate and pinned market inputs',
+    summarize: review => `Risk verdict · ${review.status}` },
+    () => reviewLiveDecision({ record: provisional.record }));
   const risk = mergeRiskReview(provisional.risk, riskReview, provisional.record.selected);
   const decision = buildLiveDecision({ reference, quote, rwa, hedera, models, risk });
   return {

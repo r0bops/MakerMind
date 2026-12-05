@@ -98,6 +98,11 @@ function build(container) {
   const api = {
     update(view) {
       state.active = view.active; state.waiting = Boolean(view.pending);
+      if (view.verified) {
+        for (const venue of view.venues) venues[venue.id].target = venue.hasFunds ? 1.35 : 0.05;
+        venues.vault.target = view.idleHoldings.hasFunds ? 1.35 : 0.05;
+        return;
+      }
       const total = Math.max(view.total, 1);
       for (const venue of view.venues) venues[venue.id].target = Math.max(0.05, venue.value / total * 2.9);
       venues.vault.target = Math.max(0.05, view.vault / total * 2.9);
@@ -210,7 +215,13 @@ export default function Scene({ view, focus, children }) {
   const container = useRef(null);
   const api = useRef(null);
   useEffect(() => {
-    api.current = build(container.current);
+    try {
+      api.current = build(container.current);
+    } catch (error) {
+      if (!/WebGL/i.test(error.message)) throw error;
+      container.current.classList.add('without-webgl');
+      return;
+    }
     const observer = new ResizeObserver(() => api.current?.resize());
     observer.observe(container.current);
     return () => { observer.disconnect(); api.current?.dispose(); api.current = null; };

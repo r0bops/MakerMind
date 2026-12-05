@@ -16,7 +16,7 @@ market and an `ESCALATE` decision, not an owner approval.
 | Position | #530, `226231396` liquidity |
 | Quote | `0.5` mmrUSDC → `487391` mmrUSD, minimum `482517` |
 | Market gate | `QUALIFIED`; Kraken USDC/USD is a labelled benchmark |
-| Execution gate | `HEARTBEAT_INACTIVE`; `withdrawOnly = true` |
+| Execution gate | `REFERENCE_READ_ONLY` for the mapped benchmark and `HEARTBEAT_INACTIVE` while `withdrawOnly = true` |
 | Authorization | `owner-explicit-approval`; the deployed vault has `reductionNonce`, `approveReduction` and `executeReduction`, but no standing `mandate()` getter |
 | Current decision | `ESCALATE`, HCS sequences `14` and `15`, no settlement |
 
@@ -34,8 +34,8 @@ Evidence: [qualification](evidence/hedera-qualification-2026-12-05-late.json) ·
 - The Analyst and Risk Officer have separately registered HCS-10 identities and
   their submit keys for the connection. The read-only ESCALATE publisher used the
   executor key; a settlement must use the two-agent v2 binding.
-- The vault heartbeat is re-armed by the owner. The market gate can pass while
-  the execution gate is inactive; that is the current state.
+- The owner re-arms the vault heartbeat once a market has an independent
+  reference for its exact assets.
 
 ## Steps
 
@@ -46,8 +46,9 @@ Evidence: [qualification](evidence/hedera-qualification-2026-12-05-late.json) ·
    ```
 
    Require `qualification.status = QUALIFIED` and an independent timestamped
-   reference for the actual assets. The mapped benchmark for #530 supports the
-   read-only demo. If `executionReason` is
+   reference for the actual assets. If `executionReason` is
+   `REFERENCE_READ_ONLY`, keep the vault in read-only mode while qualifying
+   a reference for the exact assets or a different market. If it is
    `HEARTBEAT_INACTIVE`, the owner must call `startHeartbeat(600)` on
    `0.0.11721194` first. If the reason is `MANDATE_INACTIVE`, the deployed vault
    has a standing mandate that is not active; install it. This vault currently

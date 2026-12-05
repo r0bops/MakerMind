@@ -42,7 +42,7 @@ async function loadDecision(signal) {
 }
 
 function ProofLink({ href, children }) {
-  return <a href={href} target="_blank" rel="noreferrer">{children} ↗</a>;
+  return <a href={href} target="_blank" rel="noreferrer">{children}<span aria-hidden="true"> ↗</span></a>;
 }
 
 function Trade({ trade }) {
@@ -110,8 +110,8 @@ function LiveDecision({ live, error, loading }) {
         <StateBadge tone={decision.gate?.allowed ? 'ok' : 'hold'}>{decision.gate?.allowed ? 'POLICY PASS' : 'NO ACTION'}</StateBadge>
       </article>
       <article>
-        <span>Owner authority</span>
-        <b>{risk.verdict ?? 'ESCALATE'}</b>
+        <span>Execution review</span>
+        <b>{decision.outcome === 'HOLD' ? 'No transaction' : risk.verdict ?? 'ESCALATE'}</b>
         <small>{risk.reason ?? 'Independent risk review is unavailable.'}</small>
         {officer && <small data-testid="risk-officer">Risk Officer {officer.model?.model ?? 'model'}: <b>{officer.status}</b> · {officer.reason}</small>}
         <small>Owner approval remains required for any execution. The executor is restricted.</small>
@@ -216,7 +216,7 @@ function HederaDecision({ decision }) {
   return <section id="hedera-decision" className="demo-live decision-panel" aria-labelledby="hedera-decision-title">
     <div className="decision-head">
       <div>
-        <span className="demo-label">Hedera testnet · funded vault position #{position?.serial}</span>
+        <span className="demo-label">Recorded decision · Hedera testnet position #{position?.serial}</span>
         <h2 id="hedera-decision-title">Agent decision on the Hedera position</h2>
       </div>
       <StateBadge tone={tone}>{decision.outcome}</StateBadge>
@@ -225,7 +225,7 @@ function HederaDecision({ decision }) {
     <p className="decision-note">Decision <code title={decision.decisionId}>{short(decision.decisionId, 22)}</code> · {time(decision.capturedAt)} · market {decision.market?.id}. The owner keeps custody; this read-only record does not claim a settlement.</p>
     <div className="decision-grid">
       <article>
-        <span>Qualified market</span>
+        <span>Read-only market benchmark</span>
         <b>{reference?.price} USDC/USD</b>
         <small>Pool {pool?.price} mmrUSD/mmrUSDC · {pool?.divergenceBps} bps divergence · limit {qualification?.policy?.maxDivergenceBps} bps</small>
         <small>Block {decision.block?.number} · {timestampTime(decision.block?.timestamp ?? decision.capturedAt)}</small>
@@ -245,7 +245,7 @@ function HederaDecision({ decision }) {
       <article>
         <span>Owner action</span>
         <b>None requested</b>
-        <small>The vault remains withdraw-only. A future action needs the owner heartbeat and exact approval; the historical #495 settlement below is separate.</small>
+        <small>The vault is withdraw-only. A reduction needs a price reference for these exact tokens, an active heartbeat, and your approval of the exact terms.</small>
       </article>
     </div>
     <div className="decision-columns">
@@ -262,7 +262,7 @@ function HederaDecision({ decision }) {
       <div>
         <h3>Why the action stopped</h3>
         <p className="decision-note">{decision.risk?.reason}</p>
-        <p className="decision-note">The market gate passed with a labelled benchmark. The action stopped because the model vote did not support a reduction, not because the data were stale.</p>
+        <p className="decision-note">The price check used Kraken USDC/USD to compare the mock tokens. This benchmark supports a read-only decision.</p>
       </div>
     </div>
     <div className="decision-evidence">
@@ -305,7 +305,7 @@ function Walkthrough({ proof }) {
   const { trade, proposal, risk, approval, settlement } = proof;
   return <ol className="demo-steps">
     <li>
-      <h2>Trader moves the price</h2>
+      <h2>Swap moves the pool price</h2>
       <Trade trade={trade} />
     </li>
     <li>
@@ -391,8 +391,9 @@ export default function Demo({ initialSwap = '' }) {
       </nav>
       <section className="demo-intro" aria-labelledby="demo-title">
         <span className="demo-label">Live check + recorded settlement · Hedera testnet</span>
-        <h1 id="demo-title">From swap to settlement</h1>
-        <p>Start with the live TSLA reference and the executable Uniswap quote. The models choose HOLD while the equity market is closed, then the recorded receipts show the earlier trader swap and owner-approved Hedera settlement.</p>
+        <h1 id="demo-title">Stress-test a liquidity position</h1>
+        <p>Choose a price shock, see how a swap would change the funded SaucerSwap position, and run the LP desk against that scenario.</p>
+        <div className="demo-links"><a href="/desk?source=simulated&view=scenarios">Explore market scenarios</a></div>
       </section>
 
       <LiveDecision live={live} error={liveError} loading={liveLoading} />
@@ -431,7 +432,7 @@ export default function Demo({ initialSwap = '' }) {
         </div>}
       </details>
       <nav className="demo-links" aria-label="Testnet operations">
-        <a href="/demo/funding">Fund the Hedera demo vault</a><a href="/demo/trader">Make a testnet swap</a>
+        <a href="/demo/funding">Fund the Hedera demo vault</a>
       </nav>
     </div>
   </main>;

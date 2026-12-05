@@ -40,7 +40,7 @@ const eventArgs = (iface, receipt, contract, event) => (receipt.logs ?? [])
   .map((log) => iface.parseLog(log).args);
 const tokens = ['mmrUSDC', 'mmrUSD'];
 
-function localSwap(receipt) {
+export function localSwap(receipt) {
   must(receipt && receipt.result === 'SUCCESS' && HASH.test(receipt.hash), 'No successful Hedera testnet receipt was found.');
   must(contractIs(receipt, ROUTER), 'This transaction did not call the expected SaucerSwap router.');
   const swaps = eventArgs(swapAbi, receipt, market.pool, 'Swap');

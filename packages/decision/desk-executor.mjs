@@ -3,6 +3,7 @@
 // process, never in the dashboard. The decision ledger is the working copy: claim
 // before signing, journal the exact transaction before broadcasting, reconcile the
 // terminal receipt, and make retries idempotent.
+import { withWorkerActivity } from './worker-activity.mjs';
 import { readFileSync } from 'node:fs';
 import { Client, ContractExecuteTransaction, Hbar, PrivateKey, Transaction } from '@hiero-ledger/sdk';
 import { Interface, getAddress } from 'ethers';
@@ -279,7 +280,10 @@ async function run(database) {
 
 const database = openDeskDecisionStore(databaseUrl);
 try {
-  const result = await run(database);
+  const result = mode === 'submit'
+    ? await withWorkerActivity({ actor: 'Executor', owner, decisionId: id, task: 'processing the exact owner-approved reduction',
+      summarize: result => `Submission state · ${result.state}` }, () => run(database))
+    : await run(database);
   console.log(JSON.stringify(result, null, 2));
 } finally {
   await database.close();

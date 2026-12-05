@@ -264,27 +264,9 @@ transaction is journaled, a crash before journaling is recovered without a
 chain action, and a terminal revert settles as failed only after the exact
 receipt is verified.
 
-## #67 Browser trader fee preflight
+## #67 Historical browser swap
 
-`packages/decision/hedera-fee.mjs` is shared by the funding and trader pages.
-Before MetaMask signs, the page confirms:
-
-- Hedera testnet chain `296` and the selected account;
-- the exact signer for the action (LP owner, restricted executor or trader);
-- a fresh `eth_gasPrice` at or below the demo cap;
-- enough HBAR for `gas * gasPrice + value` with an actionable message;
-- a quote deadline outside the minimum signing window.
-
-The trader refreshes the quote, action calldata, minimum output, gas limit and
-deadline before signing. A changed quote is rejected. A returned transaction
-hash is saved in `localStorage` and survives a reload; while it is pending, the
-page shows the HashScan link and refuses another submission. Mirror lag leaves
-the pending link in place, and a failed receipt shows the failure instead of
-offering a replacement.
-
-Playwright covers low HBAR, a changed quote, a relay rejection, a reload during
-Mirror lag and the exact fee fields passed to `eth_sendTransaction`. The trader
-wallet is separate from the LP owner.
+The recorded swap used a separate testnet account and a bounded fee preflight. The owner funding page still checks the signing account, fee cap and HBAR balance. The current desk uses read-only router calls for market-pressure scenarios and requires no wallet signature.
 
 The capped live trade is receipt
 [0xc3a43056…7ce0](https://hashscan.io/testnet/transaction/0xc3a43056a01819865bdb97b166feb0ac82e5b56019de5c747d3a3b74f7917ce0),
