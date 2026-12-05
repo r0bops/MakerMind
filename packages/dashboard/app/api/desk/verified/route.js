@@ -48,7 +48,9 @@ export async function GET(request) {
     scoring: scoring.status === 'fulfilled' ? { status: scoring.value.verified ? 'verified' : scoring.value.commitVerified === null ? 'unavailable' : 'mismatch', source: 'quant-scoring', observedAt } : { status: 'unavailable', source: 'quant-scoring', observedAt: null, error: failure(scoring) },
     vault: vaultState.status === 'fulfilled' ? { status: vaultState.value.vault?.live ? 'live' : 'unavailable', source: 'hedera-testnet-vault-read', observedAt: vaultState.value.vault?.fetchedAt ? new Date(vaultState.value.vault.fetchedAt).toISOString() : null, error: vaultState.value.vault?.live ? null : 'The vault read did not confirm live state.' } : { status: 'unavailable', source: 'hedera-testnet-vault-read', observedAt: null, error: failure(vaultState) },
   };
-  const status = aggregateSourceStatus(descriptors, [position, chainBody?.saucerswapPosition]);
+  const positions = [position, chainBody?.saucerswapPosition, chainBody?.sepoliaPosition];
+  if (chainBody?.fundedDesk?.demoPosition) positions.push(chainBody.fundedDesk.demoPosition);
+  const status = aggregateSourceStatus(descriptors, positions);
   return Response.json({
     schemaVersion: 1,
     verified: true,

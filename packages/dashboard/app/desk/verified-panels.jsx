@@ -111,7 +111,7 @@ export function VaultPanel({ vault, draft = null }) {
       <div><span>Range changes</span><b>{vault.capabilities?.rangeChanges ? 'delegated' : 'owner approval'}</b><small>{vault.mandate ? `ticks ${vault.mandate.tickFloor} → ${vault.mandate.tickCeiling}` : 'not read'}</small></div>
       <div><span>Executor</span><b>{vault.executor ? (vault.withdrawOnly ? 'withdraw-only' : 'enabled') : 'revoked'}</b><small>{vault.executor ?? 'no delegated signer'}</small></div>
     </div>
-    {draft && <p className="position-note" data-testid="onboarding-draft"><b>Onboarding draft:</b> {draft.capital?.toLocaleString?.('en-US') ?? draft.capital} mUSD · {draft.asset?.toUpperCase?.() ?? draft.asset} · {draft.guardrail?.label ?? draft.goal ?? 'custom limits'}. Saved in this browser; not yet written to the vault. A draft is not an active mandate.</p>}
+    {draft && draft.source !== 'simulation' && <p className="position-note" data-testid="onboarding-draft"><b>Onboarding draft:</b> {draft.capital?.toLocaleString?.('en-US') ?? draft.capital} mUSD · {draft.asset?.toUpperCase?.() ?? draft.asset} · {draft.guardrail?.label ?? draft.goal ?? 'custom limits'}. Saved in this browser; not yet written to the vault. A draft is not an active mandate.</p>}
     <div className="position-links"><a href={`/vault${vault.vault ? `?vault=${encodeURIComponent(vault.vault)}` : ''}`} target="_blank" rel="noreferrer">Open vault pairing, deposit, pause and receipts ↗</a></div>
   </figure>;
 }

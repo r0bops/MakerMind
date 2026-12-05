@@ -6,6 +6,7 @@ import {
   TokenAssociateTransaction, TokenCreateTransaction, TokenType, TransactionReceiptQuery,
 } from '@hiero-ledger/sdk';
 import { Interface, ZeroAddress, toQuantity } from 'ethers';
+import FIXTURE from './fixtures/usdc-depeg-kraken-2023-03.json' with { type: 'json' };
 import { runMarketClock } from './market-clock.mjs';
 import { formatPrice, parsePrice, priceForSqrt, priceWithinBps, sqrtPriceFor } from './pool-price.mjs';
 
@@ -18,7 +19,6 @@ const ROUTER = '0.0.1414040';
 const FEE = 3000;
 const TOLERANCE = 5n;
 const UNIT = 1_000_000n;
-const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/usdc-depeg-kraken-2023-03.json', import.meta.url), 'utf8'));
 const factoryAbi = new Interface(['function getPool(address,address,uint24) view returns (address)',
   'function poolCreateFee() view returns (uint256)', 'function mintFee() view returns (uint256)']);
 const managerAbi = new Interface([
@@ -119,7 +119,7 @@ async function payerClient() {
   return { client: clientFor(id, key), info };
 }
 
-export { call, clientFor, execute, hexAddress, mirror, payerClient, protocolValue, read, rpc, send, txRecord, until, write };
+export { ROUTER, call, clientFor, execute, hexAddress, mirror, payerClient, protocolValue, read, rpc, send, txRecord, until, write };
 
 async function setup(prefix) {
   const infoFile = `${prefix}.pool.json`;

@@ -35,7 +35,7 @@ function venueFromPosition({ id, label, network, position, valueKey, holdKey, fe
   };
 }
 
-export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum = null, now = Date.now } = {}) {
+export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum = null, demoPosition = null, now = Date.now } = {}) {
   const venues = [
     venueFromPosition({ id: 'robinhood', label: 'Robinhood Chain testnet', network: robinhood?.network ?? null,
       position: robinhood, valueKey: 'lpTotalRaw', holdKey: 'holdRaw', feesKey: 'lpFeesRaw',
@@ -47,13 +47,13 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
       evidence: saucerswap?.evidence ?? null }),
   ];
   const ethereumVenue = {
-    id: 'ethereum', label: 'Ethereum mainnet', network: { name: 'Ethereum mainnet', chainId: '1' },
-    status: ethereum?.status ?? 'not-configured', stale: false, asOf: ethereum?.asOf ?? null, readAt: ethereum?.readAt ?? null,
-    quote: ethereum?.valuation?.quote ?? null, valueRaw: ethereum?.valuation?.totalReturnRaw ?? null,
-    holdRaw: ethereum?.valuation?.holdRaw ?? null, feesRaw: ethereum?.valuation?.lpFeesRaw ?? null,
-    collectedRaw: null, differenceRaw: null, differencePct: null, valueFormatted: null, holdFormatted: null,
-    differenceFormatted: null, costs: null, evidence: ethereum?.evidence ?? null,
-    reason: ethereum?.reason ?? 'No funded MakerMind position on Ethereum mainnet is configured. No value is included for this venue.',
+    id: 'ethereum', label: ethereum ? 'Uniswap v3 · Ethereum Sepolia' : 'Ethereum',
+    network: ethereum?.network ?? null,
+    status: ethereum?.status ?? 'not-configured', asOf: ethereum?.asOf ?? null,
+    position: ethereum?.position ?? null, amounts: ethereum?.amounts ?? null,
+    mint: ethereum?.mint ?? null, evidence: ethereum?.evidence ?? null,
+    valueRaw: null, holdRaw: null, differenceRaw: null,
+    reason: ethereum?.reason ?? (ethereum ? 'The pool uses its own test USDC token. This position is reported in token units.' : 'No funded MakerMind position is configured on Ethereum.'),
   };
   venues.push(ethereumVenue);
 
@@ -63,8 +63,10 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
   const feesRaw = sum(configured.map((venue) => venue.feesRaw));
   const collectedRaw = sum(configured.map((venue) => venue.collectedRaw ?? '0'));
   const differenceRaw = valueRaw != null && holdRaw != null ? String(valueRaw - holdRaw) : null;
-  const anyUnavailable = configured.some((venue) => ['unavailable', 'owner-mismatch'].includes(venue.status) || venue.valueRaw == null);
-  const anyCached = configured.some((venue) => venue.status === 'cached' || venue.stale || venue.source === 'cache');
+  const anyUnavailable = configured.some((venue) => ['unavailable', 'owner-mismatch'].includes(venue.status) || venue.valueRaw == null)
+    || ['unavailable', 'owner-mismatch'].includes(ethereumVenue.status)
+    || ['unavailable', 'indexing'].includes(demoPosition?.status);
+  const anyCached = demoPosition?.status === 'cached' || venues.some((venue) => venue.status === 'cached' || venue.stale || venue.source === 'cache');
   const status = anyUnavailable ? 'partial' : anyCached ? 'cached' : 'live';
 
   return {
@@ -77,6 +79,7 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
     conversion: { basis: 'par', source: 'USDC and USDG are both dollar stablecoins on the funded testnets; no cross-venue market conversion is available.',
       note: 'Each venue still reports its native quote. The combined total is labelled as a par total, not a bridged or traded conversion.' },
     venues,
+    demoPosition,
     total: {
       valueRaw: valueRaw?.toString() ?? null,
       holdRaw: holdRaw?.toString() ?? null,
@@ -94,7 +97,7 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
       'Only the funded Robinhood and SaucerSwap testnet reads are summed. The simulated desk-engine balances are not included.',
       'SaucerSwap value includes the settled reduction proceeds once; the later owner withdrawal is a movement of those same proceeds.',
       'The combined total uses USDC and USDG at par. Per-venue native quotes and costs remain visible.',
-      'Ethereum has no funded MakerMind position in the checked-in evidence, so it contributes no value and is marked not configured.',
+      'The Sepolia position is reported separately in pool token units.',
       'Gas is native ETH and HBAR. Net performance is not reported until both conversions are configured.',
     ],
   };

@@ -491,34 +491,40 @@ function useBacktest(mode) {
 
 // ---------------------------------------------------------------- screen
 
-export default function Desk() {
-  const [mode, setModeState] = useState('live');
-  const [source, setSourceState] = useState('simulated');
+export default function Desk({ initialMode, initialSource, initialAsset, initialView }) {
+  const [mode, setModeState] = useState(typeof initialMode === 'string' && Object.hasOwn(MODES, initialMode) ? initialMode : 'live');
+  const [source, setSourceState] = useState(initialMode === 'verified' || initialSource === 'verified' ? 'verified' : 'simulated');
   const [tab, setTab] = useState('price');
-  const [vtab, setVtab] = useState('position');
+  const [vtab, setVtab] = useState(initialView === 'funded' ? 'desk' : 'position');
   const [focus, setFocus] = useState(null);     // null shows all three; 'chart', 'venues' or 'agents' fills the space
   useEffect(() => { const onKey = (event) => { if (event.key === 'Escape') setFocus(null); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const wantedMode = params.get('mode');
-    const wantedSource = params.get('source');
-    if (wantedMode === 'verified') {
-      setModeState('live'); setSourceState('verified');
-      window.history.replaceState(null, '', '/desk?mode=live&source=verified');
-    } else {
-      if (MODES[wantedMode]) setModeState(wantedMode);
-      if (wantedSource === 'verified' || wantedSource === 'simulated') setSourceState(wantedSource);
-    }
-  }, []);
+    if (initialMode !== 'verified') return;
+    const params = new URLSearchParams({ mode: 'live', source: 'verified' });
+    if (typeof initialAsset === 'string' && Object.hasOwn(ASSETS, initialAsset)) params.set('asset', initialAsset);
+    if (initialView === 'funded') params.set('view', 'funded');
+    window.history.replaceState(null, '', `/desk?${params}`);
+  }, [initialMode, initialAsset, initialView]);
   const deskUrl = (nextMode = mode, nextSource = source) => nextMode === 'live'
     ? (nextSource === 'verified' ? '/desk?mode=live&source=verified' : '/desk')
     : `/desk?mode=${nextMode}`;
   const setMode = (next) => { setModeState(next); window.history.replaceState(null, '', deskUrl(next, source)); };
   const setSource = (next) => { setSourceState(next); window.history.replaceState(null, '', deskUrl(mode, next)); };
-  const [assetId, setAssetId] = useState('nvda');
-  useEffect(() => { const wanted = new URLSearchParams(window.location.search).get('asset') ?? loadSetup()?.asset; if (ASSETS[wanted]) setAssetId(wanted); }, []);
+  const hasInitialAsset = typeof initialAsset === 'string' && Object.hasOwn(ASSETS, initialAsset);
+  const [assetId, setAssetId] = useState(hasInitialAsset ? initialAsset : 'nvda');
+  useEffect(() => {
+    if (hasInitialAsset || initialView === 'funded') return;
+    const savedAsset = loadSetup()?.asset;
+    if (typeof savedAsset === 'string' && Object.hasOwn(ASSETS, savedAsset)) setAssetId(savedAsset);
+  }, [hasInitialAsset, initialView]);
   // Changing asset restarts the desk on that asset's own price.
-  const chooseAsset = (next) => { saveSetup({ ...(loadSetup() ?? {}), asset: next }); window.location.href = `${deskUrl(mode, source)}${deskUrl(mode, source).includes('?') ? '&' : '?'}asset=${next}`; };
+  const chooseAsset = (next) => {
+    const url = new URL(deskUrl(), window.location.origin);
+    url.searchParams.set('asset', next);
+    if (mode === 'live' && source === 'simulated') saveSetup({ ...(loadSetup() ?? {}), asset: next });
+    if (mode === 'live' && source === 'verified' && vtab === 'desk') url.searchParams.set('view', 'funded');
+    window.location.href = url.href;
+  };
   const live = useLive(mode === 'live' && source === 'simulated', assetId);
   const verified = useVerified(mode === 'live' && source === 'verified', assetId);
   const back = useBacktest(mode);
@@ -581,9 +587,7 @@ export default function Desk() {
           <button type="button" role="tab" aria-selected={vtab === 'position'} className={vtab === 'position' ? 'on' : ''} onClick={() => setVtab('position')} data-testid="verified-tab-position">Position</button>
           <button type="button" role="tab" aria-selected={vtab === 'saucerswap'} className={vtab === 'saucerswap' ? 'on' : ''} onClick={() => setVtab('saucerswap')}>SaucerSwap</button>
           <button type="button" role="tab" aria-selected={vtab === 'desk'} className={vtab === 'desk' ? 'on' : ''} onClick={() => setVtab('desk')}>Funded desk</button>
-          <button type="button" role="tab" aria-selected={vtab === 'activity'} className={vtab === 'saucerswap' ? <SaucerswapPosition position={view.chain?.saucerswapPosition} error={view.error} />
-          : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} />
-          : vtab === 'activity' ? 'on' : ''} onClick={() => setVtab('activity')} data-testid="verified-tab-activity">Activity</button>
+          <button type="button" role="tab" aria-selected={vtab === 'activity'} className={vtab === 'activity' ? 'on' : ''} onClick={() => setVtab('activity')} data-testid="verified-tab-activity">Activity</button>
           <button type="button" role="tab" aria-selected={vtab === 'exposure'} className={vtab === 'exposure' ? 'on' : ''} onClick={() => setVtab('exposure')} data-testid="verified-tab-exposure">Exposure</button>
           <button type="button" role="tab" aria-selected={vtab === 'shift'} className={vtab === 'shift' ? 'on' : ''} onClick={() => setVtab('shift')} data-testid="verified-tab-shift">Venue shift</button>
           <button type="button" role="tab" aria-selected={vtab === 'vault'} className={vtab === 'vault' ? 'on' : ''} onClick={() => setVtab('vault')} data-testid="verified-tab-vault">Owner / vault</button>

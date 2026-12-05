@@ -39,6 +39,10 @@ const LIMITS = [
     why: 'The most the Analyst may spend buying forecasts. A reading costs 0.005 HBAR, so 0.25 HBAR buys 50 readings. When it runs out the desk falls back to its own free estimate.' },
 ];
 const STEPS = ['Capital', 'Asset', 'Venues', 'Goal', 'Rules', 'Agents', 'Review'];
+const DEFAULT_CAPITAL = 1_000;
+const DEFAULT_ASSET = 'nvda';
+const DEFAULT_GOAL = 'balanced';
+const DEFAULT_APPROVAL = { mode: 'auto', ask: [] };
 const money = (value) => Math.round(value).toLocaleString('en-US');
 const toSlider = (value) => Math.log10(value / 1000) / 3 * 100;
 const fromSlider = (position) => { const raw = 1000 * 10 ** (position / 100 * 3); const unit = raw < 10_000 ? 500 : raw < 100_000 ? 5_000 : 50_000; return Math.round(raw / unit) * unit; };
@@ -55,17 +59,62 @@ function Num({ value, min, max, step, label, onCommit }) {
 
 const SOURCE = 'https://github.com/r0bops/MakerMind/blob/main/packages/decision/quant-scoring.mjs';
 
-const CONFIGURED_VAULT = process.env.NEXT_PUBLIC_MAKERMIND_VAULT_ID ?? null;
+function launchSimulation(config) {
+  saveSetup({ ...config, source: 'simulation' });
+  window.location.href = `/desk?source=simulated&asset=${config.asset}`;
+}
 
 export default function Onboard({ quantHash = null, quantCommit = null }) {
+  const [customizing, setCustomizing] = useState(false);
+  const restartSimulation = () => launchSimulation({
+    capital: DEFAULT_CAPITAL,
+    asset: DEFAULT_ASSET,
+    shares: Object.fromEntries(VENUES.map(({ id, share }) => [id, share])),
+    goal: DEFAULT_GOAL,
+    guardrail: GUARDRAILS[DEFAULT_GOAL],
+    approval: DEFAULT_APPROVAL,
+    rules: [],
+  });
+
+  return <main className={`onboard ${fonts}`}>
+    <header><Logo size={22} /><PoweredByHedera /></header>
+    {customizing
+      ? <SimulationSetup quantHash={quantHash} quantCommit={quantCommit} onBack={() => setCustomizing(false)} />
+      : <section className="desk-entry" aria-labelledby="desk-entry-title">
+        <h1 id="desk-entry-title">Choose how to start</h1>
+        <div className="entry-funded">
+          <div>
+            <h2>Funded testnet desk</h2>
+            <p>Inspect the team’s SaucerSwap position on Hedera and Uniswap positions on Robinhood Chain and Ethereum Sepolia. No wallet needed.</p>
+          </div>
+          <div className="entry-actions">
+            <a className="entry-primary" href="/demo">Open testnet demo</a>
+            <a className="entry-vault" href="/desk?source=verified&view=funded">View funded positions</a>
+          </div>
+        </div>
+        <div className="entry-simulation">
+          <div>
+            <h2>Simulation</h2>
+            <p>Each quick start resets to {money(DEFAULT_CAPITAL)} in virtual capital with balanced guardrails.</p>
+          </div>
+          <div className="entry-actions">
+            <button type="button" onClick={restartSimulation}>Start simulation</button>
+            <button type="button" className="entry-customize" onClick={() => setCustomizing(true)}>Customize setup</button>
+          </div>
+        </div>
+        <a className="entry-vault" href="/vault">Manage a testnet vault</a>
+      </section>}
+  </main>;
+}
+
+function SimulationSetup({ quantHash, quantCommit, onBack }) {
   const [step, setStep] = useState(0);
-  const [vaultState, setVaultState] = useState(null);
-  const [capital, setCapital] = useState(10_000);
-  const [asset, setAsset] = useState('nvda');
+  const [capital, setCapital] = useState(DEFAULT_CAPITAL);
+  const [asset, setAsset] = useState(DEFAULT_ASSET);
   const [picked, setPicked] = useState(VENUES.map(({ id }) => id));
-  const [goal, setGoal] = useState('balanced');
-  const [guardrail, setGuardrail] = useState({ ...GUARDRAILS.balanced });
-  const [approval, setApproval] = useState({ mode: 'auto', ask: [] });
+  const [goal, setGoal] = useState(DEFAULT_GOAL);
+  const [guardrail, setGuardrail] = useState(GUARDRAILS[DEFAULT_GOAL]);
+  const [approval, setApproval] = useState(DEFAULT_APPROVAL);
   const [rules, setRules] = useState([]);
   const [draft, setDraft] = useState('');
   const [missed, setMissed] = useState(false);
@@ -80,30 +129,19 @@ export default function Onboard({ quantHash = null, quantCommit = null }) {
   };
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
-  useEffect(() => {
-    if (!CONFIGURED_VAULT) return undefined;
-    let stop = false;
-    fetch(`/api/vault?vault=${encodeURIComponent(CONFIGURED_VAULT)}`, { cache: 'no-store' }).then((response) => response.json())
-      .then((body) => { if (!stop) setVaultState(body.vault); }).catch(() => { if (!stop) setVaultState({ live: false }); });
-    return () => { stop = true; };
-  }, []);
-  // The draft stays usable without a wallet. It becomes a mandate only after the
-  // selected vault's owner, network and mandate have been read back from chain.
-  const launch = () => { saveSetup({ capital, asset, shares, goal, guardrail, approval, rules, vault: CONFIGURED_VAULT }); window.location.href = `/desk?asset=${asset}`; };
   const last = step === STEPS.length - 1;
+  const unit = asset === 'eth' ? 'USDC' : 'mUSD';
 
-  return <main className={`onboard ${fonts}`}>
-    <header><Logo size={22} /><PoweredByHedera /></header>
-    <div className="frame">
+  return <div className="frame">
       <ol className="steps">{STEPS.map((name, index) => <li key={name} className={index === step ? 'on' : index < step ? 'done' : ''}>
         <button type="button" onClick={() => setStep(index)}><i>{index + 1}</i>{name}</button></li>)}</ol>
 
       <section className="panel">
         {step === 0 && <>
-          <h1>How much capital? <Info>Testnet funds only. The desk holds them in your vault and deploys them to the venues you choose. You can withdraw at any time.</Info></h1>
-          <p className="figure">{money(capital)} <small>mUSD</small></p>
-          <input className="range" type="range" min="0" max="100" step="0.5" value={toSlider(capital)} onChange={(event) => setCapital(fromSlider(Number(event.target.value)))} aria-label="Capital" />
-          <div className="picks">{[5_000, 10_000, 50_000, 100_000, 500_000].map((value) => <button type="button" key={value} className={capital === value ? 'on' : ''} onClick={() => setCapital(value)}>{money(value)}</button>)}</div>
+          <h1>Simulated capital</h1>
+          <p className="figure">{money(capital)} <small>{unit}</small></p>
+          <input className="range" type="range" min="0" max="100" step="0.5" value={toSlider(capital)} onChange={(event) => setCapital(fromSlider(Number(event.target.value)))} aria-label="Simulated capital" />
+          <div className="picks wrap">{[5_000, 10_000, 50_000, 100_000, 500_000].map((value) => <button type="button" key={value} className={capital === value ? 'on' : ''} onClick={() => setCapital(value)}>{money(value)}</button>)}</div>
         </>}
         {step === 1 && <>
           <h1>Which asset? <Info>The pair the desk provides liquidity for. One side is the asset, the other is a dollar token.</Info></h1>
@@ -111,9 +149,9 @@ export default function Onboard({ quantHash = null, quantCommit = null }) {
             <b>{item.pair}</b><span>{item.name}</span><small>{item.note}</small></button>)}</div>
         </>}
         {step === 2 && <>
-          <h1>Which venues? <Info>The desk spreads your liquidity across these and moves it towards the one with the most trading. Pick at least one.</Info></h1>
+          <h1>Which venues? <Info>The simulation allocates your virtual capital across the selected venues. Pick at least one.</Info></h1>
           <div className="cards three">{VENUES.map((venue) => <button type="button" key={venue.id} className={picked.includes(venue.id) ? 'on' : ''} onClick={() => toggleVenue(venue.id)} style={{ '--venue': VENUE_COLOR[venue.id] }}>
-            <img src={venue.logo} alt="" /><b>{venue.name}</b><span>{venue.chain}</span><small>{picked.includes(venue.id) ? `${money(capital * shares[venue.id])} mUSD to start` : 'Not used'}</small></button>)}</div>
+            <img src={venue.logo} alt="" /><b>{venue.name}</b><span>{venue.chain}</span><small>{picked.includes(venue.id) ? `${money(capital * shares[venue.id])} ${unit} to start` : 'Not used'}</small></button>)}</div>
         </>}
         {step === 3 && <>
           <h1>What matters most? <Info>This sets your starting limits. You can change any of them in the next step.</Info></h1>
@@ -148,37 +186,34 @@ export default function Onboard({ quantHash = null, quantCommit = null }) {
             <button type="button" key={id} className={approval.mode === id ? 'on' : ''} onClick={() => id === 'selected' ? addRule('Ask me before hedges') : addRule(id === 'auto' ? 'auto-approve' : 'ask me every time')}>{text}</button>)}</div>
         </>}
         {step === 5 && <>
-          <h1>Your agents <Info>These are the Hedera testnet identities this demo desk runs under. Each agent signs its own messages, and every message is written to the topic. Your own agent accounts are created when you deploy the Scaffold HBAR template.</Info></h1>
+          <h1>Your agents <Info>These are the roles used in the simulation. Links show the reference identities from the team’s Hedera testnet desk.</Info></h1>
           <ul className="agents">{AGENTS.map((agent) => <li key={agent.name} style={{ '--tone': agent.color }}><i />
             <div><b>{agent.name}</b><span>{agent.role}</span></div>
             {agent.id ? <a href={`https://hashscan.io/testnet/${agent.kind}/${agent.id}`} target="_blank" rel="noreferrer">{agent.id} ↗</a> : <em>{quantHash ? <a href={SOURCE} target="_blank" rel="noreferrer" title={`sha256 ${quantHash}${quantCommit ? ` · commit ${quantCommit}` : ''}`}>code {quantHash.slice(0, 10)}… ↗</a> : 'Fixed code'} <Info side="left">{agent.why}{quantCommit ? ` Recorded commit ${quantCommit}.` : ''}</Info></em>}</li>)}</ul>
         </>}
         {last && <>
-          <h1>Ready to launch</h1>
+          <h1>Review simulation</h1>
           <dl className="review">
-            <div><dt>Capital</dt><dd>{money(capital)} mUSD</dd></div>
+            <div><dt>Virtual capital</dt><dd>{money(capital)} {unit}</dd></div>
             <div><dt>Asset</dt><dd>{ASSETS.find(({ id }) => id === asset).pair}</dd></div>
             <div><dt>Venues</dt><dd>{VENUES.filter(({ id }) => picked.includes(id)).map(({ name }) => name).join(', ')}</dd></div>
             <div><dt>Goal</dt><dd>{guardrail.label === 'Custom' ? `${GOALS.find(({ id }) => id === goal).title}, with your changes` : GOALS.find(({ id }) => id === goal).title}</dd></div>
             <div><dt>Rules</dt><dd>{describeRules(guardrail, approval).map((line) => <span key={line}>{line}</span>)}</dd></div>
-            <div><dt>Vault</dt><dd>{CONFIGURED_VAULT ? `${CONFIGURED_VAULT} · ${vaultState?.live ? `owner ${vaultState.owner ?? 'read'} · mandate ${vaultState.mandateStatus ?? 'not read'}` : 'waiting for a live chain readback'}` : 'No vault configured; choose one on the Vault page'}</dd></div>
           </dl>
-          <p className="draft-note" data-testid="onboarding-draft-note">This is a browser draft, not an active mandate. The desk confirms the selected vault, owner and mandate from chain before enabling an owner-authorized action.</p>
         </>}
         <footer>
-          {step > 0 && <button type="button" className="ghost" onClick={() => setStep(step - 1)}>Back</button>}
-          {last ? <button type="button" className="primary" onClick={launch}>Launch your desk</button> : <button type="button" className="primary" onClick={() => setStep(step + 1)}>Continue</button>}
+          <button type="button" className="ghost" onClick={step === 0 ? onBack : () => setStep(step - 1)}>Back</button>
+          {last ? <button type="button" className="primary" onClick={() => launchSimulation({ capital, asset, shares, goal, guardrail, approval, rules })}>Start simulation</button> : <button type="button" className="primary" onClick={() => setStep(step + 1)}>Continue</button>}
         </footer>
       </section>
 
       <aside className="summary" aria-label="Your desk so far">
-        <h2>Your desk</h2>
-        <p className="total">{money(capital)} <small>{asset === 'eth' ? 'USDC' : 'mUSD'} · {ASSETS.find(({ id }) => id === asset).pair}</small></p>
+        <h2>Your simulation</h2>
+        <p className="total">{money(capital)} <small>{unit} · {ASSETS.find(({ id }) => id === asset).pair}</small></p>
         <div className="split">{VENUES.map((venue) => { const share = shares[venue.id] ?? 0;
           return <div key={venue.id} className={share ? '' : 'off'} style={{ '--venue': VENUE_COLOR[venue.id] }}>
             <span><img src={venue.logo} alt="" />{venue.name}</span><div className="bar"><i style={{ width: `${share * 100}%` }} /></div><b>{share ? money(capital * share) : '—'}</b></div>; })}</div>
         <ul className="limits">{describeRules(guardrail, approval).map((line) => <li key={line}>{line}</li>)}</ul>
       </aside>
-    </div>
-  </main>;
+  </div>;
 }

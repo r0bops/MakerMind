@@ -462,6 +462,43 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 /* Onboarding */
 .onboard { min-height: 100vh; padding: 22px clamp(20px, 4vw, 56px) 40px; background: #06070b; color: #f5f5f5; font-family: var(--font-text), Inter, sans-serif; font-size: 14px; line-height: 1.6; }
 .onboard > header { display: flex; align-items: center; }
+.onboard .desk-entry { display: grid; gap: 20px; max-width: 650px; margin: clamp(44px, 11vh, 112px) auto 0; }
+.onboard .desk-entry h1 { margin-bottom: 6px; }
+.onboard .desk-entry h2 { margin: 0; font: 500 20px var(--font-display), sans-serif; }
+.onboard .desk-entry p { margin: 6px 0 0; max-width: 49ch; color: #b4b4bc; }
+.onboard .entry-funded, .onboard .entry-simulation { display: grid; justify-items: start; gap: 18px; padding: clamp(18px, 4vw, 26px); border: 1px solid #282a31; border-radius: 14px; background: #0c0d11; }
+.onboard .entry-funded { border-color: #325447; background: #0e1714; }
+.onboard .desk-entry button, .onboard .entry-primary { padding: 10px 16px; border: 1px solid #43454e; border-radius: 8px; background: #171920; color: #f5f5f5; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.onboard .entry-primary { border-color: #8fdcb0; background: #8fdcb0; color: #06070b; }
+.onboard .entry-primary:hover { background: #a9eac5; }
+.onboard .entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.onboard .desk-entry .entry-customize { border-color: transparent; background: transparent; color: #c1c1ca; }
+.onboard .desk-entry button:hover { border-color: #8fdcb0; }
+.onboard .entry-vault { justify-self: start; color: #b4b4bc; text-underline-offset: 3px; }
+.demo-frame { display: grid; gap: 24px; max-width: 1040px; margin: clamp(36px, 7vh, 76px) auto 0; }
+.demo-links { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+.demo-page a:not(.mm-logo):not(.mm-powered) { color: #8fdcb0; text-underline-offset: 3px; }
+.demo-intro { display: grid; gap: 12px; }
+.demo-label { color: #8fdcb0; font-size: 13px; font-weight: 600; }
+.demo-page .demo-intro h1 { font-size: clamp(34px, 7vw, 62px); }
+.demo-intro p { margin: 0; max-width: 61ch; color: #c4c7ce; font-size: 16px; }
+.demo-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.demo-steps > li, .demo-live { padding: clamp(16px, 3vw, 24px); border: 1px solid #282a31; border-radius: 14px; background: #0c0d11; }
+.demo-steps > li { border-top-color: #456656; }
+.demo-steps h2 { margin: 0; font: 500 21px var(--font-display), sans-serif; }
+.demo-steps p, .demo-live p { margin: 8px 0; color: #c4c7ce; }
+.demo-steps strong, .demo-live strong { color: #f5f5f5; font-variant-numeric: tabular-nums; }
+.demo-live > summary { cursor: pointer; font-weight: 600; }
+.demo-live form { margin-top: 14px; }
+.demo-form { display: flex; gap: 8px; margin-top: 6px; }
+.demo-form input { flex: 1; min-width: 0; padding: 10px; border: 1px solid #454950; border-radius: 8px; background: #15171c; color: #f5f5f5; font: inherit; }
+.demo-live button { padding: 10px 16px; border: 1px solid #8fdcb0; border-radius: 8px; background: #8fdcb0; color: #06070b; font: inherit; font-weight: 600; cursor: pointer; }
+.demo-live button:disabled { opacity: .65; }
+.demo-live .demo-secondary { border-color: #454950; background: transparent; color: #f5f5f5; }
+.demo-result { margin-top: 16px; padding-top: 12px; border-top: 1px solid #282a31; }
+.demo-address { overflow-wrap: anywhere; }
+.demo-command { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 8px; background: #15171c; }
+@media (max-width: 640px) { .demo-steps { grid-template-columns: minmax(0, 1fr); } .demo-form { flex-wrap: wrap; } .demo-form input { flex-basis: 100%; } }
 .onboard .frame { display: grid; grid-template-columns: 170px minmax(0, 1fr) 320px; gap: clamp(20px, 3vw, 44px); max-width: 1180px; margin: clamp(28px, 7vh, 72px) auto 0; align-items: start; }
 .onboard .steps { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .onboard .steps button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: #6f6f78; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }

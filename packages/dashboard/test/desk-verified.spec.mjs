@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { buildFundedDesk } from '../../decision/funded-desk.mjs';
 
 const position = JSON.parse(readFileSync(new URL('./fixtures/robinhood-position.json', import.meta.url), 'utf8'));
+const saucerswap = JSON.parse(readFileSync(new URL('./fixtures/saucerswap-position.json', import.meta.url), 'utf8'));
 const now = new Date().toISOString();
 const event = (id, at, type, actor, decisionId, payload, extra = {}) => ({
   id, at, type, actor, decisionId, owner: '0.0.11720073', network: 'hedera:testnet',
@@ -68,6 +69,72 @@ async function mockVerified(page, body = snapshot()) {
 
   await page.route('**/api/desk/decisions**', (route) => route.fulfill({ json: { status: 'ok', owner: body.owner, decisions: [] } }));
 }
+
+test('funding entry shows the Sepolia LP alongside the other funded positions without starting simulation', async ({ page }) => {
+  const body = snapshot();
+  const ethereum = {
+    status: 'live',
+    network: { name: 'Ethereum Sepolia', chainId: '11155111' },
+    position: { tokenId: '235356', feeTier: '0.05%' },
+    amounts: [
+      { label: 'Pool test USDC', address: '0x768f42455a2d082e23ceef7d51e5787c82d67a39', formatted: '0.1' },
+      { label: 'WETH', address: '0xfff9976782d46cc05630d1f6ebab18b2324d6b14', formatted: '0.499999' },
+    ],
+    evidence: { mint: 'https://sepolia.etherscan.io/tx/example', pool: 'https://app.uniswap.org/explore/pools/ethereum_sepolia/example' },
+    mint: { finalized: true },
+  };
+  const transaction = `0x${'42'.repeat(32)}`;
+  const demoPosition = {
+    status: 'live', vault: '0.0.11721194', pair: 'mmrUSDC / mmrUSD',
+    asOf: { block: '43961000' }, positions: [{ serial: '512', transaction, amounts: ['4.5', '4.25'], inRange: true }],
+  };
+  body.chain.fundedDesk = buildFundedDesk({ robinhood: position, saucerswap, ethereum, demoPosition });
+  await mockVerified(page, body);
+  const requests = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/')) requests.push({ method: request.method(), path });
+  });
+  await page.goto('/onboard');
+  await expect(page.getByRole('heading', { name: 'Funded testnet desk' })).toBeVisible();
+  await expect(page.getByRole('slider')).toHaveCount(0);
+  await page.getByRole('link', { name: 'View funded positions' }).click();
+  await expect(page.getByRole('tab', { name: 'Funded desk', selected: true })).toBeVisible();
+  await expect(page.getByTestId('funded-desk')).toContainText('Robinhood Chain testnet');
+  await expect(page.getByTestId('funded-desk')).toContainText('SaucerSwap');
+  const sepolia = page.getByTestId('desk-venue-ethereum');
+  await expect(sepolia).toContainText('Ethereum Sepolia');
+  await expect(sepolia).toContainText('#235356');
+  await expect(sepolia).toContainText('0.499999');
+  await expect(sepolia.getByRole('link', { name: 'Sepolia mint' })).toHaveAttribute('href', ethereum.evidence.mint);
+  const demoVault = page.getByTestId('desk-demo-vault');
+  await expect(demoVault).toContainText('#512');
+  await expect(demoVault).toContainText('4.25');
+  await expect(demoVault.getByRole('link', { name: 'Vault mint receipt' })).toHaveAttribute('href', `https://hashscan.io/testnet/transaction/${transaction}`);
+  await expect(page.getByTestId('funded-desk-value')).toHaveText('10.004487 USD stable');
+  expect(requests.map(({ path }) => path)).not.toContain('/api/desk/market');
+  expect(requests.every(({ method }) => method === 'GET')).toBe(true);
+});
+
+test('simulation customization and quick reset only save virtual capital', async ({ page }) => {
+  await mockVerified(page);
+  const readSetup = () => page.evaluate(() => JSON.parse(localStorage.getItem('makermind.setup.v1')));
+  await page.goto('/onboard');
+  await page.getByRole('button', { name: 'Customize setup' }).click();
+  await page.getByRole('button', { name: '50,000', exact: true }).click();
+  await page.getByRole('button', { name: 'Review' }).click();
+  await expect(page.getByText('50,000 mUSD', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Start simulation' }).click();
+  await expect(page.getByTestId('source-simulated')).toHaveClass(/on/);
+  expect(await readSetup()).toMatchObject({ source: 'simulation', capital: 50_000 });
+
+  await page.getByRole('link', { name: 'Setup', exact: true }).click();
+  await page.getByRole('button', { name: 'Start simulation' }).click();
+  await expect(page.getByTestId('source-simulated')).toHaveClass(/on/);
+  const reset = await readSetup();
+  expect(reset).toMatchObject({ source: 'simulation', capital: 1_000, goal: 'balanced', rules: [] });
+  expect(reset).not.toHaveProperty('vault');
+});
 
 test('verified mode is a separate source and never relabels the funded position', async ({ page }) => {
   await mockVerified(page);
@@ -162,7 +229,6 @@ test('pausing playback does not revoke the vault and a stale block keeps its tim
 });
 
 test('verified mode exposes the SaucerSwap position and the funded desk total', async ({ page }) => {
-  const saucerswap = JSON.parse(readFileSync(new URL('./fixtures/saucerswap-position.json', import.meta.url), 'utf8'));
   const current = snapshot();
   await mockVerified(page, { ...current, chain: { ...current.chain, saucerswapPosition: saucerswap,
     fundedDesk: buildFundedDesk({ robinhood: position, saucerswap }) } });

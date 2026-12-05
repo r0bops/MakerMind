@@ -8,6 +8,7 @@ const STATUS = {
   live: { label: 'LIVE', tone: 'good' },
   empty: { label: 'NO LIQUIDITY', tone: '' },
   cached: { label: 'CACHED', tone: 'warn' },
+  indexing: { label: 'INDEXING', tone: 'warn' },
   partial: { label: 'PARTIAL', tone: 'warn' },
   'not-configured': { label: 'NO POSITION', tone: '' },
   unavailable: { label: 'UNAVAILABLE', tone: 'bad' },
@@ -306,6 +307,22 @@ export function SaucerswapPosition({ position }) {
 }
 
 function VenueRow({ venue }) {
+  if (venue.network?.chainId === '11155111') {
+    return <div className="desk-venue" data-testid="desk-venue-ethereum">
+      <div className="desk-venue-head"><b>{venue.label}</b><DeskBadge status={venue.status} /></div>
+      <div className="desk-venue-body">
+        {venue.position && <span>Position <b>#{venue.position.tokenId} · {venue.position.feeTier} fee</b></span>}
+        {venue.amounts?.map((amount) => <span key={amount.address}>{amount.label} <b>{amount.formatted}</b></span>)}
+        {venue.asOf && <span>Block <b>{venue.asOf.block}</b></span>}
+        {venue.mint && <span>Mint <b>{venue.mint.finalized ? 'Finalized' : 'Awaiting finality'}</b></span>}
+      </div>
+      {venue.reason && <p className="position-note">{venue.reason}</p>}
+      <div className="position-links">
+        <a href={venue.evidence?.mint} target="_blank" rel="noreferrer">Sepolia mint ↗</a>
+        <a href={venue.evidence?.pool} target="_blank" rel="noreferrer">Uniswap pool ↗</a>
+      </div>
+    </div>;
+  }
   const costs = venue.costs;
   return <div className="desk-venue" data-testid={`desk-venue-${venue.id}`}>
     <div className="desk-venue-head"><b>{venue.label}</b><DeskBadge status={venue.status} /></div>
@@ -321,19 +338,46 @@ function VenueRow({ venue }) {
   </div>;
 }
 
+function DemoVaultPosition({ snapshot }) {
+  const { status, positions, asOf } = snapshot;
+  return <div className="desk-venue" data-testid="desk-demo-vault">
+    <div className="desk-venue-head"><b>SaucerSwap demo vault · {snapshot.pair}</b><DeskBadge status={status} /></div>
+    {positions.map((position) => <div key={position.serial}>
+      <div className="desk-venue-body">
+        <span>Position <b>#{position.serial}</b></span>
+        <span>mmrUSDC <b>{position.amounts[0]}</b></span>
+        <span>mmrUSD <b>{position.amounts[1]}</b></span>
+        <span>Range <b>{position.inRange ? 'In range' : 'Out of range'}</b></span>
+      </div>
+      {position.transaction && <div className="position-links">
+        <a href={`https://hashscan.io/testnet/transaction/${position.transaction}`} target="_blank" rel="noreferrer">Vault mint receipt ↗</a>
+      </div>}
+    </div>)}
+    {status === 'empty' && <p className="position-note">Ready for the next demo mint.</p>}
+    {status === 'indexing' && <p className="position-note">Waiting for Mirror Node to confirm NFT custody.</p>}
+    {status === 'unavailable' && <p className="position-note">The demo vault could not be read.</p>}
+    {asOf && <div className="desk-venue-body"><span>Hedera block <b>{asOf.block}</b></span></div>}
+    <div className="position-links">
+      <a href={`https://hashscan.io/testnet/contract/${snapshot.vault}`} target="_blank" rel="noreferrer">Owner vault ↗</a>
+      {status === 'empty' && <a href="/demo/funding">Review funding</a>}
+    </div>
+  </div>;
+}
+
 export function FundedDesk({ desk }) {
   if (!desk) {
     return <figure className="chartcard positioncard" data-testid="funded-desk">
       <figcaption><b>Funded desk · live testnet only</b><Info>The desk total is built from the funded on-chain positions, separate from the simulation.</Info><em className="position-badge">READING</em></figcaption>
-      <p className="position-wait">Reading the funded Robinhood and SaucerSwap positions…</p>
+      <p className="position-wait">Reading the funded testnet positions…</p>
     </figure>;
   }
   const total = desk.total;
   const difference = total?.differenceRaw;
+  const fundedCount = desk.venues.filter(({ status }) => status === 'live' || status === 'cached').length;
   return <figure className="chartcard positioncard" data-testid="funded-desk">
     <figcaption>
       <b>Funded desk · live testnet only</b>
-      <Info>Only the funded on-chain positions are summed. Simulated desk-engine balances are excluded. The combined stable total uses USDC and USDG at par while keeping each native quote visible.</Info>
+      <Info>The combined total uses the Robinhood and reported SaucerSwap stable units at par. Sepolia and the Hedera demo vault show their balances in native pool token units.</Info>
       <DeskBadge status={desk.status} />
     </figcaption>
 
@@ -341,12 +385,11 @@ export function FundedDesk({ desk }) {
       <span>Status <b data-testid="funded-desk-status">{desk.status}</b></span>
       <span>Source <b>live testnet reads</b></span>
       <span>Simulated balances <b>excluded</b></span>
-      <span>Venues <b>2 funded</b></span>
-      <span>Ethereum <b>not configured</b></span>
+      <span>Venues <b>{fundedCount} funded</b></span>
     </div>
 
     <div className="position-grid desk-total-grid">
-      <div><span>Desk value</span><b data-testid="funded-desk-value">{total?.valueRaw == null ? '—' : stable(total.valueRaw)}</b><small>LP principal + collected proceeds + fees</small></div>
+      <div><span>Combined value</span><b data-testid="funded-desk-value">{total?.valueRaw == null ? '—' : stable(total.valueRaw)}</b><small>Robinhood and SaucerSwap · principal + proceeds + fees</small></div>
       <div><span>Hold benchmark</span><b data-testid="funded-desk-hold">{total?.holdRaw == null ? '—' : stable(total.holdRaw)}</b><small>Same opening baskets held</small></div>
       <div><span>Difference vs hold</span><b className={difference == null ? '' : BigInt(difference) < 0n ? 'loss' : 'gain'} data-testid="funded-desk-difference">{total?.differenceRaw == null ? '—' : stable(total.differenceRaw)}</b><small>{total?.differencePct == null ? '—' : `${pct(total.differencePct)} · gross of gas`}</small></div>
       <div><span>Uncollected fees</span><b data-testid="funded-desk-fees">{total?.feesRaw == null ? '—' : stable(total.feesRaw)}</b><small>Each venue's fee read adds once</small></div>
@@ -354,6 +397,7 @@ export function FundedDesk({ desk }) {
 
     <div className="desk-venues">
       {desk.venues.map((venue) => <VenueRow key={venue.id} venue={venue} />)}
+      {desk.demoPosition && <DemoVaultPosition snapshot={desk.demoPosition} />}
     </div>
 
     <div className="position-costs" data-testid="funded-desk-costs">

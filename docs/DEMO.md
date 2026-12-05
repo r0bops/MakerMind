@@ -6,6 +6,18 @@ The order of the demo and the screen layout are in [DEMO_FLOW.md](DEMO_FLOW.md),
 
 Facts below were checked on 4 December 2026. Anything marked *(verify)* has not been confirmed first-hand.
 
+## Verified testnet walkthrough
+
+Open `/onboard` and choose **Open testnet demo**. The walkthrough verifies the first trader swap and liquidity reduction of the public Hedera depeg rehearsal. It links the proposal and risk verdict to HCS and checks the owner approval and restricted execution against the same terms. Historical prices drove this run. The swap and reduction settled on Hedera testnet.
+
+**Verify another testnet swap** accepts a hash from the allowlisted SaucerSwap test pool. It verifies the router, successful receipt and exchange amounts before showing a preview. An independent reference is required before a new swap can authorize a reduction. The demo pair uses mock tokens.
+
+**Make a testnet swap** opens the same pool for the pre-funded trader `0.0.11721056`. The trader approves and swaps exactly 0.5 mmrUSDC. The router quote sets the minimum output with 2% slippage. After settlement, the page links the transaction directly to the verification and risk preview.
+
+**Fund the Hedera demo vault** opens the live setup for vault `0.0.11721194`. The existing LP owner signs the heartbeat, exact allowances and one mint approval for up to 5 mmrUSDC and 5 mmrUSD. The page recovers the active owner approval from Hedera after a reload. The restricted executor, `0.0.11719995`, can review the exact payable mint in their wallet or run the displayed local command. The checks bind the mint to the owner approval, live heartbeat, caps, and allowances. The team's existing testnet funding account is `0.0.10434865`.
+
+**View funded positions** reads the demo vault's current SaucerSwap NFT custody, liquidity, and pool price at one Hedera block. The position uses native mock token balances alongside the desk's stable-unit total. If the Mirror Node index lags the chain, funding waits for custody confirmation before offering another mint.
+
 ## 1. What it shows
 
 Four capabilities, on one dashboard:

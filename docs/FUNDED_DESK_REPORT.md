@@ -6,6 +6,7 @@ The desk shows three separate views on `/desk`:
 
 - **Funded USDG/TSLA** — Uniswap v4 NFT `1103185` on Robinhood Chain testnet.
 - **Funded SaucerSwap** — SaucerSwap V2 NFT serial `493` in vault `0.0.11721019` on Hedera testnet.
+- **Funded Sepolia** — Uniswap v3 NFT `235356` in the 0.05% WETH and pool test USDC market on Ethereum Sepolia.
 - **Funded desk** — the combined live testnet total, with simulated balances excluded.
 
 ## SaucerSwap public inputs
@@ -77,6 +78,12 @@ The Robinhood read is unchanged and documented in the [USDG/TSLA report](DESK_PO
 
 Gas is `9897400000000` wei / `0.000009897400000000` ETH across five receipts. No ETH→USDG conversion is configured.
 
+## Ethereum Sepolia
+
+The owner minted Uniswap v3 NFT `235356` on Ethereum Sepolia (chain ID `11155111`). The same transaction initialized the pool and deposited `0.100002` pool test USDC and `0.499999486950597461` WETH. The pool token labeled USDC is deployed at `0x768F42455A2D082E23ceeF7d51e5787C82d67a39`. Circle's Sepolia faucet uses a separate contract. [Mint receipt](https://sepolia.etherscan.io/tx/0xd8dbadfba33566fc0fe5170ec0c8421b30a1665070922c00cecd13b0c51db457) · [Pool](https://app.uniswap.org/explore/pools/ethereum_sepolia/0x12c9Dd87e0194EDD8D54547E0447E4bC38e87F9E) · [Circle testnet tokens](https://developers.circle.com/stablecoins/usdc-contract-addresses#testnet)
+
+The desk verifies the receipt and pool, matches the current NFT owner and reads the liquidity and token amounts at one block. It displays the two token amounts and reports the mint's finality against the RPC's finalized block. `MAKERMIND_SEPOLIA_RPC_URL` can override the public Sepolia RPC.
+
 ## Desk total
 
 The funded desk total only sums the live funded positions. It does **not** include the simulated desk-engine balances. Since the two funded venues quote in USDC and USDG, the combined total uses those stablecoins at par and keeps every native quote visible.
@@ -85,10 +92,10 @@ The funded desk total only sums the live funded positions. It does **not** inclu
 | --- | ---: | ---: | ---: | --- |
 | Robinhood | `0.004489` USDG | `0.004489` USDG | `0.000000` USDG | `0.000009897400000000` ETH |
 | SaucerSwap | `9.999998` USDC | `10.000000` USDC | `-0.000002` USDC | `1.59033672` HBAR |
-| Ethereum | not configured | — | — | — |
+| Ethereum Sepolia | See per-token amounts | — | — | — |
 | **Desk** | **`10.004487` USD stable** | **`10.004489` USD stable** | **`-0.000002` USD stable** | native only |
 
-The desk total excludes Ethereum because there is no funded MakerMind position on Ethereum mainnet in the checked-in evidence. It contributes no value and is marked `not-configured`; it is not silently treated as zero.
+The Sepolia position is reported in pool token units because the pool test USDC has no conversion into the combined stable-unit total.
 
 The par conversion is explicit:
 
@@ -99,7 +106,7 @@ The par conversion is explicit:
 
 ### Sample API result
 
-`GET /api/desk/chain?asset=nvda` now returns `robinhoodPosition`, `saucerswapPosition` and `fundedDesk` alongside the preserved legacy `position` field.
+`GET /api/desk/chain?asset=nvda` returns `robinhoodPosition`, `saucerswapPosition`, `sepoliaPosition` and `fundedDesk` alongside the legacy `position` field. The example below predates the Sepolia mint.
 
 ```json
 {
@@ -170,7 +177,7 @@ The script reads both venues, prints the native and combined values, and does no
 
 ## Remaining for issue #44
 
-- **Ethereum:** a funded MakerMind position on Ethereum mainnet, or an explicit owner decision that no Ethereum position is in scope. The mainnet ETH run is tracked in [#43](https://github.com/r0bops/MakerMind/issues/43); until it exists, the desk reader will not invent one.
+- **Ethereum mainnet:** a funded MakerMind mainnet position remains a separate milestone in [#43](https://github.com/r0bops/MakerMind/issues/43).
 - **Net costs:** time-aligned ETH→USDG and HBAR→USDC conversions. Native costs are shown; net performance is still missing.
 - **Venue UI checks:** a comparable-block SaucerSwap/Robinhood UI observation if an operator interface becomes available. The independent contract reads and receipts remain the check.
 - **More venue-specific flows:** new collections, liquidity changes or external transfers need their own accounting. The current observations reconcile the known reduction, collection and withdrawal.

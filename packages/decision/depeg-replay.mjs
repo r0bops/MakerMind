@@ -1,5 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import market from './fixtures/usdc-depeg-kraken-2023-03.json' with { type: 'json' };
+import warning from './fixtures/usdc-depeg-warnings-2023-03.json' with { type: 'json' };
 import { parsePrice, positionAmounts, sqrtPriceFor } from './pool-price.mjs';
 
 const USD_PRICE_SCALE = 100_000_000n;
@@ -61,9 +62,6 @@ export function replayDepeg(points, policy) {
 }
 
 export function depegFixture() {
-  const read = (name) => JSON.parse(readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8'));
-  const market = read('usdc-depeg-kraken-2023-03.json');
-  const warning = read('usdc-depeg-warnings-2023-03.json');
   if (market.id !== warning.marketFixture) throw new Error('Depeg warnings belong to another market fixture');
   const points = market.points.concat(warning.points).sort((a, b) => a.tradeAtUnixNs.localeCompare(b.tradeAtUnixNs));
   return { points, policy: warning.policy };
