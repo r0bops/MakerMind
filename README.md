@@ -168,6 +168,17 @@ On SaucerSwap the desk has two ways to trade, and it picks one for each action:
 
 The Quant puts all three on one scale: expected cost, including the chance a resting order never fills. In calm markets resting an order is cheapest. In fast markets the desk swaps straight away. An exit triggered by a warning never waits on the book. On Robinhood Chain and Ethereum the desk trades through Uniswap pools only. [Order book economics](docs/ORDERBOOK_ECONOMICS.md) · [Moving between venues](docs/VENUE_SHIFT.md)
 
+### Why Uniswap
+
+Uniswap is the primary market for the people MakerMind serves.
+
+- **It is where independent LPs already are.** Uniswap is one of the largest venues for liquidity providers, and concentrated liquidity, the model that makes active management worth doing, started there.
+- **Bootstrapped protocols launch their markets on it.** A new token's first pool is usually a Uniswap pool, and many DeFi protocols are built directly on top of it. Those teams are the ones who cannot afford a market maker.
+- **It is the venue for tokenised stocks on Robinhood Chain.** That is one of the three markets we built MakerMind for.
+- **The same maths carries across venues.** SaucerSwap's pools use the same concentrated liquidity model, so one scoring engine covers every venue on the desk.
+
+A desk that could not run on Uniswap would miss most of its users. So Uniswap is the first venue MakerMind supports, on two chains, with a third planned.
+
 ### How we use Uniswap
 
 MakerMind is entered in the Uniswap Foundation track. This repository is public and open source, our developer feedback is in [FEEDBACK.md](FEEDBACK.md), and that file is linked in our submission to the [Uniswap Developer Feedback Form](https://developers.uniswap.org/hackathon-feedback).
