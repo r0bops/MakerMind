@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Check our Uniswap code against the official Uniswap SDKs.
 //   npm run uniswap:sdk-check
-// 1. Re-encode the mint of NFT 1103185 with @uniswap/v4-sdk and compare it with
-//    our own encoding and with the calldata of the real transaction, read live
-//    from Robinhood Chain testnet (falls back to the recorded calldata offline).
+// 1. Build the mint of NFT 1103185 through the execution path, which uses
+//    @uniswap/v4-sdk, and compare it with the calldata of the real transaction,
+//    read live from Robinhood Chain testnet (recorded calldata when offline).
 // 2. Compare our tick and amount maths with @uniswap/v3-sdk across the tick range.
 import { readFileSync } from 'node:fs';
 import { positionAmountsAt, sqrtRatioAtTick } from './uniswap-math.mjs';
@@ -42,9 +42,9 @@ for (let tick = tickLower - 120; tick <= tickUpper + 120; tick += 60) {
   }
 }
 const report = {
-  mint: { transaction: recorded.hash, source, sdkEqualsOurEncoding: same(sdk, ours), sdkEqualsOnChainCalldata: same(sdk, onChain) },
+  mint: { transaction: recorded.hash, source, executionPathUsesSdk: same(sdk, ours), sdkEqualsOnChainCalldata: same(sdk, onChain) },
   tickMaths: { checked: ticks, mismatches: tickMismatches },
   amountMaths: { checked: amounts, mismatches: amountMismatches },
 };
 console.log(JSON.stringify(report, null, 2));
-if (!report.mint.sdkEqualsOurEncoding || !report.mint.sdkEqualsOnChainCalldata || tickMismatches || amountMismatches) process.exit(1);
+if (!report.mint.executionPathUsesSdk || !report.mint.sdkEqualsOnChainCalldata || tickMismatches || amountMismatches) process.exit(1);

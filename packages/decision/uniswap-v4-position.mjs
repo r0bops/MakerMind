@@ -1,4 +1,5 @@
 import { AbiCoder, Interface, ZeroAddress, getAddress, keccak256, toQuantity } from 'ethers';
+import { sdkMintCalldata } from './uniswap-sdk.mjs';
 
 export const robinhoodPool = Object.freeze({
   chainId: 46630n,
@@ -6,6 +7,7 @@ export const robinhoodPool = Object.freeze({
   poolManager: '0x8366a39cc670b4001a1121b8f6a443a643e40951',
   permit2: '0x000000000022d473030f116ddee9f6b43ac78ba3',
   key: Object.freeze(['0x7e955252e15c84f5768b83c41a71f9eba181802f', '0xc9f9c86933092bbbfff3ccb4b105a4a94bf3bd4e', 3000, 60, ZeroAddress]),
+  decimals: Object.freeze([6, 18]), // USDG, TSLA
   id: '0x38f88da1f16ec1ddafcb2be5b3a0ee82ea9944da87a009e9b5e6fbfb94ba384b',
 });
 
@@ -28,7 +30,6 @@ const permit = new Interface(['function approve(address token,address spender,ui
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const comparable = (address) => getAddress(address).toLowerCase();
 const UINT128_MAX = 2n ** 128n - 1n;
-const MINT_AND_SETTLE_PAIR = '0x020d';
 
 export async function robinhoodTestnetRpc(method, params) {
   const endpoint = process.env.MAKERMIND_RHC_RPC_URL ?? 'https://rpc.testnet.chain.robinhood.com';
@@ -75,10 +76,9 @@ export function prepareUniswapMint({ owner, tickLower, tickUpper, liquidity, cap
     tickLower >= -887272 && tickUpper <= 887272 && tickLower % spacing === 0 && tickUpper % spacing === 0 &&
     size > 0n && size <= UINT128_MAX && spend.length === 2 && spend.every((amount) => amount > 0n && amount <= UINT128_MAX) &&
     Number.isSafeInteger(deadline) && deadline > 0 && deadline < 2 ** 48, 'Invalid Uniswap mint terms');
-  const mint = abi.encode([poolKey, 'int24', 'int24', 'uint256', 'uint128', 'uint128', 'address', 'bytes'],
-    [robinhoodPool.key, tickLower, tickUpper, size, ...spend, account, '0x']);
-  const settle = abi.encode(['address', 'address'], [currency0, currency1]);
-  const data = position.encodeFunctionData('modifyLiquidities', [abi.encode(['bytes', 'bytes[]'], [MINT_AND_SETTLE_PAIR, [mint, settle]]), deadline]);
+  // The mint-and-settle call is built by the Uniswap v4 SDK's position planner.
+  const data = sdkMintCalldata({ chainId: robinhoodPool.chainId, key: robinhoodPool.key, decimals: robinhoodPool.decimals,
+    owner: account, tickLower, tickUpper, liquidity: size, caps: spend, deadline });
   const approvals = [currency0, currency1].flatMap((currency, i) => [
     { to: currency, data: token.encodeFunctionData('approve', [robinhoodPool.permit2, spend[i]]) },
     { to: robinhoodPool.permit2, data: permit.encodeFunctionData('approve', [currency, robinhoodPool.manager, spend[i], deadline]) },
