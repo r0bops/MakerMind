@@ -39,14 +39,10 @@ const LIMITS = [
     why: 'The most the Analyst may spend buying forecasts. A reading costs 0.005 HBAR, so 0.25 HBAR buys 50 readings. When it runs out the desk falls back to its own free estimate.' },
 ];
 const STEPS = ['Capital', 'Asset', 'Venues', 'Goal', 'Rules', 'Agents', 'Review'];
-const DEFAULT_CAPITAL = 1_000;
 const DEFAULT_ASSET = 'nvda';
 const DEFAULT_GOAL = 'balanced';
 const DEFAULT_APPROVAL = { mode: 'auto', ask: [] };
-const money = (value) => Math.round(value).toLocaleString('en-US');
 const tokenAmount = (value) => value.toLocaleString('en-US', { maximumFractionDigits: 6 });
-const toSlider = (value) => Math.log10(value / 1000) / 3 * 100;
-const fromSlider = (position) => { const raw = 1000 * 10 ** (position / 100 * 3); const unit = raw < 10_000 ? 500 : raw < 100_000 ? 5_000 : 50_000; return Math.round(raw / unit) * unit; };
 
 // A number field that lets you type freely and applies the value, clamped, when you finish.
 function Num({ value, min, max, step, label, onCommit }) {
@@ -65,40 +61,16 @@ function launchSimulation(config) {
   window.location.href = `/desk?scenario=quiet&asset=${config.asset}`;
 }
 
-export default function Onboard({ simulation = false, providedWallet = null, quantHash = null, quantCommit = null }) {
+export default function Onboard({ providedWallet = null, quantHash = null, quantCommit = null }) {
   const [savedWallet, setSavedWallet] = useState(false);
   useEffect(() => {
     try { setSavedWallet(!!localStorage.getItem('makermind.judge.last')); } catch { /* Storage is optional for the demo. */ }
   }, []);
-  const [customizing, setCustomizing] = useState(false);
-  const restartSimulation = () => launchSimulation({
-    capital: DEFAULT_CAPITAL,
-    asset: DEFAULT_ASSET,
-    shares: Object.fromEntries(VENUES.map(({ id, share }) => [id, share])),
-    goal: DEFAULT_GOAL,
-    guardrail: GUARDRAILS[DEFAULT_GOAL],
-    approval: DEFAULT_APPROVAL,
-    rules: [],
-  });
-
   return <main className={`onboard ${fonts}`}>
     <header><Logo size={22} /><PoweredByHedera /></header>
-    {customizing || providedWallet
-      ? <SimulationSetup providedWallet={providedWallet} quantHash={quantHash} quantCommit={quantCommit} onBack={() => setCustomizing(false)} />
-      : simulation ? <section className="desk-entry" aria-labelledby="simulation-title">
-        <h1 id="simulation-title">Simulation setup</h1>
-        <div className="entry-simulation">
-          <div>
-            <h2>Simulation</h2>
-            <p>Each quick start resets to {money(DEFAULT_CAPITAL)} in virtual capital with balanced guardrails.</p>
-          </div>
-          <div className="entry-actions">
-            <button type="button" onClick={restartSimulation}>Start simulation</button>
-            <button type="button" className="entry-customize" onClick={() => setCustomizing(true)}>Customize setup</button>
-          </div>
-        </div>
-        <a className="entry-vault" href="/onboard">Choose a wallet</a>
-      </section> : <section className="desk-entry" aria-labelledby="desk-entry-title">
+    {providedWallet
+      ? <TemplateWalkthrough providedWallet={providedWallet} quantHash={quantHash} quantCommit={quantCommit} />
+      : <section className="desk-entry" aria-labelledby="desk-entry-title">
         <h1 id="desk-entry-title">Choose your wallet</h1>
         <div className="entry-funded">
           <div><h2>Demo wallet</h2><p>Explore the team’s funded testnet positions and agent activity.</p></div>
@@ -113,21 +85,19 @@ export default function Onboard({ simulation = false, providedWallet = null, qua
   </main>;
 }
 
-function SimulationSetup({ providedWallet, quantHash, quantCommit, onBack }) {
-  const [step, setStep] = useState(providedWallet ? -1 : 0);
+function TemplateWalkthrough({ providedWallet, quantHash, quantCommit }) {
+  const [step, setStep] = useState(-1);
   const [checkingWallet, setCheckingWallet] = useState(false);
   const [walletError, setWalletError] = useState('');
   const [hbarBalance, setHbarBalance] = useState(null);
   const [balances, setBalances] = useState([]);
   const [tokenIndex, setTokenIndex] = useState(0);
   const [allocationPercent, setAllocationPercent] = useState(100);
-  const [customCapital, setCapital] = useState(DEFAULT_CAPITAL);
-  const fundingToken = providedWallet?.fundingTokens[tokenIndex];
+  const fundingToken = providedWallet.fundingTokens[tokenIndex];
   const walletBalanceRaw = balances[tokenIndex] ?? 0;
-  const tokenScale = fundingToken ? 10 ** fundingToken.decimals : 1;
+  const tokenScale = 10 ** fundingToken.decimals;
   const walletBalance = walletBalanceRaw / tokenScale;
-  const capital = providedWallet ? Number(BigInt(walletBalanceRaw) * BigInt(allocationPercent) / 100n) / tokenScale : customCapital;
-  const formatCapital = providedWallet ? tokenAmount : money;
+  const capital = Number(BigInt(walletBalanceRaw) * BigInt(allocationPercent) / 100n) / tokenScale;
   const [asset, setAsset] = useState(DEFAULT_ASSET);
   const [picked, setPicked] = useState(VENUES.map(({ id }) => id));
   const [goal, setGoal] = useState(DEFAULT_GOAL);
@@ -203,22 +173,17 @@ function SimulationSetup({ providedWallet, quantHash, quantCommit, onBack }) {
 
   return <div className="frame">
       <ol className="steps">{STEPS.map((name, index) => <li key={name} className={index === step ? 'on' : index < step ? 'done' : ''}>
-        <button type="button" disabled={providedWallet && index > 0 && capital === 0} onClick={() => setStep(index)}><i>{index + 1}</i>{name}</button></li>)}</ol>
+        <button type="button" disabled={index > 0 && capital === 0} onClick={() => setStep(index)}><i>{index + 1}</i>{name}</button></li>)}</ol>
 
       <section className="panel">
         {step === 0 && <>
           <h1>Simulated capital</h1>
-          <p className="figure">{formatCapital(capital)} <small>{providedWallet ? `testnet ${fundingToken.symbol}` : unit}</small></p>
-          {providedWallet ? <>
-            <label>Funding token <select aria-label="Funding token" value={tokenIndex} onChange={(event) => { setTokenIndex(Number(event.target.value)); setAllocationPercent(100); }}>
-              {providedWallet.fundingTokens.map((token, index) => <option key={token.id} value={index} disabled={!balances[index]}>{token.symbol}{token.symbol === 'mmrUSD' ? ' (demo token)' : ''} · {tokenAmount(balances[index] / 10 ** token.decimals)} available</option>)}
-            </select></label>
-            <p>Available at setup: {tokenAmount(walletBalance)} testnet {fundingToken.symbol}. Each selected token gives you one virtual {unit} for this scenario.</p>
-            <div className="picks wrap">{[25, 50, 75, 100].map((percent) => <button type="button" key={percent} aria-pressed={allocationPercent === percent} className={allocationPercent === percent ? 'on' : ''} onClick={() => setAllocationPercent(percent)}>{percent}%</button>)}</div>
-          </> : <>
-          <input className="range" type="range" min="0" max="100" step="0.5" value={toSlider(capital)} onChange={(event) => setCapital(fromSlider(Number(event.target.value)))} aria-label="Simulated capital" />
-          <div className="picks wrap">{[5_000, 10_000, 50_000, 100_000, 500_000].map((value) => <button type="button" key={value} className={capital === value ? 'on' : ''} onClick={() => setCapital(value)}>{money(value)}</button>)}</div>
-          </>}
+          <p className="figure">{tokenAmount(capital)} <small>testnet {fundingToken.symbol}</small></p>
+          <label>Funding token <select aria-label="Funding token" value={tokenIndex} onChange={(event) => { setTokenIndex(Number(event.target.value)); setAllocationPercent(100); }}>
+            {providedWallet.fundingTokens.map((token, index) => <option key={token.id} value={index} disabled={!balances[index]}>{token.symbol}{token.symbol === 'mmrUSD' ? ' (demo token)' : ''} · {tokenAmount(balances[index] / 10 ** token.decimals)} available</option>)}
+          </select></label>
+          <p>Available at setup: {tokenAmount(walletBalance)} testnet {fundingToken.symbol}. Each selected token gives you one virtual {unit} for this scenario.</p>
+          <div className="picks wrap">{[25, 50, 75, 100].map((percent) => <button type="button" key={percent} aria-pressed={allocationPercent === percent} className={allocationPercent === percent ? 'on' : ''} onClick={() => setAllocationPercent(percent)}>{percent}%</button>)}</div>
         </>}
         {step === 1 && <>
           <h1>Which asset? <Info>The pair the desk provides liquidity for. One side is the asset, the other is a dollar token.</Info></h1>
@@ -228,7 +193,7 @@ function SimulationSetup({ providedWallet, quantHash, quantCommit, onBack }) {
         {step === 2 && <>
           <h1>Which venues? <Info>The simulation allocates your virtual capital across the selected venues. Pick at least one.</Info></h1>
           <div className="cards three">{VENUES.map((venue) => <button type="button" key={venue.id} className={picked.includes(venue.id) ? 'on' : ''} onClick={() => toggleVenue(venue.id)} style={{ '--venue': VENUE_COLOR[venue.id] }}>
-            <img src={venue.logo} alt="" /><b>{venue.name}</b><span>{venue.chain}</span><small>{picked.includes(venue.id) ? `${formatCapital(capital * shares[venue.id])} ${unit} to start` : 'Not used'}</small></button>)}</div>
+            <img src={venue.logo} alt="" /><b>{venue.name}</b><span>{venue.chain}</span><small>{picked.includes(venue.id) ? `${tokenAmount(capital * shares[venue.id])} ${unit} to start` : 'Not used'}</small></button>)}</div>
         </>}
         {step === 3 && <>
           <h1>What matters most? <Info>This sets your starting limits. You can change any of them in the next step.</Info></h1>
@@ -271,9 +236,9 @@ function SimulationSetup({ providedWallet, quantHash, quantCommit, onBack }) {
         {last && <>
           <h1>Review simulation</h1>
           <dl className="review">
-            {providedWallet && <div><dt>Demo wallet · Hedera testnet</dt><dd>{providedWallet.account}</dd></div>}
-            {providedWallet && <div><dt>Wallet allocation</dt><dd>{allocationPercent}% of {tokenAmount(walletBalance)} testnet {fundingToken.symbol}</dd></div>}
-            <div><dt>Virtual capital</dt><dd>{formatCapital(capital)} {unit}</dd></div>
+            <div><dt>Demo wallet · Hedera testnet</dt><dd>{providedWallet.account}</dd></div>
+            <div><dt>Wallet allocation</dt><dd>{allocationPercent}% of {tokenAmount(walletBalance)} testnet {fundingToken.symbol}</dd></div>
+            <div><dt>Virtual capital</dt><dd>{tokenAmount(capital)} {unit}</dd></div>
             <div><dt>Asset</dt><dd>{ASSETS.find(({ id }) => id === asset).pair}</dd></div>
             <div><dt>Venues</dt><dd>{VENUES.filter(({ id }) => picked.includes(id)).map(({ name }) => name).join(', ')}</dd></div>
             <div><dt>Goal</dt><dd>{guardrail.label === 'Custom' ? `${GOALS.find(({ id }) => id === goal).title}, with your changes` : GOALS.find(({ id }) => id === goal).title}</dd></div>
@@ -281,18 +246,18 @@ function SimulationSetup({ providedWallet, quantHash, quantCommit, onBack }) {
           </dl>
         </>}
         <footer>
-          <button type="button" className="ghost" onClick={step === 0 && !providedWallet ? onBack : () => setStep(step - 1)}>Back</button>
-          {last ? <button type="button" className="primary" onClick={() => launchSimulation({ capital, asset, shares, goal, guardrail, approval, rules, ...(providedWallet && { demoWalletAccount: providedWallet.account, fundingSnapshot: { tokenId: fundingToken.id, symbol: fundingToken.symbol, available: walletBalance, allocationPercent } }) })}>Start simulation</button> : <button type="button" className="primary" disabled={capital === 0} onClick={() => setStep(step + 1)}>Continue</button>}
+          <button type="button" className="ghost" onClick={() => setStep(step - 1)}>Back</button>
+          {last ? <button type="button" className="primary" onClick={() => launchSimulation({ capital, asset, shares, goal, guardrail, approval, rules, demoWalletAccount: providedWallet.account, fundingSnapshot: { tokenId: fundingToken.id, symbol: fundingToken.symbol, available: walletBalance, allocationPercent } })}>Start simulation</button> : <button type="button" className="primary" disabled={capital === 0} onClick={() => setStep(step + 1)}>Continue</button>}
         </footer>
       </section>
 
       <aside className="summary" aria-label="Your desk so far">
         <h2>Your simulation</h2>
-        {providedWallet && <p>Demo wallet {providedWallet.account} · {hbarBalance} testnet HBAR</p>}
-        <p className="total">{formatCapital(capital)} <small>{unit} · {ASSETS.find(({ id }) => id === asset).pair}</small></p>
+        <p>Demo wallet {providedWallet.account} · {hbarBalance} testnet HBAR</p>
+        <p className="total">{tokenAmount(capital)} <small>{unit} · {ASSETS.find(({ id }) => id === asset).pair}</small></p>
         <div className="split">{VENUES.map((venue) => { const share = shares[venue.id] ?? 0;
           return <div key={venue.id} className={share ? '' : 'off'} style={{ '--venue': VENUE_COLOR[venue.id] }}>
-            <span><img src={venue.logo} alt="" />{venue.name}</span><div className="bar"><i style={{ width: `${share * 100}%` }} /></div><b>{share ? formatCapital(capital * share) : '—'}</b></div>; })}</div>
+            <span><img src={venue.logo} alt="" />{venue.name}</span><div className="bar"><i style={{ width: `${share * 100}%` }} /></div><b>{share ? tokenAmount(capital * share) : '—'}</b></div>; })}</div>
         <ul className="limits">{describeRules(guardrail, approval).map((line) => <li key={line}>{line}</li>)}</ul>
       </aside>
   </div>;

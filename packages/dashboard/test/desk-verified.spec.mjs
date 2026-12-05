@@ -180,25 +180,17 @@ test('the template walkthrough connects a demo wallet and launches the configure
   expect(setup.shares).not.toHaveProperty('robinhood');
 });
 
-test('simulation customization and quick reset only save virtual capital', async ({ page }) => {
+test('the desk offers scenarios directly and old setup links open the scenario picker', async ({ page }) => {
   await mockVerified(page);
-  const readSetup = () => page.evaluate(() => JSON.parse(localStorage.getItem('makermind.setup.v1')));
   await page.goto('/desk');
-  await page.getByRole('link', { name: 'Setup', exact: true }).click();
-  await page.getByRole('button', { name: 'Customize setup' }).click();
-  await page.getByRole('button', { name: '50,000', exact: true }).click();
-  await page.getByRole('button', { name: 'Review' }).click();
-  await expect(page.getByText('50,000 mUSD', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Start simulation' }).click();
-  await expect(page.getByRole('region', { name: 'Quiet market' })).toBeVisible();
-  expect(await readSetup()).toMatchObject({ source: 'simulation', capital: 50_000 });
-
-  await page.getByRole('link', { name: 'Setup', exact: true }).click();
-  await page.getByRole('button', { name: 'Start simulation' }).click();
-  await expect(page.getByRole('region', { name: 'Quiet market' })).toBeVisible();
-  const reset = await readSetup();
-  expect(reset).toMatchObject({ source: 'simulation', capital: 1_000, goal: 'balanced', rules: [] });
-  expect(reset).not.toHaveProperty('vault');
+  await expect(page.getByRole('link', { name: 'Vault', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Setup', exact: true })).toHaveCount(0);
+  await page.goto('/onboard?flow=simulation');
+  await expect(page).toHaveURL(/\/desk\?view=scenarios$/);
+  const picker = page.getByRole('button', { name: 'Market scenarios' });
+  await picker.click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('makermind.setup.v1'))).toBeNull();
 });
 
 test('the default and legacy links open the same verified desk with a numbered market chart', async ({ page }) => {

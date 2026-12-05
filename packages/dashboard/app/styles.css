@@ -474,7 +474,6 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard .entry-primary { border-color: #8fdcb0; background: #8fdcb0; color: #06070b; }
 .onboard .entry-primary:hover { background: #a9eac5; }
 .onboard .entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.onboard .desk-entry .entry-customize { border-color: transparent; background: transparent; color: #c1c1ca; }
 .onboard .desk-entry button:hover { border-color: #8fdcb0; }
 .onboard .entry-vault { justify-self: start; color: #b4b4bc; text-underline-offset: 3px; }
 .demo-frame { display: grid; gap: 24px; max-width: 1040px; margin: clamp(36px, 7vh, 76px) auto 0; }
@@ -512,7 +511,6 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard h1 { display: flex; align-items: center; gap: 12px; margin: 0; font-family: var(--font-display), sans-serif; font-size: clamp(24px, 3vw, 34px); font-weight: 500; letter-spacing: -.02em; line-height: 1.2; }
 .onboard .figure { margin: 0; font-family: var(--font-display), sans-serif; font-size: clamp(48px, 8vw, 84px); font-weight: 500; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
 .onboard .figure small { font-size: .28em; font-weight: 400; letter-spacing: 0; color: #8b8b93; }
-.onboard .range { width: 100%; accent-color: #8fdcb0; }
 .onboard .picks { display: flex; gap: 8px; }
 .onboard .picks.wrap { flex-wrap: wrap; }
 .onboard .picks button, .onboard .approve button { padding: 8px 14px; border: 1px solid #34343c; border-radius: 999px; background: #101116; color: #d6d6db; font: inherit; font-size: 13px; cursor: pointer; }

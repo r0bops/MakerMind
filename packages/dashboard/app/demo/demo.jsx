@@ -406,7 +406,6 @@ export default function Demo({ initialSwap = '' }) {
         <a href="/desk?view=funded">Funded positions</a>
         <a href="/desk?mode=depeg">Depeg replay</a>
         <a href="/desk?mode=hims">HIMS replay</a>
-        <a href="/onboard">Setup</a>
       </nav>
       <section className="demo-intro" aria-labelledby="demo-title">
         <span className="demo-label">Live check + recorded settlement · Hedera testnet</span>
