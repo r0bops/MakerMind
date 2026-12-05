@@ -388,6 +388,7 @@ export default function Demo({ initialSwap = '' }) {
     <header><Logo size={22} /><PoweredByHedera /></header>
     <div className="demo-frame">
       <nav className="demo-links" aria-label="Demo views">
+        <a href="/judge">Judge workspace</a>
         <a href="#live-decision">Live decision</a>
         <a href="#hedera-decision">Hedera decision</a>
         <a href="#receipts">Receipts</a>

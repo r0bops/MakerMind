@@ -20,6 +20,8 @@ On the desk, **Market scenarios → Buy pressure** quotes a purchase of mmrUSDC 
 
 The wallet-free `/demo` shows the TSLA reference, Uniswap quote, model votes and independent risk review. The recorded decision for position #530 escalated with a mapped benchmark. A new reduction requires an eligible market reference, an active owner heartbeat and exact approval. [Fresh settlement runbook](docs/FRESH_SETTLEMENT.md) · [Decision evidence](docs/evidence/README.md)
 
+Judges can create a personal Hedera testnet funding wallet at `/judge`. An invitation sponsors 25 test HBAR and five units each of mmrUSDC and mmrUSD. The dashboard uses ethers to encrypt the owner key in the browser, the Hiero SDK to send the starter transfer, and the existing MandateVault for owner controls. [Judge wallet setup and verification](docs/JUDGE_WALLETS.md)
+
 Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
 
 ## The problem

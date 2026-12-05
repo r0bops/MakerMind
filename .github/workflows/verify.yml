@@ -62,7 +62,7 @@ jobs:
         run: |
           npm run test:budget --prefix packages/decision
           npm run test:decisions --prefix packages/decision
-          node --test packages/decision/test/worker-activity.integration.mjs
+          node --test packages/decision/test/worker-activity.integration.mjs packages/decision/test/judge-funding.integration.mjs
 
   contracts:
     name: Foundry contracts

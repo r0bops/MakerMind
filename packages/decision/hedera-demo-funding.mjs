@@ -56,7 +56,7 @@ async function fundingContext() {
   return { timestamp: BigInt(head.timestamp), ...vaultState, poolState, allowances, balances, positionStatus, positions };
 }
 
-function getMintQuote({ poolState, timestamp, heartbeatDeadline }) {
+export function getMintQuote({ poolState, timestamp, heartbeatDeadline }) {
   const [[sqrtPrice, tick], [spacingValue]] = poolState;
   const spacing = Number(spacingValue);
   requireState(spacing > 0, 'Invalid demo pool tick spacing.');
