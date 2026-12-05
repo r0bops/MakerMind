@@ -5,13 +5,14 @@
 // terminal receipt, and make retries idempotent.
 import { readFileSync } from 'node:fs';
 import { Client, ContractExecuteTransaction, Hbar, PrivateKey, Transaction } from '@hiero-ledger/sdk';
-import { AbiCoder, Interface, getAddress, keccak256 } from 'ethers';
+import { Interface, getAddress } from 'ethers';
+import { approvalCalldata, assertActiveReductionApproval } from './desk-approval.mjs';
 import { claimDeskSubmission, deskDecisionId, openDeskDecisionStore, readSignedDeskSubmission,
   recordDeskSubmission, recordDeskRisk } from './desk-decisions.mjs';
 import { verifySnapshotDigest } from './decision-snapshot.mjs';
-import { reconcileDeskSubmission } from './desk-recovery.mjs';
+import { deskExpiryIso } from './desk-expiry.mjs';
+import { executionCalldata, nativeTransactionId, reconcileDeskSubmission } from './desk-recovery.mjs';
 import { assertStoredRisk, expectedRiskBinding, verifyDeskRisk } from './desk-risk.mjs';
-import { executionCalldata, nativeTransactionId } from './desk-recovery.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
 import { sha256 } from './trail.mjs';
 
@@ -31,10 +32,7 @@ const owner = ownerArg || process.env.MAKERMIND_DECISIONS_OWNER;
 assert(mode === 'create' || ACCOUNT.test(owner ?? ''), 'Pass the Hedera owner account ID.');
 const executor = process.env.MAKERMIND_EXECUTOR_ID;
 const privateKey = process.env.MAKERMIND_EXECUTOR_KEY;
-const termsType = 'tuple(uint256 serial,uint128 liquidity,uint256 amount0Min,uint256 amount1Min,uint256 deadline)';
 const abi = new Interface([
-  `function approveReduction(uint256 nonce,${termsType} terms)`,
-  `function executeReduction(uint256 nonce,${termsType} terms)`,
   'function approvedReduction() view returns (bytes32)',
   'function withdrawOnly() view returns (bool)',
   'function executor() view returns (address)',
@@ -46,7 +44,6 @@ const abi = new Interface([
   'function ownerOf(uint256 serial) view returns (address)',
   'function positions(uint256 serial) view returns (address,address,uint24,int24,int24,uint128,uint256,uint256,uint128,uint128)',
 ]);
-const coder = AbiCoder.defaultAbiCoder();
 
 async function request(url, init = {}) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(12_000) });
@@ -55,8 +52,6 @@ async function request(url, init = {}) {
   return response.json();
 }
 const mirror = (path) => request(`${MIRROR}/${path}`);
-const executeCalldata = (decision) => abi.encodeFunctionData('executeReduction', [BigInt(decision.terms.nonce), termsOf(decision)]);
-const nativeId = (value) => value.replace('@', '-').replace(/\.(\d{9})$/, '-$1');
 async function rpc(method, params) {
   const body = await request(RELAY, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
@@ -66,18 +61,6 @@ async function rpc(method, params) {
 async function call(to, name, args = []) {
   const result = await rpc('eth_call', [{ to, data: abi.encodeFunctionData(name, args) }, 'latest']);
   return abi.decodeFunctionResult(name, result);
-}
-const digest = (vault, nonce, terms) => keccak256(coder.encode(
-  ['uint256', 'address', 'bytes4', 'uint256', termsType],
-  [296, vault, abi.getFunction('executeReduction').selector, nonce, terms],
-));
-
-function termsOf(decision) {
-  return {
-    serial: BigInt(decision.terms.serial), liquidity: BigInt(decision.terms.liquidity),
-    amount0Min: BigInt(decision.terms.amount0Min), amount1Min: BigInt(decision.terms.amount1Min),
-    deadline: BigInt(decision.terms.deadline),
-  };
 }
 
 const longZero = (account) => getAddress('0x' + BigInt(account.split('.')[2]).toString(16).padStart(40, '0'));
@@ -114,10 +97,7 @@ async function enforceApproval(decision) {
   const executorAccount = await mirror(`accounts/${executor}`);
   assert(executorAccount?.account === executor && !executorAccount.deleted &&
     sameAccount(checked.executorNow, executor, executorAccount.evm_address), 'Restricted executor is not enabled on the vault');
-  assert(BigInt(decision.terms.nonce) === checked.nonce + 1n,
-    'The approved nonce is not the next vault reduction nonce');
-  assert(checked.approved.toLowerCase() === digest(checked.address, BigInt(decision.terms.nonce), termsOf(decision)).toLowerCase(),
-    'Owner approval is not active for the exact terms');
+  assertActiveReductionApproval(decision, checked);
   return executorAccount;
 }
 
@@ -125,9 +105,8 @@ async function enforceRisk(decision) {
   assert(decision.snapshotDigest && decision.snapshot, 'Live execution requires the block-pinned decision snapshot');
   assert(decision.candidate?.id && decision.candidate?.calldata, 'Live execution requires a scored candidate and calldata');
   assert(decision.coordination?.topic, 'Live execution requires the HCS-10 coordination record');
-  const now = Math.floor(Date.now() / 1000);
-  assertStoredRisk(decision, { now });
-  const live = await verifyDeskRisk(decision, { now });
+  assertStoredRisk(decision);
+  const live = await verifyDeskRisk(decision);
   assert(live.binding === expectedRiskBinding(decision), 'The live HCS-10 record is bound to different evidence');
   assert(live.binding === decision.risk.binding, 'The live Risk Officer record differs from the persisted record');
   assert(live.status === 'APPROVE', 'The live Risk Officer verdict is not affirmative');
@@ -151,14 +130,15 @@ async function buildDraft(plan) {
   const exact = { serial: String(terms.serial), liquidity: String(terms.liquidity),
     amount0Min: String(terms.amount0Min), amount1Min: String(terms.amount1Min),
     deadline: Number(terms.deadline), nonce: String(checked.nonce + 1n) };
-  await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: abi.encodeFunctionData('approveReduction', [BigInt(exact.nonce), termsOf({ terms: exact })]) }, 'latest']);
+  await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: approvalCalldata({ terms: exact }) }, 'latest']);
   assert(snapshot.eligible === true && snapshot.status === 'READY', 'A failed snapshot gate cannot create an executable proposal');
   assert(snapshot.owner === planOwner && snapshot.vault === vault && snapshot.marketId === market.id,
     'The snapshot is not bound to this owner, vault and market');
   assert(snapshot.decisionBlock?.number && snapshot.decisionBlock?.hash, 'The snapshot decision block is incomplete');
   const quant = scoringManifest();
-  const exactCalldata = executeCalldata({ terms: exact });
-  const expiresAt = plan.expiresAt ?? new Date(Number(exact.deadline) * 1000).toISOString();
+  const exactCalldata = executionCalldata({ terms: exact });
+  const expiresAt = deskExpiryIso(plan.expiresAt ?? exact.deadline);
+  assert(expiresAt, 'A valid decision expiry is required');
   const id = deskDecisionId({ owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction',
     terms: exact, verifiedOperator: true, marketId: market.id, candidateId: candidate.id,
     calldataHash: sha256(candidate.calldata.toLowerCase()), snapshotDigest: snapshot.digest,
@@ -170,7 +150,7 @@ async function buildDraft(plan) {
   const draft = { id, owner: planOwner, vault, network: 'hedera:testnet', terms: exact, candidate,
     quant, snapshotDigest: snapshot.digest, snapshot: boundSnapshot, expiresAt, coordination,
     proposal: { expiresAt, quant, candidate, calldata: exactCalldata } };
-  const risk = await verifyDeskRisk(draft, { now: Math.floor(Date.now() / 1000) });
+  const risk = await verifyDeskRisk(draft);
   return { draft, risk, input: { owner: planOwner, vault, asset, action: 'reduction', terms: exact, scoreInput,
     expiresAt, market, snapshot: boundSnapshot, candidate, coordination,
     mandate: { active: true, owner: planOwner, vault, network: 'hedera:testnet', autoReduce: true,
@@ -231,7 +211,7 @@ async function run(database) {
         await enforceRisk(decision);
         const tx = new ContractExecuteTransaction().setContractId(decision.vault).setGas(4_000_000)
           .setMaxTransactionFee(new Hbar(8)).setRegenerateTransactionId(false)
-          .setFunctionParameters(Buffer.from(executeCalldata(decision).slice(2), 'hex'))
+          .setFunctionParameters(Buffer.from(executionCalldata(decision).slice(2), 'hex'))
           .freezeWith(client);
         await tx.sign(key);
         const signedBytes = Buffer.from(tx.toBytes()).toString('base64');

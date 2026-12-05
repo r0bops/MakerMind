@@ -7,6 +7,7 @@ import { deskActionBinding } from '../coordination.mjs';
 import { attachDeskSnapshot, claimDeskSubmission, createDeskDecision, deskDecisionId,
   prepareDeskDecisionStorage, readDeskDecision, recordDeskRisk, recordDeskSubmission, approveDeskDecision } from '../desk-decisions.mjs';
 import { executionCalldata } from '../desk-recovery.mjs';
+import { assertStoredRisk, checkDeskVerdict } from '../desk-risk.mjs';
 import { scoringManifest } from '../scoring-fingerprint.mjs';
 import { sha256 } from '../trail.mjs';
 import { decisionAt, evidenceSnapshot, snapshotFixture } from './support/snapshot-evidence.mjs';
@@ -91,6 +92,13 @@ test('a block-pinned snapshot is persisted once under the decision ID and a fail
     await prepareDeskDecisionStorage(pool);
     const exactTerms = uniqueTerms();
     const { id, snapshot, candidate, quant } = bindSnapshot(evidenceSnapshot(), exactTerms);
+    const draft = { id, owner, vault, network: 'hedera:testnet', terms: exactTerms, candidate, quant,
+      snapshotDigest: snapshot.digest, expiresAt, coordination };
+    const binding = deskActionBinding(draft);
+    const proposal = { decisionId: id, action: binding, actor: coordination.analyst, sequence: 12,
+      status: 'PROPOSED', candidate: candidate.id, calldata: candidate.calldata, quant, evidenceDigest: snapshot.digest, expiresAt };
+    const verdict = { ...proposal, actor: coordination.risk, sequence: 13, proposalSequence: 12, status: 'APPROVE' };
+    const risk = checkDeskVerdict({ decision: draft, proposal, verdict, now: decisionAt });
     const decision = await createDeskDecision(pool, inputFor({ snapshot, candidate, exactTerms }), { verifiedOperator: true });
     assert.equal(decision.id, id);
     assert.equal(decision.status, 'pending-approval');
@@ -99,9 +107,12 @@ test('a block-pinned snapshot is persisted once under the decision ID and a fail
     assert.equal(decision.proposal.snapshotDigest, snapshot.digest);
     assert.equal(decision.proposal.quant.sha256, quant.sha256);
 
-    const risk = { status: 'APPROVE', binding: deskActionBinding(decision), expiresAt: decision.expiresAt };
     const withRisk = await recordDeskRisk(pool, { owner, id, coordination, risk });
     assert.equal(withRisk.risk.binding, risk.binding);
+    const reloaded = await readDeskDecision(pool, { owner, id });
+    assert.equal(reloaded.expiresAt, expiresAt);
+    assert.deepEqual(checkDeskVerdict({ decision: reloaded, proposal, verdict, now: decisionAt }), risk);
+    assert.deepEqual(assertStoredRisk(reloaded, { now: decisionAt }), risk);
     await assert.rejects(recordDeskRisk(pool, { owner, id, coordination, risk: { ...risk, status: 'VETO' } }), /different Risk/);
 
     await assert.rejects(createDeskDecision(pool, {

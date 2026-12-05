@@ -35,6 +35,22 @@ test('a current affirmative Risk Officer verdict binds the exact decision action
   assert.equal(checked.verdictSequence, 13);
 });
 
+test('ISO, database dates and Unix seconds bind the same decision expiry', () => {
+  const date = new Date(decision.expiresAt * 1000);
+  const iso = date.toISOString();
+  const signedProposal = { ...proposal, expiresAt: iso };
+  const signedVerdict = { ...verdict, expiresAt: iso };
+  for (const expiresAt of [iso, date, String(decision.expiresAt)]) {
+    const draft = { ...decision, expiresAt };
+    assert.equal(deskActionBinding(draft), binding);
+    assert.equal(checkDeskVerdict({ decision: draft, proposal: signedProposal, verdict: signedVerdict, now }).expiresAt,
+      decision.expiresAt);
+  }
+  assert.throws(() => checkDeskVerdict({ decision: { ...decision, expiresAt: iso }, proposal: signedProposal,
+    verdict: signedVerdict, now: decision.expiresAt }), /expired/);
+  assert.throws(() => checkDeskVerdict({ decision, proposal: signedProposal, verdict: { ...signedVerdict, expiresAt: 'invalid' }, now }), /expiry/);
+});
+
 test('a veto, expiry, missing record or wrong signer stops execution', () => {
   assert.throws(() => checkDeskVerdict({ decision, proposal, verdict: { ...verdict, status: 'VETO', reason: 'MANDATE_SIZE_LIMIT' }, now }), /veto: MANDATE_SIZE_LIMIT/);
   assert.throws(() => checkDeskVerdict({ decision, proposal, verdict, now: decision.expiresAt + 1 }), /expired/);
@@ -58,6 +74,7 @@ test('the persisted risk record must still match the live decision', () => {
   assert.equal(assertStoredRisk({ ...decision, risk }, { now }).binding, binding);
   assert.throws(() => assertStoredRisk({ ...decision, risk: { ...risk, status: 'VETO' } }, { now }), /VETO/);
   assert.throws(() => assertStoredRisk({ ...decision, risk: { ...risk, expiresAt: now - 1 } }, { now }), /expired/);
+  assert.throws(() => assertStoredRisk({ ...decision, risk: { ...risk, expiresAt: 'invalid' } }, { now }), /expired/);
   assert.throws(() => assertStoredRisk({ ...decision, risk: { ...risk, binding: 'other' } }, { now }), /different terms/);
   assert.throws(() => assertStoredRisk(decision, { now }), /No verified/);
 });

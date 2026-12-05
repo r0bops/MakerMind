@@ -105,7 +105,7 @@ proposal and Risk Officer verdict must both carry the same:
 - chosen candidate and expected execution calldata;
 - Quant source fingerprint;
 - snapshot evidence digest;
-- expiry.
+- expiry, normalized to ISO 8601 UTC for the binding and storage.
 
 The actor is attached from the verified HCS-10 connection, not the message
 body, so a substituted operator ID cannot pass. The Analyst and Risk Officer
@@ -133,7 +133,9 @@ the live HCS record:
 
 `reductionContext()` rechecks the chain, vault owner, executor, withdraw-only
 state, live position custody, mandate size, nonce, deadline and the exact
-`approvedReduction` digest. A veto, missing record, expired verdict, changed
+`approvedReduction` digest. The next approval uses `reductionNonce + 1`.
+After owner approval, submission requires the decision nonce to equal the
+vault's current `reductionNonce`. A veto, missing record, expired verdict, changed
 terms, wrong signer or changed calldata stops execution. The owner's approval
 and revocation authority remain on chain; the executor key never enters the
 dashboard.

@@ -1,6 +1,7 @@
-import { Interface, getAddress, verifyMessage } from 'ethers';
+import { AbiCoder, Interface, ZeroHash, getAddress, keccak256, verifyMessage } from 'ethers';
 
 import { rejectionMessage } from './desk-authorization.mjs';
+import { REDUCTION_ABI } from './desk-recovery.mjs';
 
 const ACCOUNT = /^0\.0\.[1-9]\d*$/;
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
@@ -17,6 +18,18 @@ export function approvalCalldata(decision) {
     amount0Min: BigInt(decision.terms.amount0Min), amount1Min: BigInt(decision.terms.amount1Min),
     deadline: BigInt(decision.terms.deadline),
   }]);
+}
+
+export function assertActiveReductionApproval(decision, { address, nonce, approved }) {
+  const terms = decision.terms;
+  if (BigInt(terms.nonce) !== nonce) throw new Error('The decision nonce does not match the current vault reduction nonce');
+  const { inputs, selector } = REDUCTION_ABI.getFunction('executeReduction');
+  const expected = keccak256(AbiCoder.defaultAbiCoder().encode(
+    ['uint256', 'address', 'bytes4', ...inputs], [296, address, selector, terms.nonce, terms],
+  ));
+  if (approved === ZeroHash || approved.toLowerCase() !== expected) {
+    throw new Error('Owner approval is not active for the exact terms');
+  }
 }
 
 async function json(url) {

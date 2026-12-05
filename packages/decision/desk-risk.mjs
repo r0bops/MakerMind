@@ -5,18 +5,17 @@
 // decision: the same decision ID, exact terms, candidate, expected calldata,
 // Quant fingerprint, snapshot digest and expiry. A veto, missing record, stale
 // approval or changed term stops execution before signing.
-import { deskActionBinding } from './coordination.mjs';
-import { readDeskCoordination } from './coordination.mjs';
+import { deskActionBinding, readDeskCoordination } from './coordination.mjs';
+import { deskExpiryMillis } from './desk-expiry.mjs';
 
 const ACCOUNT = /^0\.0\.\d+$/;
 const same = (left, right) => String(left ?? '').toLowerCase() === String(right ?? '').toLowerCase();
-const num = (value) => Number(value);
 
 export function expectedRiskBinding(decision) {
   return deskActionBinding(decision);
 }
 
-export function checkDeskVerdict({ decision, proposal, verdict, now = Math.floor(Date.now() / 1000) } = {}) {
+export function checkDeskVerdict({ decision, proposal, verdict, now = Date.now() / 1000 } = {}) {
   if (!decision?.id) throw new Error('A persisted desk decision is required');
   if (!proposal || !verdict) throw new Error('Missing HCS-10 Analyst proposal or Risk Officer verdict');
   const connection = decision.coordination;
@@ -54,25 +53,27 @@ export function checkDeskVerdict({ decision, proposal, verdict, now = Math.floor
   if (!calldata || !same(proposal.calldata, calldata) || !same(verdict.calldata, calldata)) {
     throw new Error('The HCS-10 records do not bind the expected execution calldata');
   }
-  const expiresAt = decision.expiresAt ?? decision.proposal?.expiresAt;
-  if (!expiresAt || same(proposal.expiresAt, expiresAt) === false || same(verdict.expiresAt, expiresAt) === false) {
+  const expiryMillis = deskExpiryMillis(decision.expiresAt ?? decision.proposal?.expiresAt);
+  if (!Number.isFinite(expiryMillis) || deskExpiryMillis(proposal.expiresAt) !== expiryMillis ||
+      deskExpiryMillis(verdict.expiresAt) !== expiryMillis) {
     throw new Error('The HCS-10 records do not bind the decision expiry');
   }
   if (verdict.status !== 'APPROVE') throw new Error(`HCS-10 veto: ${verdict.reason ?? 'NO_RISK_APPROVAL'}`);
-  if (!Number.isFinite(num(expiresAt)) || num(expiresAt) <= now) throw new Error('HCS-10 approval expired');
+  if (expiryMillis <= now * 1000) throw new Error('HCS-10 approval expired');
   if (proposal.status && proposal.status !== 'PROPOSED') throw new Error('The Analyst proposal is not executable');
   return {
     status: 'APPROVE', binding, analyst: connection.analyst, risk: connection.risk,
     proposalSequence: proposal.sequence, verdictSequence: verdict.sequence,
-    expiresAt: num(expiresAt), quant, evidenceDigest: evidence, candidate,
+    expiresAt: expiryMillis / 1000, quant, evidenceDigest: evidence, candidate,
   };
 }
 
-export async function verifyDeskRisk(decision, { now = Math.floor(Date.now() / 1000), query, throughTimestamp } = {}) {
+export async function verifyDeskRisk(decision, { now, query, throughTimestamp } = {}) {
   const { proposal, verdict, topic, connection } = await readDeskCoordination(decision, { query, throughTimestamp });
-  const checked = checkDeskVerdict({ decision, proposal, verdict, now });
+  const checkedAt = now ?? Date.now() / 1000;
+  const checked = checkDeskVerdict({ decision, proposal, verdict, now: checkedAt });
   return {
-    ...checked, topic, verifiedAt: new Date(now * 1000).toISOString(),
+    ...checked, topic, verifiedAt: new Date(checkedAt * 1000).toISOString(),
     proposal: { sequence: proposal.sequence, actor: proposal.actor, action: proposal.action,
       decisionId: proposal.decisionId, candidate: proposal.candidate?.id ?? proposal.candidate,
       quant: proposal.quant, evidenceDigest: proposal.evidenceDigest, expiresAt: proposal.expiresAt },
@@ -84,11 +85,12 @@ export async function verifyDeskRisk(decision, { now = Math.floor(Date.now() / 1
   };
 }
 
-export function assertStoredRisk(decision, { now = Math.floor(Date.now() / 1000) } = {}) {
+export function assertStoredRisk(decision, { now = Date.now() / 1000 } = {}) {
   const risk = decision?.risk;
   if (!risk) throw new Error('No verified Risk Officer record is persisted');
   if (risk.status !== 'APPROVE') throw new Error(`Persisted risk status is ${risk.status}`);
   if (risk.binding !== expectedRiskBinding(decision)) throw new Error('Persisted risk record is bound to different terms');
-  if (num(risk.expiresAt) <= now) throw new Error('Persisted risk approval expired');
+  const expiryMillis = deskExpiryMillis(risk.expiresAt);
+  if (!Number.isFinite(expiryMillis) || expiryMillis <= now * 1000) throw new Error('Persisted risk approval expired');
   return risk;
 }

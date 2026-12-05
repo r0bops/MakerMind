@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Wallet } from 'ethers';
+import { AbiCoder, Wallet, ZeroHash, id, keccak256 } from 'ethers';
 import { rejectionMessage } from '../desk-authorization.mjs';
-import { approvalCalldata, verifyOwnerApproval, verifyOwnerRejection } from '../desk-approval.mjs';
+import { approvalCalldata, assertActiveReductionApproval, verifyOwnerApproval, verifyOwnerRejection } from '../desk-approval.mjs';
 
 const owner = '0.0.11720073';
 const vault = '0.0.11722277';
@@ -30,6 +30,21 @@ test('the owner approval is bound to the exact vault, owner and reduction terms'
     assert.equal(verified.verified, true);
     assert.equal(verified.termsHash, decision.termsHash);
   } finally { restore(); }
+});
+
+test('submission requires the nonce stored by the owner approval and the active digest', () => {
+  const { nonce, serial, liquidity, amount0Min, amount1Min, deadline } = decision.terms;
+  const selector = id('executeReduction(uint256,(uint256,uint128,uint256,uint256,uint256))').slice(0, 10);
+  const approved = keccak256(AbiCoder.defaultAbiCoder().encode(
+    ['uint256', 'address', 'bytes4', 'uint256', 'uint256', 'uint128', 'uint256', 'uint256', 'uint256'],
+    [296, vaultEvm, selector, nonce, serial, liquidity, amount0Min, amount1Min, deadline],
+  ));
+  const state = { address: vaultEvm, nonce: BigInt(nonce), approved };
+  assert.doesNotThrow(() => assertActiveReductionApproval(decision, state));
+  assert.throws(() => assertActiveReductionApproval(decision, { ...state, nonce: state.nonce - 1n }), /current vault reduction nonce/);
+  assert.throws(() => assertActiveReductionApproval(decision, { ...state, nonce: state.nonce + 1n }), /current vault reduction nonce/);
+  assert.throws(() => assertActiveReductionApproval(decision, { ...state, approved: ZeroHash }), /not active/);
+  assert.throws(() => assertActiveReductionApproval({ ...decision, terms: { ...decision.terms, amount0Min: '2' } }, state), /exact terms/);
 });
 
 test('a different signer, vault or calldata cannot authorize the decision', async () => {
