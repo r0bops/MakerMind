@@ -138,6 +138,7 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
   const quant = scoringManifest();
   const id = deskDecisionId({ owner, vault, network, asset, action, terms: exactTerms, verifiedOperator,
     marketId: market?.id ?? null, candidateId: candidate?.id ?? null,
+    calldataHash: candidate?.calldata ? sha256(candidate.calldata.toLowerCase()) : null,
     snapshotDigest: snapshot?.digest ?? null, quantSha: quant.sha256 });
   if (snapshot) {
     assert(snapshot.decisionId === id, 'The snapshot decision ID does not match the exact decision');
@@ -156,6 +157,8 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
     const { rows: [existing] } = await client.query('SELECT * FROM desk_decision WHERE id = $1', [id]);
     if (existing) {
       assert(existing.owner_id === owner && existing.terms_hash === termsHash, 'Decision ID was already bound to different terms');
+      assert(!candidate || sha256(existing.candidate) === sha256(candidate),
+        'Decision ID was already bound to a different candidate or calldata');
       return serialize(existing);
     }
     const { rows: [created] } = await client.query(`
@@ -395,8 +398,9 @@ export function openDeskDecisionStore(connectionString) {
 }
 
 export const deskDecisionId = ({ owner, vault, network, asset, action, terms, verifiedOperator = false,
-  marketId = null, candidateId = null, snapshotDigest = null, quantSha = null }) =>
+  marketId = null, candidateId = null, calldataHash = null, snapshotDigest = null, quantSha = null }) =>
   `desk:${sha256({ owner, vault, network, asset: asset ?? null, action, terms,
     ...(verifiedOperator ? { verifiedOperator } : {}),
     ...(marketId ? { marketId } : {}), ...(candidateId ? { candidateId } : {}),
+    ...(calldataHash ? { calldataHash } : {}),
     ...(snapshotDigest ? { snapshotDigest } : {}), ...(quantSha ? { quantSha } : {}) })}`;

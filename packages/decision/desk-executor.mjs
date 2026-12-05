@@ -13,6 +13,7 @@ import { reconcileDeskSubmission } from './desk-recovery.mjs';
 import { assertStoredRisk, expectedRiskBinding, verifyDeskRisk } from './desk-risk.mjs';
 import { executionCalldata, nativeTransactionId } from './desk-recovery.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
+import { sha256 } from './trail.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const RELAY = process.env.MAKERMIND_HEDERA_RPC_URL ?? 'https://testnet.hashio.io/api';
@@ -113,6 +114,8 @@ async function enforceApproval(decision) {
   const executorAccount = await mirror(`accounts/${executor}`);
   assert(executorAccount?.account === executor && !executorAccount.deleted &&
     sameAccount(checked.executorNow, executor, executorAccount.evm_address), 'Restricted executor is not enabled on the vault');
+  assert(BigInt(decision.terms.nonce) === checked.nonce + 1n,
+    'The approved nonce is not the next vault reduction nonce');
   assert(checked.approved.toLowerCase() === digest(checked.address, BigInt(decision.terms.nonce), termsOf(decision)).toLowerCase(),
     'Owner approval is not active for the exact terms');
   return executorAccount;
@@ -154,12 +157,12 @@ async function buildDraft(plan) {
     'The snapshot is not bound to this owner, vault and market');
   assert(snapshot.decisionBlock?.number && snapshot.decisionBlock?.hash, 'The snapshot decision block is incomplete');
   const quant = scoringManifest();
+  const exactCalldata = executeCalldata({ terms: exact });
   const id = deskDecisionId({ owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction',
     terms: exact, verifiedOperator: true, marketId: market.id, candidateId: candidate.id,
-    snapshotDigest: snapshot.digest, quantSha: quant.sha256 });
+    calldataHash: sha256(candidate.calldata.toLowerCase()), snapshotDigest: snapshot.digest, quantSha: quant.sha256 });
   const boundSnapshot = { ...snapshot, decisionId: id };
   assert(verifySnapshotDigest(boundSnapshot), 'The snapshot digest does not reproduce');
-  const exactCalldata = executeCalldata({ terms: exact });
   assert(candidate.calldata?.toLowerCase() === exactCalldata.toLowerCase(),
     'The candidate calldata does not match the exact reduction');
   const expiresAt = plan.expiresAt ?? new Date(Number(exact.deadline) * 1000).toISOString();

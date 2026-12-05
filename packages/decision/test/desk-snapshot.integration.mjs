@@ -8,6 +8,7 @@ import { attachDeskSnapshot, claimDeskSubmission, createDeskDecision, deskDecisi
   prepareDeskDecisionStorage, readDeskDecision, recordDeskRisk, recordDeskSubmission, approveDeskDecision } from '../desk-decisions.mjs';
 import { executionCalldata } from '../desk-recovery.mjs';
 import { scoringManifest } from '../scoring-fingerprint.mjs';
+import { sha256 } from '../trail.mjs';
 import { decisionAt, evidenceSnapshot, snapshotFixture } from './support/snapshot-evidence.mjs';
 
 const connectionString = process.env.MAKERMIND_TEST_DATABASE_URL;
@@ -24,7 +25,7 @@ function bindSnapshot(base, exactTerms) {
   const quant = scoringManifest();
   const id = deskDecisionId({ owner, vault, network: 'hedera:testnet', asset: 'saucerswap', action: 'reduction',
     terms: exactTerms, verifiedOperator: true, marketId: market.id, candidateId: candidate.id,
-    snapshotDigest: base.digest, quantSha: quant.sha256 });
+    calldataHash: sha256(candidate.calldata.toLowerCase()), snapshotDigest: base.digest, quantSha: quant.sha256 });
   return { id, candidate, quant, snapshot: { ...base, decisionId: id } };
 }
 
