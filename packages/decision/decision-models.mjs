@@ -21,7 +21,7 @@ export const DECISION_MODELS = Object.freeze([
 
 const must = (condition, message) => { if (!condition) throw new Error(message); };
 
-export function loadOpenCodeKey({ env = process.env, rootEnv = new URL('../../.env', import.meta.url).pathname } = {}) {
+export function loadOpenCodeKey({ env = process.env, rootEnv = null } = {}) {
   if (env.OPENCODE_API_KEY?.trim()) return env.OPENCODE_API_KEY.trim();
   if (env.MAKERMIND_OPENCODE_API_KEY?.trim()) return env.MAKERMIND_OPENCODE_API_KEY.trim();
   const candidates = [
