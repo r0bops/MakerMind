@@ -29,6 +29,9 @@
   "dependencies": {
     "@hiero-ledger/proto": "2.32.1",
     "@hiero-ledger/sdk": "2.91.0",
+    "@uniswap/sdk-core": "7.22.0",
+    "@uniswap/v3-sdk": "3.31.11",
+    "@uniswap/v4-sdk": "2.4.7",
     "@x402/core": "2.33.0",
     "@x402/hedera": "2.33.0",
     "ethers": "6.16.0",

@@ -23,6 +23,7 @@
     "rwa:report": "node packages/decision/reproduce-rwa-reference.mjs",
     "decision:report": "node packages/decision/reproduce-live-decision.mjs",
     "record": "node packages/decision/record.mjs",
+    "uniswap:sdk-check": "node packages/decision/uniswap-sdk-check.mjs",
     "uniswap:quote": "node packages/decision/reproduce-trading-api-quote.mjs",
     "decision:prepare": "node packages/decision/prepare-desk-decision.mjs",
     "decision:review": "node packages/decision/review-desk-proposal.mjs",
