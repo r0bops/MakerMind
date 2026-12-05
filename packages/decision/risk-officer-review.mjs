@@ -80,9 +80,15 @@ export function deskRiskState({ decision, proposal } = {}) {
   };
 }
 
+// The state is hashed for the audit digest, and the hash accepts JSON values
+// only. A record built while a source is down has undefined fields (a missing
+// reference, a candidate with no reason), so they are dropped here; otherwise
+// the review throws and the whole decision fails instead of escalating.
+const jsonSafe = (value) => JSON.parse(JSON.stringify(value));
+
 export function liveRiskState(record) {
   assert(record?.decisionId && record?.selected?.id, 'A live decision record is required');
-  return {
+  return jsonSafe({
     schemaVersion: 1,
     kind: 'live-market-decision',
     promptVersion: RISK_PROMPT_VERSION,
@@ -110,7 +116,7 @@ export function liveRiskState(record) {
       votes: (record.models?.votes ?? []).map((vote) => pick(vote,
         ['id', 'model', 'choice', 'confidence', 'executeProbability'])),
     },
-  };
+  });
 }
 
 export function riskOfficerQuestions(state) {

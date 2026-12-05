@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deskVerdictPayload, prepareDeskDecision, serializeDeskHcsMessage } from '../desk-preparation.mjs';
 import { executionCalldata } from '../desk-recovery.mjs';
-import { reviewDeskProposal, riskOfficerQuestions, deskRiskState, RISK_OFFICER_MODEL } from '../risk-officer-review.mjs';
+import { liveRiskState, reviewDeskProposal, reviewLiveDecision, riskOfficerQuestions, deskRiskState, RISK_OFFICER_MODEL } from '../risk-officer-review.mjs';
+import { sha256 } from '../trail.mjs';
 import { decisionAt, evidenceSnapshot, snapshotFixture } from './support/snapshot-evidence.mjs';
 
 const { market, owner, vault, terms, coordination } = snapshotFixture;
@@ -128,4 +129,20 @@ test('the reviewer state and questions describe the exact assets, limits and act
   assert.deepEqual(Object.keys(questions.verdict.criteria), ['APPROVE', 'VETO', 'ESCALATE']);
   assert.equal(questions.execute_now, undefined);
   assert.equal(questions.execution_safe.type, 'noul');
+});
+
+test('a live decision built while a source is down escalates and does not throw', async () => {
+  // The reference is unavailable and the candidates carry undefined fields, as
+  // they do when the price source cannot be reached.
+  const record = { decisionId: `desk:${'b'.repeat(64)}`, network: 'robinhood:testnet', asset: 'TSLA/USDG', venue: 'Uniswap v4',
+    expiresAt: '2026-12-06T12:00:00.000Z', stateDigest: undefined,
+    selected: { id: 'HOLD', label: 'Hold', type: 'HOLD', score: undefined, versusHold: undefined, eligible: true, reason: undefined },
+    candidates: [{ id: 'HOLD', type: 'HOLD', score: undefined, eligible: true }],
+    inputs: { reference: { status: 'unavailable', error: 'fetch failed', mark: undefined }, quote: undefined, hedera: undefined },
+    gate: { allowed: false, reason: 'REFERENCE_UNAVAILABLE', divergenceBps: undefined } };
+  assert.doesNotThrow(() => sha256(liveRiskState(record)));
+  const review = await reviewLiveDecision({ record, apiKey: 'test', fetchImpl: async () => { throw new Error('model offline'); } });
+  assert.equal(review.status, 'ESCALATE');
+  assert.match(review.reason, /RISK_REVIEW_UNAVAILABLE/);
+  assert.match(review.stateDigest, /^[a-f0-9]{64}$/);
 });
