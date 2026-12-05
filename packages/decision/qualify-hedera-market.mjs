@@ -10,6 +10,7 @@
 // fails; an inactive vault heartbeat is reported separately as an owner action.
 import { writeFileSync } from 'node:fs';
 import { Interface, formatUnits, parseUnits } from 'ethers';
+import marketFixture from './fixtures/hedera-depeg-market-run.json' with { type: 'json' };
 import { formatRaw } from './uniswap-math.mjs';
 import { formatPrice, priceForSqrt } from './pool-price.mjs';
 import { hederaAddress, marketDigest, qualifyHederaMarket, quotePriceBaseUnits, readCustody,
@@ -27,6 +28,10 @@ const POOL_ABI = new Interface([
   'function fee() view returns(uint24)',
 ]);
 const KRAKEN = 'https://api.kraken.com/0/public/Ticker';
+const TOKEN_ABI = new Interface([
+  'function balanceOf(address) view returns(uint256)',
+  'function decimals() view returns(uint8)',
+]);
 const WBAR_POOL = REJECTED_WHBAR_POOL.id;
 const WBAR_USDC = '0.0.5449';
 const WBAR = '0.0.15058';
@@ -109,6 +114,13 @@ async function main() {
   const active = demo.positions?.[0];
   must(demo.status === 'live' && active, `The funded vault position is ${demo.status}; a live custody read is required`);
   const custody = await readCustody({ config, serial: active.serial, readCall: call, query: mirror, block });
+  const tokenBalance = (token, address) => call(token, TOKEN_ABI, 'balanceOf', [address], {}, head.number);
+  const [ownerBase, ownerQuote, vaultBase, vaultQuote] = await Promise.all([
+    tokenBalance(hederaAddress(config.base.id), config.vault.ownerAddress),
+    tokenBalance(hederaAddress(config.quote.id), config.vault.ownerAddress),
+    tokenBalance(hederaAddress(config.base.id), hederaAddress(config.vault.id)),
+    tokenBalance(hederaAddress(config.quote.id), hederaAddress(config.vault.id)),
+  ]);
 
   const deadline = BigInt(head.timestamp) + 120n;
   const terms = [hederaAddress(config.base.id), hederaAddress(config.quote.id), config.venue.fee,
@@ -172,12 +184,29 @@ async function main() {
       asOf: demo.asOf,
     },
     quote,
+    balances: {
+      owner: { mmrUSDC: formatRaw(ownerBase[0], config.base.decimals), mmrUSD: formatRaw(ownerQuote[0], config.quote.decimals),
+        raw: { mmrUSDC: ownerBase[0].toString(), mmrUSD: ownerQuote[0].toString() } },
+      vault: { mmrUSDC: formatRaw(vaultBase[0], config.base.decimals), mmrUSD: formatRaw(vaultQuote[0], config.quote.decimals),
+        raw: { mmrUSDC: vaultBase[0].toString(), mmrUSD: vaultQuote[0].toString() } },
+      refundable: { mmrUSDC: formatRaw(ownerBase[0], config.base.decimals), mmrUSD: formatRaw(ownerQuote[0], config.quote.decimals),
+        note: 'Owner-held test tokens remain outside the vault and are recoverable without the executor.' },
+    },
+    seeding: {
+      poolCreation: marketFixture.creation,
+      poolMint: marketFixture.mint,
+      positionMint: active.transaction,
+      positionMintUrl: active.transaction ? `https://hashscan.io/testnet/transaction/${active.transaction}` : null,
+      pool: config.venue.pool,
+      positionSerial: active.serial,
+    },
     fee: {
       gas: quote.gas, gasPriceWei: quote.gasPriceWei,
       maxHbarFeeTinybars: quote.maxHbarFeeTinybars,
       traderBalanceWei: quote.traderBalanceWei,
       traderBalanceHbar: formatUnits(BigInt(balance), 18),
       budgetTinybars: config.maxHbarFeeTinybars,
+      gasBudgetHbar: formatUnits(BigInt(config.maxHbarFeeTinybars) * 10_000_000_000n, 18),
     },
     qualification,
     rejected,

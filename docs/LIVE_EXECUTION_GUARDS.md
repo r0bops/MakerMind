@@ -36,8 +36,9 @@ December 2026 live report is
 [hedera-qualification-2026-12-05.json](evidence/hedera-qualification-2026-12-05.json).
 It records position #530 in vault custody (`226231396` liquidity units,
 `4.525154 mmrUSDC` + `4.872416 mmrUSD`), the executable 0.5 mmrUSDC quote
-(`487391 mmrUSD`, minimum `482517`), the reference timestamp and the current
-vault heartbeat state.
+(`487391 mmrUSD`, minimum `482517`), the reference timestamp, the pool
+creation/mint transactions, owner and vault token balances, the gas budget and
+the current vault heartbeat state.
 
 The market gate and the execution gate are separate. The report says
 `QUALIFIED` because the pool, quote, reference and custody pass. It also says
@@ -88,8 +89,11 @@ node packages/decision/capture-decision-snapshot.mjs \
 ```
 
 The example report binds trigger block `43899636` and decision block `43964890`,
-the funded position #530, the executable quote and the Kraken benchmark. Tests
-cover a missing/unindexed pool log, mismatched custody, stale and future
+the funded position #530, the executable quote and the Kraken benchmark. Its
+snapshot digest is
+`0865fc08ad450211583cf70e2e3a57c1c015abaf934f8c30033d0cd78e41ef69`; the report is
+[hedera-decision-snapshot-2026-12-05.json](evidence/hedera-decision-snapshot-2026-12-05.json).
+Tests cover a missing/unindexed pool log, mismatched custody, stale and future
 references, inconsistent blocks, duplicate receipts and a failed-gate veto.
 
 ## #65 Risk Officer verdict and exact owner approval
