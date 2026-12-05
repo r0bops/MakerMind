@@ -264,7 +264,7 @@ export function buildSaucerswapSnapshot({
   const ticksMatchOpening = tickLower === SAUCERSWAP_POSITION.tickLower && tickUpper === SAUCERSWAP_POSITION.tickUpper;
   const flowsReconciled = ownerMatches === true && liquidityMatchesLastChange && ticksMatchOpening;
 
-  const amountsUp = positionAmountsAt(liquidity, sqrtPriceX96, tickLower, tickUpper, { roundUp: true });
+  const amountsUp = positionAmountsAt(liquidity, sqrtPriceX96, tickLower, tickUpper, { roundUp: true, currentTick: tick });
   const amountsDown = positionAmountsAt(liquidity, sqrtPriceX96, tickLower, tickUpper);
   const principalAmounts = amountsDown;
   const feeResult = feeError ? { status: 'unavailable', amount0: null, amount1: null, accounting: null, error: String(feeError.message ?? feeError) }

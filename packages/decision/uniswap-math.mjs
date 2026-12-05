@@ -49,7 +49,7 @@ export function sqrtRatioAtTick(tick) {
 
 // Amounts round up for mint semantics or down for withdrawal. At the exact bounds the position is
 // all one token; the status keeps the boundary distinct from the open range.
-export function positionAmountsAt(liquidity, sqrtPriceX96, tickLower, tickUpper, { roundUp = false } = {}) {
+export function positionAmountsAt(liquidity, sqrtPriceX96, tickLower, tickUpper, { roundUp = false, currentTick } = {}) {
   const size = BigInt(liquidity);
   const price = BigInt(sqrtPriceX96);
   const bottom = sqrtRatioAtTick(tickLower);
@@ -61,7 +61,7 @@ export function positionAmountsAt(liquidity, sqrtPriceX96, tickLower, tickUpper,
     amount0: divide(size * Q96 * (top - clamped), top * clamped),
     amount1: divide(size * (clamped - bottom), Q96),
     status: price < bottom ? 'below' : price > top ? 'above' : price === bottom ? 'lower-bound' : price === top ? 'upper-bound' : 'in',
-    inRange: price >= bottom && price <= top,
+    inRange: currentTick == null ? price >= bottom && price < top : currentTick >= tickLower && currentTick < tickUpper,
     sqrtLower: bottom,
     sqrtUpper: top,
     sqrtPriceX96: price,

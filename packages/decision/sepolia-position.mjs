@@ -1,5 +1,7 @@
 import { Interface, ZeroAddress } from 'ethers';
-import { formatRaw, positionAmountsAt } from './uniswap-math.mjs';
+import { formatRaw } from './uniswap-math.mjs';
+
+import { sdkV3Position } from './uniswap-sdk.mjs';
 
 const network = { name: 'Ethereum Sepolia', chainId: '11155111' };
 const manager = '0x1238536071e1c677a632429e3655c799b22cda52';
@@ -22,6 +24,7 @@ const positionManager = new Interface([
   'event Transfer(address indexed from,address indexed to,uint256 indexed tokenId)',
 ]);
 const poolInterface = new Interface([
+  'function liquidity() view returns (uint128)',
   'function slot0() view returns (uint160 sqrtPriceX96,int24 tick,uint16,uint16,uint16,uint8,bool)',
   'event Mint(address sender,address indexed owner,int24 indexed tickLower,int24 indexed tickUpper,uint128 amount,uint256 amount0,uint256 amount1)',
 ]);
@@ -64,11 +67,12 @@ export async function readSepoliaPosition({ rpc = sepoliaRpc } = {}) {
     && poolInterface.parseLog(log).args.owner.toLowerCase() === manager);
   if (!minted || !supplied) throw new Error('The receipt does not match the configured Sepolia NFT and pool.');
 
-  const [mintBlock, [observedOwner], position, [sqrtPrice]] = await Promise.all([
+  const [mintBlock, [observedOwner], position, [sqrtPrice, tick], [poolLiquidity]] = await Promise.all([
     rpc('eth_getBlockByNumber', [receipt.blockNumber, false]),
     call(rpc, manager, positionManager, 'ownerOf', [tokenId], head.number),
     call(rpc, manager, positionManager, 'positions', [tokenId], head.number),
     call(rpc, pool, poolInterface, 'slot0', [], head.number),
+    call(rpc, pool, poolInterface, 'liquidity', [], head.number),
   ]);
   if (mintBlock?.hash !== receipt.blockHash) throw new Error('The Sepolia mint block is no longer canonical.');
   const snapshot = {
@@ -83,7 +87,8 @@ export async function readSepoliaPosition({ rpc = sepoliaRpc } = {}) {
     throw new Error('The Sepolia NFT no longer matches the configured pool.');
   }
   const { liquidity } = position;
-  const { amount0, amount1, inRange } = positionAmountsAt(liquidity, sqrtPrice, Number(position.tickLower), Number(position.tickUpper));
+  const { amount0, amount1, inRange } = sdkV3Position({ chainId, currencies: [[testUsdc, 6], [weth, 18]],
+    fee, sqrtPrice, currentTick: Number(tick), poolLiquidity, liquidity, tickLower: Number(position.tickLower), tickUpper: Number(position.tickUpper) });
   return {
     ...snapshot, status: liquidity > 0n ? 'live' : 'empty',
     position: { tokenId: tokenId.toString(), feeTier: '0.05%', inRange, liquidity: liquidity.toString() },

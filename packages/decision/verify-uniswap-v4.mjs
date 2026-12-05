@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { preflightUniswapMint, reconcileUniswapMint, robinhoodPool, robinhoodTestnetRpc } from './uniswap-v4-position.mjs';
+import { preflightUniswapLiquidity, preflightUniswapMint, reconcileUniswapMint, robinhoodPool, robinhoodTestnetRpc } from './uniswap-v4-position.mjs';
 import { sha256 } from './trail.mjs';
 
 export async function verifiedMintRecord(terms, hash) {
@@ -13,12 +13,12 @@ export async function verifiedMintRecord(terms, hash) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , first, second] = process.argv;
-  const preflight = first === 'preflight';
+  const preflight = first === 'preflight' || first === 'liquidity';
   const planFile = preflight ? second : first;
   if (!planFile || (!preflight && !/^0x[0-9a-f]{64}$/i.test(second ?? ''))) {
-    throw new Error('Usage: node verify-uniswap-v4.mjs preflight <public mint plan.json> | <public mint plan.json> <transaction hash>');
+    throw new Error('Usage: node verify-uniswap-v4.mjs liquidity <owner action.json> | preflight <public mint plan.json> | <public mint plan.json> <transaction hash>');
   }
   const terms = JSON.parse(readFileSync(planFile, 'utf8'));
-  const result = preflight ? await preflightUniswapMint(robinhoodTestnetRpc, terms) : await verifiedMintRecord(terms, second);
+  const result = first === 'liquidity' ? await preflightUniswapLiquidity(robinhoodTestnetRpc, terms) : preflight ? await preflightUniswapMint(robinhoodTestnetRpc, terms) : await verifiedMintRecord(terms, second);
   console.log(JSON.stringify(result, (_, value) => typeof value === 'bigint' ? value.toString() : value, 2));
 }

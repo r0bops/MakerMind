@@ -39,11 +39,28 @@ anvil --fork-url https://rpc.testnet.chain.robinhood.com --chain-id 46630 --host
 node --test packages/decision/test/uniswap-v4-fork.integration.mjs
 ```
 
+The fork test also decreases liquidity by 25%, collects seven locally seeded USDG base units, and restores the original liquidity. It checks wallet balance changes, slippage minimums and the NFT’s remaining liquidity after each operation. The seeded fees exist only in that fork. [Fork test](../packages/decision/test/uniswap-v4-fork.integration.mjs)
+
 Once a public mint has finalized, pass its exact prepared terms and receipt hash to the verifier. A provider with historical state is required when the public endpoint can no longer answer balance reads for the surrounding blocks. Set `MAKERMIND_RHC_RPC_URL` to use another Robinhood testnet provider.
 
 ```sh
 node packages/decision/verify-uniswap-v4.mjs /path/to/public-mint-plan.json 0xYOUR_TRANSACTION_HASH
 ```
+
+## Preview an existing position
+
+Open `/demo#uniswap` and select **Check collectible fees**. The server simulates an owner collection on Robinhood testnet and reads the uncollected token amounts at that same block. The result links to the block and includes its UTC time. A zero is a measured amount. If fee growth cannot be read, the preview labels the amounts unavailable.
+
+The operator CLI also prepares owner-reviewed increase, decrease and collect calls. Run this read-only example from the repository root to preview collection for the funded USDG/TSLA NFT.
+
+```sh
+jq -n '{action:"collect", owner:"0x8eed9b6fbe43e34a683fb467ffbb7e6f82dbc4cb", tokenId:"1103185", liquidity:"0", limits:["0","0"], deadline:((now|floor)+300)}' |
+  MAKERMIND_RHC_RPC_URL=https://robinhood-testnet.drpc.org node packages/decision/verify-uniswap-v4.mjs liquidity /dev/stdin
+```
+
+For an increase, supply the exact liquidity delta and maximum token inputs. For a decrease, supply the exact delta and minimum outputs. Limits are raw integers in pool order (USDG with 6 decimals, then TSLA with 18). The recipient is the NFT owner. For increases, the preflight checks balances and both allowance layers. Missing approvals use the ERC-20 and Permit2 onchain ABIs, with the action cap on each new allowance and the action deadline on each new Permit2 approval.
+
+Review `simulated`, `blockers`, `approvals`, and the unsigned `transaction` before signing. Re-run preflight after any approval or change of terms. The CLI uses public RPC reads and never broadcasts. Deployment-specific v4 storage reads stay pinned to the same block. Dashboard and replay calculations retain native BigInt tick math with SDK parity tests. [SDK adapter](../packages/decision/uniswap-sdk.mjs) · [Preflight](../packages/decision/uniswap-v4-position.mjs)
 
 ## Public funded mint and desk report
 

@@ -3,10 +3,11 @@
 // finalized mint, and each observation is pinned to one block so amounts, fees and values
 // describe the same state.
 import { AbiCoder, Interface, getAddress, keccak256, solidityPacked, toBeHex } from 'ethers';
-import { robinhoodPool, robinhoodTestnetRpc } from './uniswap-v4-position.mjs';
+import { sdkPositionFees } from './uniswap-sdk.mjs';
+import { decodeSlot0, robinhoodPool, robinhoodTestnetRpc } from './uniswap-v4-position.mjs';
 import {
-  Q128, basePerQuoteScaled, feeGrowthInside, formatRaw, positionAmountsAt,
-  quotePerBaseScaled, sqrtRatioAtTick, valueInQuoteRaw, wrapUint256,
+  basePerQuoteScaled, formatRaw, positionAmountsAt,
+  quotePerBaseScaled, sqrtRatioAtTick, valueInQuoteRaw,
 } from './uniswap-math.mjs';
 
 export {
@@ -96,15 +97,7 @@ function percentRaw(part, whole, decimals = 6) {
   return `${formatRaw(scaled, decimals, { trim: false })}`;
 }
 
-export function decodeSlot0(word) {
-  const packed = BigInt(word);
-  return {
-    sqrtPriceX96: BigInt.asUintN(160, packed),
-    tick: Number(BigInt.asIntN(24, packed >> 160n)),
-    protocolFee: Number((packed >> 184n) & 0xffffffn),
-    lpFee: Number((packed >> 208n) & 0xffffffn),
-  };
-}
+export { decodeSlot0 } from './uniswap-v4-position.mjs';
 
 export function decodePositionInfo(packed) {
   const value = BigInt(packed);
@@ -116,17 +109,9 @@ export function decodePositionInfo(packed) {
   };
 }
 
-export function computeFees({ liquidity, tick, tickLower, tickUpper, feeState }) {
-  const size = BigInt(liquidity);
-  const inside = feeGrowthInside({ tick, tickLower, tickUpper,
-    global0: feeState.global0, global1: feeState.global1,
-    lowerOutside0: feeState.lowerOutside0, lowerOutside1: feeState.lowerOutside1,
-    upperOutside0: feeState.upperOutside0, upperOutside1: feeState.upperOutside1 });
-  const delta0 = wrapUint256(inside.inside0 - BigInt(feeState.positionLast0));
-  const delta1 = wrapUint256(inside.inside1 - BigInt(feeState.positionLast1));
-  const amount0 = (delta0 * size) / Q128;
-  const amount1 = (delta1 * size) / Q128;
-  return { ...inside, amount0, amount1, status: amount0 === 0n && amount1 === 0n ? 'zero' : 'live' };
+export function computeFees(input) {
+  const fees = sdkPositionFees(input);
+  return { ...fees, status: fees.amount0 === 0n && fees.amount1 === 0n ? 'zero' : 'live' };
 }
 
 export function usdgPerTslaScaled(sqrtPriceX96) {
@@ -243,7 +228,7 @@ export function buildRobinhoodSnapshot({
 
   const decoded = decodeSlot0(slot0);
   const positionKey = positionKeyFor({ tickLower, tickUpper, tokenId });
-  const amountsUp = positionAmountsAt(liquidity, decoded.sqrtPriceX96, tickLower, tickUpper, { roundUp: true });
+  const amountsUp = positionAmountsAt(liquidity, decoded.sqrtPriceX96, tickLower, tickUpper, { roundUp: true, currentTick: decoded.tick });
   const amountsDown = positionAmountsAt(liquidity, decoded.sqrtPriceX96, tickLower, tickUpper);
   const ownerMatches = owner ? lower(owner) === lower(ROBINHOOD_POSITION.owner) : null;
   const liquidityMatchesOpening = BigInt(liquidity) === BigInt(opening.liquidity);

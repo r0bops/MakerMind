@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { Interface, Wallet, keccak256, toQuantity } from 'ethers';
+import { AbiCoder, Interface, Wallet, keccak256, toBeHex, toQuantity } from 'ethers';
 import { Pool } from 'pg';
 import { initializeBudget, prepareExposureStorage, readExposureBudget } from '../exposure-budget.mjs';
 import { positionAmounts } from '../pool-price.mjs';
-import { inspectUniswapPool, preflightUniswapMint, prepareUniswapMint, reconcileUniswapMint, robinhoodPool } from '../uniswap-v4-position.mjs';
+import { positionAmountsAt, Q128 } from '../uniswap-math.mjs';
+import { inspectUniswapPool, preflightUniswapLiquidity, preflightUniswapMint, prepareUniswapMint, reconcileUniswapMint, robinhoodPool } from '../uniswap-v4-position.mjs';
 import { journalVenueShiftMint, planVenueShift, prepareVenueShiftMint, reconcileVenueShift,
   sourceExposureId, stageVenueShift } from '../venue-shift.mjs';
 
@@ -14,7 +15,7 @@ const port = Number(process.env.MAKERMIND_UNISWAP_FORK_PORT ?? 8556);
 assert.ok(Number.isSafeInteger(port) && port >= 1 && port <= 65535, 'Invalid local fork port');
 const LOCAL_RPC = `http://127.0.0.1:${port}`;
 const FIXTURE_ACCOUNT = '0x2ad12a72362704367e99a344cff5affddf7f5def';
-const token = new Interface(['function transfer(address to,uint256 value) returns (bool)']);
+const token = new Interface(['function transfer(address to,uint256 value) returns (bool)', 'function balanceOf(address owner) view returns (uint256)']);
 const SIZING_LIQUIDITY = 10n ** 20n;
 const sqrtAtTick = (tick) => BigInt(Math.floor(Math.exp(Math.log1p(0.0001) * tick / 2) * 2 ** 96));
 const database = process.env.MAKERMIND_VENUE_SHIFT_DATABASE_URL;
@@ -100,6 +101,59 @@ async function rehearseVenueShift(wallet, terms, transaction) {
   }
 }
 
+async function rehearseLiquidity(evidence, terms) {
+  const { owner, tokenId, liquidity, tickLower, tickUpper } = evidence;
+  const { poolManager, id, key } = robinhoodPool;
+  const actionTerms = { owner, tokenId, deadline: terms.deadline };
+  const preflight = (action, size, limits) => preflightUniswapLiquidity(rpc, { ...actionTerms, action, liquidity: size, limits });
+  const balances = () => Promise.all(key.slice(0, 2).map(async to => BigInt(await rpc('eth_call', [
+    { to, data: token.encodeFunctionData('balanceOf', [owner]) }, 'latest']))));
+  const state = await inspectUniswapPool(rpc);
+  const delta = liquidity / 4n;
+  const principal = positionAmountsAt(delta, state.sqrtPriceX96, tickLower, tickUpper);
+  const minima = [principal.amount0, principal.amount1];
+  const caps = minima.map(value => value + 1n);
+  await rpc('anvil_impersonateAccount', [owner]);
+  try {
+    const decrease = await preflight('decrease', delta, minima);
+    assert.equal(decrease.simulated, true);
+    const before = await balances();
+    await submit(owner, decrease.transaction);
+    const reduced = await balances();
+    assert.deepEqual(reduced.map((value, i) => value - before[i]), minima);
+
+    // Seed exactly seven token0 base units of accrued fees on this isolated fork.
+    // The actual PositionManager must transfer them and keep the NFT liquidity.
+    const base = BigInt(keccak256(AbiCoder.defaultAbiCoder().encode(['bytes32', 'uint256'], [id, 6])));
+    const slot = toBeHex(base + 1n, 32);
+    const globalGrowth = BigInt(await rpc('eth_getStorageAt', [poolManager, slot, 'latest']));
+    const remaining = liquidity - delta;
+    const increment = (7n * Q128 + remaining - 1n) / remaining;
+    await rpc('anvil_setStorageAt', [poolManager, slot, toBeHex(globalGrowth + increment, 32)]);
+    await rpc('evm_mine');
+    const collect = await preflight('collect', 0n, [0n, 0n]);
+    assert.equal(collect.currentLiquidity, remaining);
+    await submit(owner, collect.transaction);
+    const collected = await balances();
+    assert.deepEqual(collected, [reduced[0] + 7n, reduced[1]]);
+
+    const increase = await preflight('increase', delta, caps);
+    assert.equal(increase.currentLiquidity, remaining);
+    assert.deepEqual(increase.blockers, []);
+    await submit(owner, increase.transaction);
+    const increased = await balances();
+    const spent = collected.map((value, i) => value - increased[i]);
+    assert.ok(spent.every((value, i) => value > 0n && value <= caps[i]));
+    assert.equal((await preflight('collect', 0n, [0n, 0n])).currentLiquidity, liquidity);
+    await assert.rejects(preflight('decrease', liquidity + 1n, minima), /exceeds position/);
+    await assert.rejects(preflight('decrease', delta, [minima[0] + 100n, minima[1]]), /eth_call/);
+    console.log(JSON.stringify({ execution: 'local-fork', actions: ['decrease','collect','increase'],
+      collectedToken0Raw: '7', restoredLiquidity: String(liquidity) }));
+  } finally {
+    await rpc('anvil_stopImpersonatingAccount', [owner]);
+  }
+}
+
 test('the verified Uniswap V4 contracts mint and reconcile one owner-bound position on an isolated fork', async () => {
   assert.match(await rpc('web3_clientVersion'), /anvil/i);
   const { sqrtPriceX96, tick } = await inspectUniswapPool(rpc);
@@ -133,6 +187,10 @@ test('the verified Uniswap V4 contracts mint and reconcile one owner-bound posit
   let hash;
   try {
     for (const approval of prepared.approvals) await submit(owner, approval);
+    // A longer action deadline requires renewing only Permit2, at the exact caps.
+    const later = await preflightUniswapMint(rpc, { ...terms, deadline: terms.deadline + 60 });
+    const laterCalls = prepareUniswapMint({ ...terms, deadline: terms.deadline + 60 }).approvals;
+    assert.deepEqual(later.approvals, [laterCalls[1], laterCalls[3]]);
     const funded = await preflightUniswapMint(rpc, terms);
     assert.deepEqual(funded.blockers, []);
     assert.equal(funded.gasEstimate.stage, 'mint');
@@ -147,5 +205,6 @@ test('the verified Uniswap V4 contracts mint and reconcile one owner-bound posit
   assert.ok(evidence.balances.every(({ spent }) => spent > 0n));
   await assert.rejects(reconcileUniswapMint(rpc, { ...terms, liquidity: liquidity + 1n }, hash, { localFork: true }),
     /Receipt does not match/);
+  await rehearseLiquidity(evidence, terms);
   console.log(JSON.stringify(evidence, (_, value) => typeof value === 'bigint' ? value.toString() : value));
 });

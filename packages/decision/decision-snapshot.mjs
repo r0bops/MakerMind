@@ -179,7 +179,7 @@ export function verifyCustody({ custody, market = VERIFIED_MARKET, vault, decisi
   if (!Number.isSafeInteger(lower) || !Number.isSafeInteger(upper) || lower >= upper) {
     throw new Error('The funded position has invalid tick bounds');
   }
-  const amounts = positionAmountsAt(BigInt(custody.liquidity), BigInt(pool.sqrtPriceX96), lower, upper);
+  const amounts = positionAmountsAt(BigInt(custody.liquidity), BigInt(pool.sqrtPriceX96), lower, upper, { currentTick: pool.tick });
   if (Array.isArray(custody.amounts) && custody.amounts.length === 2 &&
       custody.amounts.every((amount) => /^\d+$/.test(String(amount)))) {
     const expected = [amounts.amount0, amounts.amount1];

@@ -57,6 +57,41 @@ function StateBadge({ tone = '', children }) {
   return <span className={`decision-badge ${tone}`}>{children}</span>;
 }
 
+function UniswapPreview() {
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
+
+  async function check() {
+    setChecking(true);
+    setError('');
+    setResult(null);
+    try {
+      const response = await fetch('/api/desk/demo/uniswap', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      setResult(data);
+    } catch {
+      setError('Unable to verify collection on Robinhood testnet. Try again in a moment.');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return <section id="uniswap" className="demo-live" aria-labelledby="uniswap-title">
+    <span className="demo-label">Uniswap v4 · Robinhood Chain testnet</span>
+    <h2 id="uniswap-title">Preview fee collection</h2>
+    <p>See what fees the owner of USDG/TSLA position #1103185 could collect. This read-only preview needs no wallet.</p>
+    <button type="button" disabled={checking} onClick={check}>{checking ? 'Checking the position…' : 'Check collectible fees'}</button>
+    <div role="status" aria-live="polite">{result && <div className="demo-result">
+      <b>{result.fees ? `${result.fees.usdg} USDG and ${result.fees.tsla} TSLA collectible` : 'Fee amounts unavailable'}</b>
+      <p>The owner’s collection call passed simulation at {time(result.at)}. No funds moved.</p>
+      <ProofLink href={`https://explorer.testnet.chain.robinhood.com/block/${result.block}`}>Block {result.block}</ProofLink>
+    </div>}</div>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
+
 function LiveDecision({ live, error, loading }) {
   if (loading) return <section id="live-decision" className="demo-live decision-panel" aria-label="Live decision">
     <p role="status">Reading the independent TSLA reference, the executable Uniswap quote, and the three decision models…</p>
@@ -389,6 +424,7 @@ export default function Demo({ initialSwap = '' }) {
     <div className="demo-frame">
       <nav className="demo-links" aria-label="Demo views">
         <a href="#live-decision">Live decision</a>
+        <a href="#uniswap">Uniswap fees</a>
         <a href="#hedera-decision">Hedera decision</a>
         <a href="#receipts">Receipts</a>
         <a href="/desk?view=funded">Funded positions</a>
@@ -403,6 +439,7 @@ export default function Demo({ initialSwap = '' }) {
         <div className="demo-links"><a href="/desk?view=scenarios">Explore market scenarios</a></div>
       </section>
 
+      <UniswapPreview />
       <LiveDecision live={live} error={liveError} loading={liveLoading} />
       <HederaDecision decision={live?.hederaDecision} />
 

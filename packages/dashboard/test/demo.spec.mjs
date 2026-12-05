@@ -79,6 +79,24 @@ const live = {
     riskOfficerVeto: 'https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/risk-officer-veto-2026-12-05.json' },
 };
 
+test('judges can retry a read-only Uniswap collection and inspect its block', async ({ page }) => {
+  await page.route('**/api/desk/demo', route => route.fulfill({ json: proof }));
+  await page.route('**/api/desk/demo/decision*', route => route.fulfill({ json: live }));
+  let requests = 0;
+  await page.route('**/api/desk/demo/uniswap', route => ++requests === 1
+    ? route.fulfill({ status: 503, json: { error: 'RPC unavailable' } })
+    : route.fulfill({ json: { block: '161016101', at: '2026-12-05T12:00:00Z', fees: { usdg: '0', tsla: '0.0001' } } }));
+  await page.goto('/demo#uniswap');
+  const preview = page.getByRole('region', { name: 'Preview fee collection' });
+  const button = preview.getByRole('button', { name: 'Check collectible fees' });
+  await button.click();
+  await expect(preview.getByRole('alert')).toContainText('Try again');
+  await button.click();
+  await expect(preview.getByRole('status')).toContainText('0 USDG and 0.0001 TSLA collectible');
+  await expect(preview.getByRole('link', { name: 'Block 161016101' })).toHaveAttribute('href',
+    'https://explorer.testnet.chain.robinhood.com/block/161016101');
+});
+
 test('judges reach the receipt walkthrough and can verify a swap without signing', async ({ page }) => {
   await page.route('**/api/desk/demo', (route) => route.fulfill({
     json: new URL(route.request().url()).searchParams.has('hash')
@@ -96,7 +114,7 @@ test('judges reach the receipt walkthrough and can verify a swap without signing
   await page.getByText('Verify another testnet swap', { exact: true }).click();
   await page.getByLabel('Hedera transaction hash').fill(`https://hashscan.io/testnet/transaction/${hash}`);
   await page.getByRole('button', { name: 'Verify swap' }).click();
-  await expect(page.getByRole('status')).toContainText('HOLD · Preview');
+  await expect(page.locator('details').filter({ has: page.getByLabel('Hedera transaction hash') }).getByRole('status')).toContainText('HOLD · Preview');
 });
 
 test('the judge sees the live reference, model votes, risk verdict and receipts on one screen', async ({ page }) => {
