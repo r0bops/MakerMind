@@ -105,7 +105,7 @@ export default function Onboard({ simulation = false, providedWallet = null, qua
           <a className="entry-primary" href="/desk?view=funded">Use demo wallet</a>
         </div>
         <div className="entry-simulation">
-          <div><h2>Personal wallet</h2><p>Use a funding invitation to create your own testnet wallet and set up your LP vault.</p></div>
+          <div><h2>Personal wallet</h2><p>Create a funded testnet wallet and set up your own LP vault.</p></div>
           <div className="entry-actions"><a className="entry-secondary" href="/desk/wallet?new=1">Create a new wallet</a>
             {savedWallet && <a className="entry-vault" href="/desk/wallet">Open saved wallet</a>}</div>
         </div>

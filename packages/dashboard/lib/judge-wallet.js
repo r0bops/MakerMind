@@ -20,7 +20,22 @@ export const vaultAbi = new Interface([
   'function approvedMint() view returns(bytes32)', 'function mintNonce() view returns(uint256)',
   `function approveMint(uint256,${MINT_TERMS})`, `function executeMint(uint256,${MINT_TERMS}) payable`,
 ]);
-export const digestInvite = invite => sha256(toUtf8Bytes(invite)).slice(2);
+// Older bookmarks can still select a wallet that already exists on this device.
+export function savedWalletId() {
+  const oldCode = new URLSearchParams(location.hash.slice(1)).get('invite');
+  if (oldCode && /^[a-f0-9]{64}$/.test(oldCode)) {
+    const oldId = sha256(toUtf8Bytes(oldCode)).slice(2);
+    if (readRecord(oldId)) return oldId;
+  }
+  return localStorage.getItem('makermind.judge.last');
+}
+export function savedWallets() {
+  const prefix = 'makermind.judge.v1.';
+  return Object.keys(localStorage).filter(key => key.startsWith(prefix)).map(key => {
+    const id = key.slice(prefix.length);
+    return { id, address: readRecord(id).address };
+  });
+}
 const storageKey = id => 'makermind.judge.v1.' + id;
 export function readRecord(id) { return JSON.parse(localStorage.getItem(storageKey(id)) || 'null'); }
 export function saveRecord(id, record) { localStorage.setItem(storageKey(id), JSON.stringify(record)); }
@@ -37,7 +52,6 @@ export async function unlockAccount(id, password, backup) {
       const data = JSON.parse(await backup.text());
       const keystore = JSON.stringify(data);
       const wallet = await Wallet.fromEncryptedJson(keystore, password);
-      if (data.judge?.invite && data.judge.invite !== id) throw new Error('Open the invitation for this backup.');
       const restored = { address: wallet.address, keystore };
       if (data.judge?.deploymentHash) {
         const provider = testnet();

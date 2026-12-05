@@ -1,21 +1,17 @@
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
 import test from 'node:test';
 import { Client, PrivateKey, Transaction } from '@hiero-ledger/sdk';
 import { Wallet } from 'ethers';
 import { authenticateClaim, makeGrant } from '../judge-funding.mjs';
-import { judgeClaimMessage } from '../judge-invite.mjs';
+import { judgeClaimMessage } from '../starter-grant.mjs';
 
-test('a judge must own the address bound to an allowlisted invitation', async () => {
-  const invite = randomBytes(32).toString('hex');
-  const digest = createHash('sha256').update(invite).digest('hex');
+test('any wallet can claim its own testnet starter grant with a signature', async () => {
   const wallet = Wallet.createRandom();
-  const signature = await wallet.signMessage(judgeClaimMessage(digest, wallet.address));
-  const body = { invite, address: wallet.address, signature };
-  assert.deepEqual(authenticateClaim(body, digest), { digest, address: wallet.address });
-  assert.throws(() => authenticateClaim(body, ''), /configured/);
-  assert.throws(() => authenticateClaim({ ...body, address: Wallet.createRandom().address }, digest), /signature/);
-  assert.throws(() => authenticateClaim(body, '0'.repeat(64)), /Unknown/);
+  const signature = await wallet.signMessage(judgeClaimMessage(wallet.address));
+  const body = { address: wallet.address.toLowerCase(), signature };
+  assert.equal(authenticateClaim(body), wallet.address);
+  assert.throws(() => authenticateClaim({ ...body, address: Wallet.createRandom().address }), /Sign the starter grant/);
+  assert.throws(() => authenticateClaim({ address: wallet.address }), /Sign the starter grant/);
 });
 
 test('the signed native grant atomically sends HBAR and both demo tokens to one wallet alias', async () => {
