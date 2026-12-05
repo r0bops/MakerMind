@@ -104,8 +104,25 @@ proposal and Risk Officer verdict must both carry the same:
 - expiry.
 
 The actor is attached from the verified HCS-10 connection, not the message
-body, so a substituted operator ID cannot pass. `desk-executor.mjs` requires a
-persisted affirmative risk record and re-reads the live HCS record:
+body, so a substituted operator ID cannot pass. The Analyst and Risk Officer
+publish `PROPOSAL` and `RISK_VERDICT` messages with the v2 binding:
+
+```js
+import { deskActionBinding } from './coordination.mjs';
+
+const action = deskActionBinding(decision);
+// PROPOSAL payload
+{ type: 'PROPOSAL', decisionId: decision.id, action, candidate: decision.candidate.id,
+  calldata: decision.candidate.calldata, quant: decision.quant,
+  evidenceDigest: decision.snapshotDigest, expiresAt: decision.expiresAt, status: 'PROPOSED' }
+// RISK_VERDICT payload, with proposalSequence from the proposal message
+{ type: 'RISK_VERDICT', decisionId: decision.id, action, proposalSequence, status: 'APPROVE',
+  candidate: decision.candidate.id, calldata: decision.candidate.calldata, quant: decision.quant,
+  evidenceDigest: decision.snapshotDigest, expiresAt: decision.expiresAt }
+```
+
+`desk-executor.mjs` requires a persisted affirmative risk record and re-reads
+the live HCS record:
 
 1. Before freezing or signing the transaction.
 2. Again immediately before the first broadcast.

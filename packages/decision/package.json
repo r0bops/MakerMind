@@ -19,6 +19,8 @@
     "models:benchmark": "node benchmark-decision-models.mjs",
     "position:report": "node reproduce-robinhood-position.mjs",
     "funded:report": "node reproduce-funded-desk.mjs",
+    "market:qualify": "node qualify-hedera-market.mjs",
+    "snapshot:capture": "node capture-decision-snapshot.mjs",
     "replay": "node replay.mjs"
   },
   "dependencies": {
