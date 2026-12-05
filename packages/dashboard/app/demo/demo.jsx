@@ -176,8 +176,8 @@ function LiveDecision({ live, error, loading }) {
       <div className="demo-links" aria-label="Live decision evidence">
         {evidence.hederaPosition && <ProofLink href={evidence.hederaPosition}>Hedera position #530 mint</ProofLink>}
         <ProofLink href={evidence.hederaVault ?? 'https://hashscan.io/testnet/contract/0.0.11721194'}>Hedera demo vault</ProofLink>
-        {evidence.hederaHcsProposal && <ProofLink href={evidence.hederaHcsProposal}>Published HOLD proposal</ProofLink>}
-        {evidence.hederaHcsVerdict && <ProofLink href={evidence.hederaHcsVerdict}>Published HOLD risk verdict</ProofLink>}
+        {evidence.hederaHcsProposal && <ProofLink href={evidence.hederaHcsProposal}>Published HOLD proposal (seq 12)</ProofLink>}
+        {evidence.hederaHcsVerdict && <ProofLink href={evidence.hederaHcsVerdict}>Published HOLD risk verdict (seq 13)</ProofLink>}
         {evidence.hederaTopic && <ProofLink href={evidence.hederaTopic}>Hedera audit topic</ProofLink>}
         <ProofLink href={evidence.robinhoodMint}>Robinhood NFT 1103185 mint</ProofLink>
         <ProofLink href={evidence.robinhoodNft}>Robinhood NFT custody</ProofLink>

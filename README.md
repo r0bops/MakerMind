@@ -137,7 +137,7 @@ Scaffold HBAR supplies the external-template contract used here and the generate
 ## Project references
 
 - [Demo flow and screens](docs/DEMO_FLOW.md), [demo spec](docs/DEMO.md) and [recorded market data](data/README.md)
-- [Live decision evidence](docs/LIVE_DECISION.md), [market qualification and execution guards](docs/LIVE_EXECUTION_GUARDS.md) and [submission checklist](docs/SUBMISSION.md)
+- [Live decision evidence](docs/LIVE_DECISION.md), [market qualification and execution guards](docs/LIVE_EXECUTION_GUARDS.md), [evidence index](docs/evidence/README.md) and [submission checklist](docs/SUBMISSION.md)
 - [Tracks and submission rules](docs/TRACKS.md)
 - [Technical design and local stack](docs/TECH_STACK.md)
 - [Product requirements](HACKATHON-PRD.md) and [pitch](MakerMind_Pitch.pdf)
