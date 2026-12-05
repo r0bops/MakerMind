@@ -22,13 +22,13 @@ The PRD proposes the Scaffold HBAR `payments-scheduler` template. The implementa
 
 ## Local test ground
 
-Run `docker compose up --build --wait` from the repo root. Compose prepares the PostgreSQL tables before starting the dashboard and API at `http://127.0.0.1:3107`. The database listens on `127.0.0.1:55432` and keeps the ledger in a local Docker volume. Set `MAKERMIND_LOCAL_DASHBOARD_PORT` or `MAKERMIND_LOCAL_POSTGRES_PORT` if those host ports are in use.
+Run `npm run compose:up` (or `docker compose up --build --wait`) from the repo root. Compose prepares the PostgreSQL tables before starting the dashboard and API at `http://127.0.0.1:3107`. The database listens on `127.0.0.1:55432` and keeps the ledger in a local Docker volume. Set `MAKERMIND_LOCAL_DASHBOARD_PORT` or `MAKERMIND_LOCAL_POSTGRES_PORT` if those host ports are in use.
 
 For an owner onboarding session, set `MAKERMIND_DASHBOARD_VAULT_ID` to the participant's Hedera testnet vault for the same mock USDC/USD pair. Set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` to the team's Reown project ID before building for HashPack. Use `MAKERMIND_RANGE_VAULT_ID` to choose the vault the Activity tab watches for range changes.
 
 Use the recorded signal API by setting `MAKERMIND_MARKET_DATA_DIR` to the team's `data` folder and running `docker compose up --build --wait signals`. It listens on `127.0.0.1:4028` and reads the mounted files. The default stack starts the dashboard and database. Run the decision and executor commands separately when testing those workflows. Funded signing and settlement use the testnet runbooks.
 
-Use `docker compose down` to stop the stack and keep the ledger. The GitHub workflow runs the replay, database, contract, and browser test suites separately from the funded testnet checks. [Verification workflow](../.github/workflows/verify.yml)
+Use `npm run compose:down` (or `docker compose down`) to stop the stack and keep the ledger. The private root package delegates the package installs, replay, Foundry tests, scoring check, and dashboard commands to the checked-in lockfiles; the GitHub workflow runs the replay, database, contract, and browser test suites separately from the funded testnet checks. [Root package](../package.json) · [Verification workflow](../.github/workflows/verify.yml) · [Scaffold HBAR release check](SCAFFOLD_HBAR_RELEASE.md)
 
 Keep the LP position under owner-recoverable custody. An executor-owned position would let the executor retain control after its vault permissions are revoked. Describe a change in liquidity units, range width, or inventory exposure using the actual unit measured. [Independent technical review](https://github.com/r0bops/MakerMind/blob/second-opinion/SECOND-OPINION.md)
 
