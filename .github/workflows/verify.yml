@@ -67,7 +67,7 @@ jobs:
           version: v1.4.3
           cache: false
       - name: Run contract tests
-        run: forge test --root packages/foundry
+        run: npm run foundry:test
 
   dashboard:
     name: Dashboard and wallet integration
@@ -81,10 +81,8 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Install dashboard and decision dependencies
-        run: |
-          npm ci --prefix packages/decision
-          npm ci --prefix packages/dashboard
+      - name: Install from the private root package
+        run: npm ci
       - name: Install Chromium
         working-directory: packages/dashboard
         run: npx playwright install --with-deps chromium

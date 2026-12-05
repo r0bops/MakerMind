@@ -6,25 +6,50 @@ The primary hackathon target is **Hedera’s Smartest DeFi Agent** at ETHGlobal 
 
 The demo opens on the desk at `/desk`: agents, venues and capital on live mainnet prices, with fills simulated and labelled. It then replays two recorded events, the March 2023 USDC depeg and the August 2026 HIMS squeeze. Separately, the depeg has been replayed on Hedera testnet with team-seeded mock tokens: two owner-approved exits inside a SaucerSwap V2 range, a spot hedge, and an x402 data purchase, each with a settlement receipt. [Demo flow](docs/DEMO_FLOW.md) · [Testnet receipts](docs/DECISION_REPLAY.md) · [x402 evidence](docs/X402_SIGNAL.md)
 
+## Run from Scaffold HBAR
+
+MakerMind ships as an external [Scaffold HBAR](https://docs.hedera.com/solutions/tools/scaffold-hbar) template. Generate from the published release ref (`main` after the release merge, or the release tag). Node.js 24 is the documented runtime. The release check pins Scaffold HBAR 1.1.1 and npm 11.13.0. Scaffold HBAR reads `template.json`, keeps the dashboard, decision package, Compose definitions, Foundry contracts, and market fixtures, then runs the ordinary npm install at the generated project root.
+
+```sh
+npx --yes scaffold-hbar@1.1.1 makermind \
+  --template 'r0bops/MakerMind#main' --yes \
+  --frontend nextjs-app --solidity-framework foundry \
+  --network testnet --package-manager npm --skip-hedera-skills
+cd makermind
+npm run replay
+npm run foundry:test
+npm run next:dev
+```
+
+Open `http://localhost:3000/desk?mode=live&source=verified` for the read-only verified desk, or use a replay mode such as `?mode=depeg`. The root install helper runs `npm ci` in `packages/decision` and `packages/dashboard`, so the checked-in package lockfiles remain authoritative. If the template was generated with `--skip-install`, run `npm install` at the project root. No wallet, database, model key, or gas is needed for replay, contract tests, or the read-only desk.
+
+The optional Docker path starts PostgreSQL, prepares the ledger, and serves the dashboard:
+
+```sh
+npm run compose:up
+```
+
+Open `http://127.0.0.1:3107/desk?mode=live&source=verified`. [Technical stack](docs/TECH_STACK.md) · [Owner dashboard](docs/OWNER_DASHBOARD.md)
+
 ## Run the replay
 
 Use Node.js 24 and npm. The local replays use checked-in inputs and need no wallet, database, API key or gas.
 
 ```sh
-npm ci --prefix packages/decision
-npm run replay --prefix packages/decision
-node packages/decision/depeg-replay.mjs
-node packages/decision/risk-officer-replay.mjs
-npm test --prefix packages/decision
+npm install
+npm run replay
+npm run replay:depeg
+npm run replay:risk
+npm test
 ```
 
-The first command after installation compares the USDC/tSTOCK position with holding, retaining liquidity and withdrawing different amounts of liquidity. The depeg replay compares staged exits, a static position and holding. The Risk Officer comparison records when a smaller downside estimate changes the decision. [Decision walkthrough](docs/DECISION_REPLAY.md) · [Risk Officer methodology](docs/RISK_OFFICER_REPLAY.md)
+The replay compares the USDC/tSTOCK position with holding, retaining liquidity and withdrawing different amounts of liquidity. The depeg replay compares staged exits, a static position and holding. The Risk Officer comparison records when a smaller downside estimate changes the decision. [Decision walkthrough](docs/DECISION_REPLAY.md) · [Risk Officer methodology](docs/RISK_OFFICER_REPLAY.md)
 
 ## View the dashboard
 
 ```sh
-npm ci --prefix packages/dashboard
-npm run dev --prefix packages/dashboard
+npm install
+npm run next:dev
 ```
 
 Open the local address printed by Next.js. The dashboard reads Hedera testnet balances and decision records. HashPack pairing uses `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`. The browser wallet option uses an injected Hedera testnet EVM provider. Owner actions require the wallet that controls the displayed vault. [Dashboard setup and test receipts](docs/OWNER_DASHBOARD.md)
@@ -83,9 +108,25 @@ The Foundry package contains the Solidity vault and its tests. The decision pack
 
 The demo's main venue is SaucerSwap V2 on Hedera testnet. The V3 study uses public market observations, and the Uniswap check uses a third-party Robinhood Chain testnet position. The Aqua0 policy is a local mock. [V3 market study](docs/ORDERBOOK_ECONOMICS.md) · [Uniswap venue evidence](docs/UNISWAP_VENUE_CHECK.md) · [Aqua0 mock](docs/JIT_POLICY.md)
 
-## Dependencies
+## Dependencies and reuse
 
-The planned Scaffold HBAR template release is pending. This branch uses Foundry and the SaucerSwap contracts, the Hiero SDK, ethers, the x402 Hedera packages, PostgreSQL and node-postgres, plus Next.js, React, and WalletConnect for the owner dashboard. The price fixture cites recorded Kraken trades. [Technical stack](docs/TECH_STACK.md) · [Trade fixture](packages/decision/fixtures/usdc-depeg-kraken-2023-03.json)
+The template manifest declares Next.js App Router, Foundry, and npm. The private root package delegates installs, replays, contract tests, and the dashboard to the checked-in package lockfiles:
+
+| Root command                                     | Delegates to                           |
+| ------------------------------------------------ | -------------------------------------- |
+| `npm run replay`                                 | `packages/decision/replay.mjs`         |
+| `npm run foundry:test`                           | `forge test --root packages/foundry`   |
+| `npm run next:dev` / `next:build` / `next:start` | `packages/dashboard` Next.js scripts   |
+| `npm run compose:up` / `compose:down`            | `compose.yaml`                         |
+| `npm run verify:scoring`                         | `packages/decision/verify-scoring.mjs` |
+
+This branch uses Foundry and the SaucerSwap contracts, the Hiero SDK, ethers, the x402 Hedera packages, PostgreSQL and node-postgres, plus Next.js, React, and WalletConnect for the owner dashboard. The price fixture cites recorded Kraken trades. [Technical stack](docs/TECH_STACK.md) · [Trade fixture](packages/decision/fixtures/usdc-depeg-kraken-2023-03.json)
+
+Scaffold HBAR supplies the external-template contract used here and the generated-project layout this release follows. The bridge work cites Scaffold HBAR's [LayerZero HTS connector](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/foundry/contracts/layerzero/hts/HTSConnector.sol). [Scaffold HBAR CLI](https://github.com/hedera-dev/create-scaffold-hbar)
+
+## Release checks
+
+`.github/workflows/scaffold-hbar.yml` runs the pinned Scaffold HBAR 1.1.1 generation on Node 24 and npm 11, then runs the replay, Foundry tests, a generated `/desk` load check, and Compose validation against the generated tree. It uses the published branch or tag rather than a local copy when the ref is available. Run the same commands against the stable ref before announcing the template. [Release evidence](docs/SCAFFOLD_HBAR_RELEASE.md) · [Issue #20](https://github.com/r0bops/MakerMind/issues/20)
 
 ## Project references
 
