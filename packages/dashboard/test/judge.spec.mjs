@@ -62,7 +62,8 @@ test('each invitation opens its own funded owner wallet and saved case', async (
   expect(deployment).toBeUndefined();
   await page.getByRole('button', { name: 'Create my LP vault' }).click();
   await page.getByRole('button', { name: 'Sign with my funding wallet' }).click();
-  await expect(page.getByRole('link', { name: 'Confirmed owner transaction' })).toBeVisible();
+  // Receipt reconciliation can use the wallet's 4.5-second polling retry.
+  await expect(page.getByRole('link', { name: 'Confirmed owner transaction' })).toBeVisible({ timeout: 20000 });
   expect(deployment.from).toBe(claims.get(first));
   expect(deployment.chainId).toBe(296n);
   expect(deployment.to).toBeNull();
