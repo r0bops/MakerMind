@@ -106,7 +106,9 @@ jobs:
     permissions: {}
     environment:
       name: vps
-      url: https://makermind.fullmetal.finance
+      deployment: false
+    env:
+      PUBLIC_HOST: ${{ secrets.VPS_PUBLIC_HOST }}
     concurrency:
       group: makermind-vps
       cancel-in-progress: false
@@ -114,11 +116,13 @@ jobs:
       - name: Deploy the verified revision
         env:
           DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_SSH_KEY }}
-          KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          DEPLOY_HOST: ${{ secrets.VPS_SSH_HOST }}
         run: |
           set -euo pipefail
           test -n "$DEPLOY_KEY"
           test -n "$KNOWN_HOSTS"
+          test -n "$DEPLOY_HOST"
           umask 077
           printf '%s\n' "$DEPLOY_KEY" > "$RUNNER_TEMP/makermind-deploy-key"
           printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/makermind-known-hosts"
@@ -126,13 +130,14 @@ jobs:
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/makermind-known-hosts" \
             -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-            root@5.222.77.173 "deploy $GITHUB_SHA"
+            "root@$DEPLOY_HOST" "deploy $GITHUB_SHA"
       - name: Check the public desk and revision
         run: |
-          curl --fail --silent --show-error --retry 3 --max-time 15 -o /dev/null https://makermind.fullmetal.finance/desk
-          revision=$(curl --fail --silent --show-error --retry 3 --max-time 15 https://makermind.fullmetal.finance/deployment-revision)
+          test -n "$PUBLIC_HOST"
+          curl --fail --silent --show-error --retry 3 --max-time 15 -o /dev/null "https://$PUBLIC_HOST/desk"
+          revision=$(curl --fail --silent --show-error --retry 3 --max-time 15 "https://$PUBLIC_HOST/deployment-revision")
           test "$revision" = "$GITHUB_SHA"
       - name: Check verified desk data over HTTPS
         run: |
-          curl --fail --silent --show-error --retry 3 --max-time 30 https://makermind.fullmetal.finance/api/desk/verified |
+          curl --fail --silent --show-error --retry 3 --max-time 30 "https://$PUBLIC_HOST/api/desk/verified" |
             node -e 'const body = JSON.parse(require("node:fs").readFileSync(0, "utf8")); if (body.scoring?.fixture !== "packages/decision/fixtures/quant-scoring.json") throw new Error("Verified desk scoring data is unavailable");'

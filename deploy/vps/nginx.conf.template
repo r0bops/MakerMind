@@ -16,7 +16,7 @@ server {
 server {
     listen 80;
     listen [::]:80;
-    server_name makermind.fullmetal.finance;
+    server_name ${MAKERMIND_PUBLIC_HOST};
 
     location ^~ /.well-known/acme-challenge/ {
         root /var/www/makermind-acme;
@@ -24,16 +24,16 @@ server {
     }
 
     location / {
-        return 301 https://makermind.fullmetal.finance$request_uri;
+        return 301 https://${MAKERMIND_PUBLIC_HOST}$request_uri;
     }
 }
 
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
-    server_name makermind.fullmetal.finance;
-    ssl_certificate /etc/letsencrypt/live/makermind.fullmetal.finance/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/makermind.fullmetal.finance/privkey.pem;
+    server_name ${MAKERMIND_PUBLIC_HOST};
+    ssl_certificate /etc/letsencrypt/live/${MAKERMIND_PUBLIC_HOST}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${MAKERMIND_PUBLIC_HOST}/privkey.pem;
 
     location = /deployment-revision {
         alias /var/lib/makermind/deployed-sha;
