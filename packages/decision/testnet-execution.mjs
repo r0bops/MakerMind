@@ -4,6 +4,7 @@ import { Client, ContractExecuteTransaction, Hbar, PrivateKey, TopicMessageSubmi
   TransactionReceiptQuery } from '@hiero-ledger/sdk';
 import { AbiCoder, Interface, getAddress, keccak256 } from 'ethers';
 import { replayDecision } from './replay.mjs';
+import { saveSealedRecord } from './record-store.mjs';
 import { canonical, sha256, signRecord, TRAIL_ORDER, verifyTrail } from './trail.mjs';
 import { actionReference, checkCoordinatedAction, readCoordination } from './coordination.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
@@ -127,7 +128,9 @@ async function publish(plan, context, key, client, path, type, payload) {
   bounded(canonical(saved.record.body) === canonical({ ...context, type, payload }), `Journal disagrees with ${type}`);
   if (saved.created) await tx.execute(client);
   const receipt = await new TransactionReceiptQuery().setTransactionId(saved.record.transactionId).execute(client);
-  return receipt.topicSequenceNumber.toString();
+  const sequence = receipt.topicSequenceNumber.toString();
+  saveSealedRecord(signed, { topic: plan.topic, sequence });
+  return sequence;
 }
 
 async function evidenceFromMirror(topic, sequences) {

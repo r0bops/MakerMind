@@ -4,6 +4,7 @@
 // settlement. The restricted executor key is the topic submit key.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Client, Hbar, PrivateKey, TopicMessageSubmitTransaction, TransactionReceiptQuery } from '@hiero-ledger/sdk';
+import { saveSealedRecord } from './record-store.mjs';
 import { canonical, signRecord } from './trail.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
@@ -66,6 +67,7 @@ try {
     const signed = signRecord(context, type, payload, key);
     const tx = new TopicMessageSubmitTransaction().setTopicId(TOPIC).setMaxChunks(1)
       .setMaxTransactionFee(new Hbar(1)).setMessage(canonical(signed)).freezeWith(client);
+    saveSealedRecord(signed, { topic: TOPIC });
     const response = await tx.execute(client);
     const receipt = await new TransactionReceiptQuery().setTransactionId(response.transactionId).execute(client);
     const sequence = receipt.topicSequenceNumber.toString();

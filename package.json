@@ -21,6 +21,7 @@
     "verify:scoring": "npm run verify:scoring --prefix packages/decision",
     "rwa:report": "node packages/decision/reproduce-rwa-reference.mjs",
     "decision:report": "node packages/decision/reproduce-live-decision.mjs",
+    "record": "node packages/decision/record.mjs",
     "uniswap:quote": "node packages/decision/reproduce-trading-api-quote.mjs",
     "models:benchmark": "node packages/decision/benchmark-decision-models.mjs",
     "foundry:build": "forge build --root packages/foundry",
