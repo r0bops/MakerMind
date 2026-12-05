@@ -1,4 +1,5 @@
 import { DEFAULT_HEDERA_OWNER, DEFAULT_VAULT, HEDERA_NETWORK, verifiedOwner, verifiedVault } from '../../../../lib/verified.js';
+import { aggregateSourceStatus, chainObservedAt } from '../../../../lib/source-status.js';
 
 import { GET as readChain } from '../chain/route.js';
 import { GET as readExposure } from '../exposure/route.js';
@@ -32,15 +33,22 @@ export async function GET(request) {
   ]);
   const result = (item) => item.status === 'fulfilled' ? item.value : null;
   const failure = (item) => item.status === 'rejected' ? item.reason?.message ?? 'Unavailable' : null;
+  const chainBody = result(chain);
+  const position = chainBody?.robinhoodPosition ?? null;
   const descriptors = {
-    chain: chain.status === 'fulfilled' ? { status: 'live', source: 'desk-chain', observedAt: chain.value?.servedAt ?? chain.value?.source?.observedAt ?? observedAt } : { status: 'unavailable', source: 'desk-chain', observedAt: null, error: failure(chain) },
+    chain: {
+      status: chainBody?.source?.status ?? 'unavailable',
+      source: 'desk-chain',
+      observedAt: chainObservedAt(chainBody),
+      stale: chainBody?.source?.status === 'cached' || chainBody?.source?.stale === true,
+      error: failure(chain) ?? chainBody?.source?.error ?? null,
+    },
     exposure: exposure.status === 'fulfilled' ? { status: exposure.value.status, source: exposure.value.source, observedAt: exposure.value.observedAt ?? null, error: exposure.value.reason ?? null } : { status: 'unavailable', source: 'owner-exposure-ledger', observedAt: null, error: failure(exposure) },
     shifts: shifts.status === 'fulfilled' ? { status: shifts.value.status, source: shifts.value.source, observedAt: shifts.value.observedAt ?? null, error: shifts.value.reason ?? null } : { status: 'unavailable', source: 'venue-settlement-journal', observedAt: null, error: failure(shifts) },
     scoring: scoring.status === 'fulfilled' ? { status: scoring.value.verified ? 'verified' : scoring.value.commitVerified === null ? 'unavailable' : 'mismatch', source: 'quant-scoring', observedAt } : { status: 'unavailable', source: 'quant-scoring', observedAt: null, error: failure(scoring) },
     vault: vaultState.status === 'fulfilled' ? { status: vaultState.value.vault?.live ? 'live' : 'unavailable', source: 'hedera-testnet-vault-read', observedAt: vaultState.value.vault?.fetchedAt ? new Date(vaultState.value.vault.fetchedAt).toISOString() : null, error: vaultState.value.vault?.live ? null : 'The vault read did not confirm live state.' } : { status: 'unavailable', source: 'hedera-testnet-vault-read', observedAt: null, error: failure(vaultState) },
   };
-  const chainBody = result(chain);
-  const position = chainBody?.robinhoodPosition ?? null;
+  const status = aggregateSourceStatus(descriptors, [position, chainBody?.saucerswapPosition]);
   return Response.json({
     schemaVersion: 1,
     verified: true,
@@ -49,7 +57,7 @@ export async function GET(request) {
     asset: { id: asset, pair: chainBody?.source?.pair ?? null },
     network: HEDERA_NETWORK,
     observedAt,
-    source: { status: position?.status === 'unavailable' ? 'partial' : 'live', ...descriptors },
+    source: { status, ...descriptors },
     position,
     chain: chainBody,
     exposure: result(exposure) ?? (exposure.status === 'rejected' ? { status: 'unavailable', reason: failure(exposure), source: 'owner-exposure-ledger' } : null),
