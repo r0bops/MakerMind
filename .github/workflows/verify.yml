@@ -106,7 +106,7 @@ jobs:
     permissions: {}
     environment:
       name: vps
-      url: http://5.222.77.173
+      url: https://makermind.fullmetal.finance
     concurrency:
       group: makermind-vps
       cancel-in-progress: false
@@ -129,6 +129,6 @@ jobs:
             root@5.222.77.173 "deploy $GITHUB_SHA"
       - name: Check the public desk and revision
         run: |
-          curl --fail --silent --show-error --retry 3 --max-time 15 -o /dev/null http://5.222.77.173/desk
-          revision=$(curl --fail --silent --show-error --retry 3 --max-time 15 http://5.222.77.173/deployment-revision)
+          curl --fail --silent --show-error --retry 3 --max-time 15 -o /dev/null https://makermind.fullmetal.finance/desk
+          revision=$(curl --fail --silent --show-error --retry 3 --max-time 15 https://makermind.fullmetal.finance/deployment-revision)
           test "$revision" = "$GITHUB_SHA"
