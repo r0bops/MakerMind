@@ -1,20 +1,230 @@
 # MakerMind
 
-MakerMind is a market-making desk for independent liquidity providers and small DeFi protocols. It compares liquidity actions with holding the same assets, applies the owner's risk limits, and records the decision and execution for review. A restricted executor can act on Hedera testnet after the Risk Officer reviews the proposal and the vault owner approves the exact terms.
+Multi-agent market making desk with custom goals and controls for independent LPs and bootstrapped DeFi protocols.
 
-The primary hackathon target is **Hedera’s Smartest DeFi Agent** at ETHGlobal Agentic Markets.
+You put liquidity in a vault and set your goals and limits. A team of agents then runs it across three venues (SaucerSwap on Hedera, Uniswap on Robinhood Chain and Uniswap on Ethereum Sepolia), using both liquidity pools and an order book. They decide whether to keep a position, shrink it, move it to another venue or hedge it, and they act only inside the limits you set. Every decision is written to a public record on Hedera, including the ones where the desk decided to do nothing.
 
-The demo opens on the desk at `/desk`: agents, venues and capital on live mainnet prices, with fills simulated and labelled. It then replays two recorded events, the March 2023 USDC depeg and the August 2026 HIMS squeeze. Separately, the depeg has been replayed on Hedera testnet with team-seeded mock tokens: two owner-approved exits inside a SaucerSwap V2 range, a spot hedge, and an x402 data purchase, each with a settlement receipt. [Demo flow](docs/DEMO_FLOW.md) · [Testnet receipts](docs/DECISION_REPLAY.md) · [x402 evidence](docs/X402_SIGNAL.md)
+Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
 
-## Judge path
+![The MakerMind desk replaying the HIMS squeeze backtest](docs/images/desk-hims-backtest.png)
 
-Open `/demo` for the wallet-free path. It shows the live Robinhood TSLA/USDG reference beside a size-specific Uniswap v4 quote, the market session and both timestamps, the three OpenCode Go model votes, the independent risk verdict, and the exact Hedera receipts. The current result is a live **HOLD** because the equity market is closed and the quote diverges from the reference. The restricted executor published that HOLD, with its rejected alternatives and risk verdict, to the Hedera audit topic. The earlier trader swap and owner-approved settlement are labelled separately as recorded testnet evidence. [Live decision evidence](docs/LIVE_DECISION.md) · [Model benchmark](docs/evidence/decision-model-benchmark.json) · [HCS record](docs/evidence/live-decision-hcs.json)
+_The desk replaying the August 2026 HIMS squeeze. Left: the price, the venues and where the capital sits. Right: what each agent said and did, including a veto from the Risk Officer._
 
-The fresh Hedera decision is separate: the #530 market is qualified against Kraken USDC/USD as a labelled benchmark, but Jev, Luna and Gemini split between HOLD and ESCALATE, so no reduction was signed. That decision is published to HCS (sequences 14 and 15) and shown on `/demo` with the rejected 25% and 50% alternatives. The fresh settlement path still waits for the owner wallet signature: the demo vault is withdraw-only with no active mandate. If the signature is available before recording, the same screen accepts the new decision ID and receipt; otherwise the ESCALATE record and the separately labelled historical settlement satisfy the fallback in the brief.
+## The problem
 
-## Run from Scaffold HBAR
+Providing liquidity is a lot like selling an option. You earn fees while the price stays put, and you lose against simply holding the tokens when it moves.
 
-MakerMind ships as an external [Scaffold HBAR](https://docs.hedera.com/solutions/tools/scaffold-hbar) template. Generate from the published release ref (`main` after the release merge, or the release tag). Node.js 24 is the documented runtime. The release check pins Scaffold HBAR 1.1.1 and npm 11.13.0. Scaffold HBAR reads `template.json`, keeps the dashboard, decision package, Compose definitions, Foundry contracts, and market fixtures, then runs the ordinary npm install at the generated project root.
+A professional market-making desk handles this by adjusting all day. It widens a range, pulls capital before a shock, hedges, and moves money to wherever the trading is. Two groups cannot do that today:
+
+- **Independent LPs** cannot watch several markets around the clock, so most pick one pool and a fixed range and hope.
+- **Bootstrapped DeFi protocols** need a healthy market for their own token and cannot afford to hire a market maker.
+
+The tools they do have fall short. Rebalancing bots follow one fixed rule on one pool. They react after the move and often buy at the top. Handing the money to a manager means giving up custody.
+
+## What MakerMind does about it
+
+| You need to                                | MakerMind                                                                                                 |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Know whether providing liquidity is paying | Scores every action against simply holding the tokens, after fees and costs.                              |
+| Get out before a shock, not after          | Watches warning signals and withdraws in stages. In the depeg backtest it was out hours before the break. |
+| Put capital where the trading is           | Compares three venues and shifts liquidity between them under one shared exposure limit.                  |
+| Trade at the best price                    | Chooses between a pool swap and the order book for every hedge and exit.                                  |
+| Set your own goals                         | You pick the position, a guardrail preset and how often you want to be asked.                             |
+| Stay in control                            | Your vault, your keys. The agents cannot withdraw, and you can pause or leave at any time.                |
+| See what happened and why                  | Every proposal, veto, approval and receipt is on a public Hedera record.                                  |
+
+## Three venues, pools and an order book
+
+```mermaid
+flowchart TB
+    D["MakerMind desk<br/>one shared exposure limit"]
+    D --> S["SaucerSwap<br/>Hedera"]
+    D --> U["Uniswap v4<br/>Robinhood Chain"]
+    D --> E["Uniswap v3<br/>Ethereum Sepolia"]
+    S --> SP["Pool<br/>liquidity ranges, swaps"]
+    S --> SO["Order book<br/>take, or rest an order"]
+    U --> UP["Pool<br/>tokenised stocks: TSLA, NVDA"]
+    E --> EP["Pool<br/>WETH"]
+```
+
+The desk holds a funded position on each of the three testnets and reads all three live. One exposure budget covers them all, so moving liquidity from one venue to another can never add up to more risk than you allowed.
+
+On Hedera the desk has two ways to trade, and it picks one for each action:
+
+| Route                     | Sure to fill?          | Cost                            | Used when                                  |
+| ------------------------- | ---------------------- | ------------------------------- | ------------------------------------------ |
+| Swap on the pool          | Yes                    | Pool fee plus price impact      | The trade is urgent                        |
+| Take from the order book  | Yes, if there is depth | Taker fee plus the spread       | The book's price beats the pool after fees |
+| Rest an order on the book | No                     | No fee, and it earns the spread | The trade can wait                         |
+
+The Quant puts all three on one scale: expected cost, including the chance a resting order never fills. In calm markets resting an order is cheapest. In fast markets the desk swaps straight away. An exit triggered by a warning never waits on the book. [Order book economics](docs/ORDERBOOK_ECONOMICS.md) · [Moving between venues](docs/VENUE_SHIFT.md)
+
+## Why several agents and not one
+
+One agent with one key would be simpler to build. It would also mean one model's mistake moves your money. MakerMind splits the job the way a trading desk does, for five reasons:
+
+1. **Nobody approves their own idea.** The Analyst proposes and a separate Risk Officer approves or vetoes. The Risk Officer runs on fixed rules, so a model that is wrong, or fooled by bad data, cannot talk its way past it.
+2. **Each agent can only do its own job.** The Analyst's key can spend a small data budget. The Executor's key can only carry out approved actions. Neither can withdraw your funds. A single agent would need all of those powers at once.
+3. **Each job gets the right tool.** Reading a messy market is a job for AI models. Scoring is plain maths that gives the same answer every time, and anyone can re-run it. Limits are hard rules. One model doing all three would be guessing at the maths.
+4. **Disagreement is useful.** Three models look at the same options independently. When they split, the desk stops and asks you. A single agent is never unsure in a way you can see.
+5. **You can see who said what.** Each agent signs its own message on Hedera. Afterwards you can tell whether a bad outcome came from a bad proposal, a missed veto or a failed transaction.
+
+## How it works
+
+```mermaid
+flowchart LR
+    M["Market data<br/>pool prices, reference prices,<br/>paid signals"] --> A["Analyst"]
+    A --> Q["Quant"]
+    Q --> R{"Risk Officer"}
+    R -- veto --> H["Hold, or ask the owner"]
+    R -- approve --> O{"Has the owner<br/>allowed it?"}
+    O -- "inside standing limits" --> E["Executor"]
+    O -- "needs a signature" --> Y["You approve<br/>the exact terms"]
+    Y --> E
+    E --> V["Vault"]
+    V --> P["Pools and order book<br/>on three venues"]
+    A -.-> L[("Public record<br/>Hedera Consensus Service")]
+    R -.-> L
+    E -.-> L
+```
+
+| Who              | What it does                                                                                                          | AI or fixed rules?                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| **Analyst**      | Reads prices on each venue, buys extra data when it is worth paying for (x402 payments in HBAR), and proposes a move. | AI models                                |
+| **Quant**        | Scores every possible action against one baseline: what if you had just held the tokens?                              | Fixed maths, the same answer every time  |
+| **Risk Officer** | Checks the proposal against your limits and the state of the market. Can veto.                                        | Fixed rules. A model cannot overrule it. |
+| **You**          | Set the limits, approve what you chose to be asked about, pause or withdraw at any time.                              | Human                                    |
+| **Executor**     | Sends the approved transaction once, then checks the result against the chain.                                        | Code with a restricted key               |
+
+## How the desk decides
+
+Each pass runs the same five checks, in order. If any one fails, the desk does nothing and records why.
+
+1. **Can the price be trusted?** The pool price is compared with an independent reference, such as Kraken or Robinhood's stock-token quote. If the market is closed, the reference is stale, or the two prices are too far apart, the answer is HOLD.
+2. **What are the options?** Keep the position, remove part of it (25%, 50% and so on), change the range, or hedge. The Quant works out what each would be worth after fees and trading costs, and compares it with holding.
+3. **Do the models agree?** Three models look at the scored options independently. One picks from the Quant's list and two answer on their own. If they split, the desk does not act. It escalates to the owner.
+4. **Is it inside your limits?** The Risk Officer checks things like the largest single action and how much can sit on one venue. Anything outside the limits is vetoed, and the veto stays visible.
+5. **Has the owner allowed it?** Either the action falls inside a standing mandate you set in advance, or you sign the exact terms: this position, this amount, this minimum received, this deadline.
+
+Only then does the Executor send the transaction.
+
+Two real results from 5 December 2026:
+
+- **TSLA/USDG on Robinhood Chain testnet: HOLD.** The US market was closed and the pool quote was 67% away from the reference. Check 1 failed, so nothing else ran.
+- **Stable pair on Hedera testnet: ESCALATE.** The price check passed (2.15% apart, limit 3%), but one model said hold and two said ask the owner. No reduction was signed.
+
+Both are on the public record. The desk refusing to trade on a bad price is a result we want to show. [Full write-up](docs/LIVE_DECISION.md)
+
+## You keep control of the money
+
+The position lives in a vault contract, `MandateVault`, that you own. The Executor has its own key, and that key can only do what you approved.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    Active: Active (executor may act inside your approvals)
+    Safe: Withdraw-only (executor is locked out)
+    [*] --> Active: you set the executor and start the heartbeat
+    Active --> Active: executor checks in on time
+    Active --> Safe: a check-in is missed
+    Safe --> Active: you re-arm it
+    Safe --> [*]: you withdraw
+```
+
+- **Approvals are exact.** An approval names the position, the amount, the minimum you receive and a deadline. It works once.
+- **A standing mandate is optional.** You can pre-approve routine actions up to a size, a fee cap, a daily count and an expiry. Anything outside it still needs your signature.
+- **There is a dead-man switch.** The Executor must check in on a schedule. If it goes quiet, a scheduled Hedera call (HIP-1215) locks the vault to withdraw-only.
+- **You can leave at any time.** Revoke the Executor and withdraw the position and tokens with your own key.
+
+[Vault details and testnet receipts](docs/TESTNET_FIXTURE.md)
+
+## Backtest results
+
+We replayed two real events with recorded prices. Each portfolio starts at 10,000. Fills are simulated.
+
+**USDC depeg, March 2023**
+
+| Portfolio             | Worst point |  Final |
+| --------------------- | ----------: | -----: |
+| Hold the tokens       |       9,365 |  9,996 |
+| Fixed-range LP        |       8,815 | 10,140 |
+| Rule-based rebalancer |       9,095 | 10,999 |
+| **MakerMind**         |   **9,756** | 10,007 |
+
+MakerMind pulled the money out hours before the pool price broke, so its worst loss was 2.4% against 11.8% for the fixed range. It did not finish highest. The peg recovered, and the portfolios that stayed in collected the fees.
+
+**HIMS stock-token squeeze, August 2026**
+
+| Portfolio             | Worst point |      Final |
+| --------------------- | ----------: | ---------: |
+| Hold the tokens       |       9,747 |      9,898 |
+| Fixed-range LP        |       9,799 |     10,230 |
+| Rule-based rebalancer |       5,864 |      6,189 |
+| **MakerMind**         |       9,799 | **10,297** |
+
+The desk withdrew half before the squeeze, sold into the spike, refused to buy back in at the top, and re-entered once the price settled. The rule-based rebalancer chased the price and lost 38%.
+
+[Method and data](docs/HISTORICAL_BACKTEST.md) · [Recorded market data](data/README.md)
+
+## What is real and what is simulated
+
+All tokens are testnet tokens issued by the team. Nothing here is real money.
+
+| Part                                                       | Status                                                                                         |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Vault contract on Hedera testnet                           | Real. Deployed, with Foundry tests.                                                            |
+| SaucerSwap V2 positions held by the vault                  | Real, on Hedera testnet.                                                                       |
+| Uniswap v4 TSLA/USDG position on Robinhood Chain testnet   | Real. The desk reads it and quotes against it.                                                 |
+| Uniswap v3 WETH position on Ethereum Sepolia               | Real. The desk reads it.                                                                       |
+| Owner-approved reduction, spot hedge and one x402 purchase | Real. Recorded testnet runs with receipts.                                                     |
+| Decision records on Hedera Consensus Service               | Real. [Topic 0.0.11720113](https://hashscan.io/testnet/topic/0.0.11720113)                     |
+| Live prices on the desk and the demo page                  | Real, from live sources.                                                                       |
+| The two decisions from 5 December                          | Real decisions (HOLD and ESCALATE). No new trade was settled, because neither called for one.  |
+| Fills in the backtests and on the live desk screen         | Simulated, and labelled on screen.                                                             |
+| x402 payments inside the desk's live loop                  | Simulated. One real purchase is recorded separately.                                           |
+| Moving liquidity between venues                            | The Hedera side is a real settled reduction. The Uniswap side was rehearsed on a local fork.   |
+| Order book or pool choice                                  | Scoring and order tooling are built. No order has been placed on the SaucerSwap book yet.      |
+| Standing mandate                                           | Contract and tests are done. The demo vault has none active, so each action needs a signature. |
+| Bridge between chains (LayerZero)                          | Contracts, tests and route checks. No public transfer yet.                                     |
+| Aqua0 just-in-time liquidity policy                        | Local mock.                                                                                    |
+
+[Evidence index](docs/evidence/README.md) · [Demo flow](docs/DEMO_FLOW.md)
+
+## Try it
+
+You need Node.js 24 and npm. No wallet, database, API key or gas is needed for anything in this section.
+
+```sh
+git clone https://github.com/r0bops/MakerMind.git
+cd MakerMind
+npm install
+npm run next:dev
+```
+
+Then open:
+
+| Page                                                   | What you see                                                                          |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `http://localhost:3000/demo`                           | The judge path: live price, model votes, risk verdict and Hedera receipts. No wallet. |
+| `http://localhost:3000/desk?mode=hims`                 | The HIMS squeeze backtest. Press Play.                                                |
+| `http://localhost:3000/desk?mode=depeg`                | The USDC depeg backtest.                                                              |
+| `http://localhost:3000/desk?mode=live&source=verified` | The live desk, reading the funded testnet positions.                                  |
+| `http://localhost:3000/vault`                          | The owner's vault page. Owner actions need the wallet that controls the vault.        |
+
+Run the decision engine and the tests from the terminal:
+
+```sh
+npm run replay          # score a position against holding in two scenarios
+npm run replay:depeg    # staged exits against a fixed position and holding
+npm run replay:risk     # see where the Risk Officer changes the outcome
+npm test                # decision engine tests
+npm run foundry:test    # vault contract tests (needs Foundry)
+```
+
+<details>
+<summary>Other ways to run it: Scaffold HBAR template, Docker</summary>
+
+MakerMind is packaged as a [Scaffold HBAR](https://docs.hedera.com/solutions/tools/scaffold-hbar) template:
 
 ```sh
 npx --yes scaffold-hbar@1.1.1 makermind \
@@ -27,119 +237,65 @@ npm run foundry:test
 npm run next:dev
 ```
 
-Open `http://localhost:3000/desk?mode=live&source=verified` for the read-only verified desk, or use a replay mode such as `?mode=depeg`. The root install helper runs `npm ci` in `packages/decision` and `packages/dashboard`, so the checked-in package lockfiles remain authoritative. If the template was generated with `--skip-install`, run `npm install` at the project root. No wallet, database, model key, or gas is needed for replay, contract tests, or the read-only desk.
+If you generated it with `--skip-install`, run `npm install` at the project root first. [Release notes](docs/SCAFFOLD_HBAR_RELEASE.md)
 
-The optional Docker path starts PostgreSQL, prepares the ledger, and serves the dashboard:
+Docker starts the dashboard together with PostgreSQL, which the desk uses for its working state:
 
 ```sh
-npm run compose:up
+npm run compose:up      # dashboard at http://127.0.0.1:3107
+npm run compose:down
 ```
 
-Open `http://127.0.0.1:3107/desk?mode=live&source=verified`. [Technical stack](docs/TECH_STACK.md) · [Owner dashboard](docs/OWNER_DASHBOARD.md)
+Wallet pairing with HashPack needs `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`. See [`.env.example`](.env.example) and the [dashboard setup](docs/OWNER_DASHBOARD.md).
 
-## Run the replay
+</details>
 
-Use Node.js 24 and npm. The local replays use checked-in inputs and need no wallet, database, API key or gas.
+## Check our claims
 
-```sh
-npm install
-npm run replay
-npm run replay:depeg
-npm run replay:risk
-npm test
-```
-
-The replay compares the USDC/tSTOCK position with holding, retaining liquidity and withdrawing different amounts of liquidity. The depeg replay compares staged exits, a static position and holding. The Risk Officer comparison records when a smaller downside estimate changes the decision. [Decision walkthrough](docs/DECISION_REPLAY.md) · [Risk Officer methodology](docs/RISK_OFFICER_REPLAY.md)
-
-## View the dashboard
+These commands only read public data. They use no private keys.
 
 ```sh
-npm install
-npm run next:dev
-```
-
-Open the local address printed by Next.js. The dashboard reads Hedera testnet balances and decision records. HashPack pairing uses `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`. The browser wallet option uses an injected Hedera testnet EVM provider. Owner actions require the wallet that controls the displayed vault. [Dashboard setup and test receipts](docs/OWNER_DASHBOARD.md)
-
-The desk also shows the live funded testnet positions. **Funded USDG/TSLA** is Uniswap v4 NFT `1103185` on Robinhood Chain testnet; **Funded SaucerSwap** is SaucerSwap V2 NFT serial `493` in vault `0.0.11721019` on Hedera testnet; **Funded desk** is the combined live total. The views stay separate from the NVDA/ETH selector and from simulated totals. [Funded desk report](docs/FUNDED_DESK_REPORT.md) · [Robinhood detail](docs/DESK_POSITION_REPORT.md)
-
-The header now switches between **Verified testnet** and **Simulation**. Verified mode starts no simulated pass, shows the owner-scoped activity stream, shared exposure budget, venue shift and owner/vault readback, and keeps every source and observation time on screen. Recorded depeg and HIMS modes are unchanged. [Integration notes](docs/DESK_BACKEND_INTEGRATION.md)
-
-## Verify the testnet demo
-
-These read-only checks fetch public Hedera data and use no private keys.
-
-```sh
+# The recorded depeg run on Hedera testnet: price checkpoints, owner approvals,
+# risk verdicts and both settled exits
 node packages/decision/testnet-depeg-proof.mjs \
   packages/decision/fixtures/hedera-depeg-desk-run.json \
   packages/decision/fixtures/hedera-depeg-market-run.json
+
+# The spot hedge, and the x402 data purchase
 node packages/decision/testnet-hedge.mjs verify packages/decision/fixtures/hedera-spot-hedge-run.json
 node packages/decision/testnet-signal-purchase.mjs verify packages/decision/fixtures/hedera-x402-signal-run.json
-```
 
-The first check verifies 20 published price checkpoints, both owner approvals, the HCS-10 verdicts, and both settled exits. The second checks the exact spot swap and vault inventory. The third checks the native HBAR payment and reproduces the hedge decision with the purchased reference. [x402 evidence](docs/X402_SIGNAL.md)
-
-The funded Robinhood position has its own reproducible public read. It reconciles the mint receipt, reproduces block `161016101` and prints a current snapshot:
-
-```sh
-MAKERMIND_RHC_RPC_URL=https://robinhood-testnet.drpc.org \
-  node packages/decision/reproduce-robinhood-position.mjs
-```
-
-The public RPC serves the current position; a historical-state provider is needed for the opening-block read. [Funded position report](docs/DESK_POSITION_REPORT.md)
-
-The Quant's scoring code has one fingerprint and one reproduce command. The desk, the worker and the verification fixture all import `packages/decision/quant-scoring.mjs`:
-
-```sh
-npm run verify:scoring --prefix packages/decision
-```
-
-The command fails if the recorded source hash changes or the recorded scores do not reproduce. [Scoring notes](docs/DESK_BACKEND_INTEGRATION.md#scoring-42)
-
-The funded desk report reads both live testnet venues and prints their native and combined totals:
-
-```sh
+# The funded positions on both testnets, with totals
 node packages/decision/reproduce-funded-desk.mjs
+
+# The live TSLA reference and Uniswap quote.
+# Exits with code 2 when the answer is HOLD. That is expected while the market is closed.
+npm run rwa:report
+
+# The Quant's scoring code still reproduces the recorded scores
+npm run verify:scoring
 ```
 
-[Funded desk report](docs/FUNDED_DESK_REPORT.md)
+## What is in the repo
 
-## How a decision gets to the vault
+```
+packages/
+  foundry/     MandateVault and the bridge vault (Solidity), with tests
+  decision/    scoring, risk rules, backtests, executor and verification scripts
+  dashboard/   Next.js app: /demo, /desk, /vault
+data/          recorded market data for the two backtests
+docs/          design notes, testnet receipts and evidence
+```
 
-1. The decision worker validates a reference mark, evaluates feasible actions and costs, and compares each outcome with holding.
-2. The Analyst publishes the proposed terms. The Risk Officer publishes a separately signed HCS-10 approval or veto. The executor checks the matching record and transaction terms.
-3. The owner approves one exact action in `MandateVault`. The executor submits it once, then reconciles the recorded transaction against the position and token balances.
-4. The owner can revoke the executor and recover assets. A Hedera HIP-1215 callback puts the vault in withdraw-only mode when the heartbeat goes stale.
+Built with Solidity and Foundry, Node.js, Next.js and React, PostgreSQL, the Hiero SDK, ethers, the x402 Hedera packages, WalletConnect and LayerZero V2. Hedera features used: smart contracts, the Consensus Service for the decision record (HCS-10 messages between agents), scheduled calls for the heartbeat (HIP-1215), and x402 payments in HBAR.
 
-The Foundry package contains the Solidity vault and its tests. The decision package contains the scoring, audit, decision-ledger and restricted-executor tools. PostgreSQL supports concurrent exposure reservations and the paid-signal budget. The Next.js dashboard reads live vault state and HCS records. The owner approves exact reduction terms with `approveReduction`; the dashboard never holds the executor key. [Vault architecture](docs/TESTNET_FIXTURE.md) · [Shared budget](docs/EXPOSURE_BUDGET.md) · [Owner lifecycle](docs/DESK_BACKEND_INTEGRATION.md#owner-lifecycle-25-47)
+The repo includes Uniswap's MIT-licensed liquidity-planner skill and cites Scaffold HBAR's [LayerZero HTS connector](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/foundry/contracts/layerzero/hts/HTSConnector.sol) for the bridge work. The depeg price data comes from recorded Kraken trades. [Technical stack](docs/TECH_STACK.md)
 
-The demo's main venue is SaucerSwap V2 on Hedera testnet. The V3 study uses public market observations, and the Uniswap check uses a third-party Robinhood Chain testnet position. The Aqua0 policy is a local mock. [V3 market study](docs/ORDERBOOK_ECONOMICS.md) · [Uniswap venue evidence](docs/UNISWAP_VENUE_CHECK.md) · [Aqua0 mock](docs/JIT_POLICY.md)
+## Read more
 
-## Dependencies and reuse
-
-The template manifest declares Next.js App Router, Foundry, and npm. The private root package delegates installs, replays, contract tests, and the dashboard to the checked-in package lockfiles:
-
-| Root command                                     | Delegates to                           |
-| ------------------------------------------------ | -------------------------------------- |
-| `npm run replay`                                 | `packages/decision/replay.mjs`         |
-| `npm run foundry:test`                           | `forge test --root packages/foundry`   |
-| `npm run next:dev` / `next:build` / `next:start` | `packages/dashboard` Next.js scripts   |
-| `npm run compose:up` / `compose:down`            | `compose.yaml`                         |
-| `npm run verify:scoring`                         | `packages/decision/verify-scoring.mjs` |
-
-This branch uses Foundry and the SaucerSwap contracts, the Hiero SDK, ethers, the x402 Hedera packages, PostgreSQL and node-postgres, plus Next.js, React, and WalletConnect for the owner dashboard. The price fixture cites recorded Kraken trades. [Technical stack](docs/TECH_STACK.md) · [Trade fixture](packages/decision/fixtures/usdc-depeg-kraken-2023-03.json)
-
-Scaffold HBAR supplies the external-template contract used here and the generated-project layout this release follows. The bridge work cites Scaffold HBAR's [LayerZero HTS connector](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/foundry/contracts/layerzero/hts/HTSConnector.sol). [Scaffold HBAR CLI](https://github.com/hedera-dev/create-scaffold-hbar)
-
-## Release checks
-
-`.github/workflows/scaffold-hbar.yml` runs the pinned Scaffold HBAR 1.1.1 generation on Node 24 and npm 11, then runs the replay, Foundry tests, a generated `/desk` load check, and Compose validation against the generated tree. It uses the published branch or tag rather than a local copy when the ref is available. Run the same commands against the stable ref before announcing the template. [Release evidence](docs/SCAFFOLD_HBAR_RELEASE.md) · [Issue #20](https://github.com/r0bops/MakerMind/issues/20)
-
-## Project references
-
-- [Demo flow and screens](docs/DEMO_FLOW.md), [demo spec](docs/DEMO.md) and [recorded market data](data/README.md)
-- [Live decision evidence](docs/LIVE_DECISION.md), [market qualification and execution guards](docs/LIVE_EXECUTION_GUARDS.md), [evidence index](docs/evidence/README.md) and [submission checklist](docs/SUBMISSION.md)
-- [Tracks and submission rules](docs/TRACKS.md)
-- [Technical design and local stack](docs/TECH_STACK.md)
-- [Product requirements](HACKATHON-PRD.md) and [pitch](MakerMind_Pitch.pdf)
-- [Design decisions on liquidity actions, price validity, treasury roles, and order-book economics](docs/DECISIONS.md)
-- [Delivery roadmap](https://github.com/r0bops/MakerMind/issues/1) and [independent technical review](https://github.com/r0bops/MakerMind/blob/second-opinion/SECOND-OPINION.md)
+- **Demo:** [demo flow and screens](docs/DEMO_FLOW.md) · [demo spec](docs/DEMO.md) · [submission checklist](docs/SUBMISSION.md)
+- **Decisions:** [live decision evidence](docs/LIVE_DECISION.md) · [market checks and execution guards](docs/LIVE_EXECUTION_GUARDS.md) · [price policy](docs/PRICE_MARK_POLICY.md) · [Risk Officer method](docs/RISK_OFFICER_REPLAY.md)
+- **Testnet receipts:** [decision replay and settlement](docs/DECISION_REPLAY.md) · [x402 purchase](docs/X402_SIGNAL.md) · [funded desk report](docs/FUNDED_DESK_REPORT.md) · [evidence index](docs/evidence/README.md)
+- **Design:** [technical stack](docs/TECH_STACK.md) · [design decisions](docs/DECISIONS.md) · [vault and heartbeat](docs/TESTNET_FIXTURE.md) · [shared exposure budget](docs/EXPOSURE_BUDGET.md) · [bridge](docs/BRIDGE_TESTNET.md)
+- **Venues:** [order book or pool on SaucerSwap](docs/ORDERBOOK_ECONOMICS.md) · [Uniswap on Robinhood Chain](docs/UNISWAP_VENUE_CHECK.md) · [Aqua0 mock](docs/JIT_POLICY.md)
+- **Project:** [product requirements](HACKATHON-PRD.md) · [pitch](MakerMind_Pitch.pdf) · [tracks and rules](docs/TRACKS.md) · [roadmap](https://github.com/r0bops/MakerMind/issues/1)
