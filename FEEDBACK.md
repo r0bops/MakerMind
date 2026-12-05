@@ -20,7 +20,7 @@ Contract addresses, our position NFTs and the mint transactions are in the [READ
 
 - **The Trading API was the fastest part.** A valid request returned a usable quote straight away.
 - **The v4 SDK does exactly what the contracts expect.** Its planner reproduces the calldata of our real mint byte for byte.
-- **We found the SDK late.** Our AI coding agents wrote the first version as raw contract calls, and nothing pointed them to the SDK. We moved the mint to the SDK afterwards.
+- **Our AI coding agents ignored the SDK.** We asked for the API and the SDK from the start and used the skills, and the agents still wrote the first version as raw contract calls. It took several more rounds to move the execution path over.
 - **Robinhood Chain testnet is where the tooling runs out.** The Trading API covers mainnet only, so the position we actually fund cannot use it.
 - **Agents need tools at run time**, and today's tools are made for writing code.
 
@@ -78,9 +78,9 @@ Once we had the proof, we published it to Hedera so that a reviewer can trace it
 
 ## AI coding agents reach for raw contract calls, not the SDK
 
-Most of our code was written with AI coding agents. Left to themselves, they wrote the v4 integration as hand-encoded contract calls: ABI strings, action bytes and tick maths typed out from memory. Nobody chose to skip the SDK. It was never suggested, the code worked, and we only noticed when we sat down to write this feedback. We then moved the mint to the SDK in under an hour.
+Most of our code was written with AI coding agents. We told them at the start to use the Uniswap API and SDK, and we used the skills. They still wrote the v4 integration as hand-encoded contract calls: ABI strings, action bytes and tick maths typed out from memory. We only noticed after the first version was deployed. For the next few iterations we had to spell out, change by change, that the execution path should use the Trading API and the SDK.
 
-We think this will be common. An agent knows the contract ABI from its training data and can produce working calldata in one step, so it never goes looking for a library. The result runs, but it repeats maths the SDK already has and hides mistakes the SDK's types would catch.
+We think this will be common. An agent knows the contract ABI from its training data and can produce working calldata in one step, so it does not go looking for a library even when it has been asked to. The result runs, but it repeats maths the SDK already has and hides mistakes the SDK's types would catch.
 
 What would help:
 
