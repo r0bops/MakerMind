@@ -234,7 +234,7 @@ const traderPlan = {
 };
 
 function traderWalletMock({ balance = signerBalance, gas = gasPrice } = {}) {
-  return ({ trader, tx, signerBalance: localBalance, gasPrice: localGas }) => {
+  return ({ trader, tx, signerBalance: localBalance, gasPrice: localGas, rejectSend }) => {
     window.ethereum = { request: async ({ method, params }) => {
       if (method === 'eth_chainId') return '0x128';
       if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [trader];
@@ -242,6 +242,7 @@ function traderWalletMock({ balance = signerBalance, gas = gasPrice } = {}) {
       if (method === 'eth_getBalance') return localBalance;
       if (method === 'eth_getBlockByNumber') return { timestamp: `0x${Math.floor(Date.now() / 1000).toString(16)}` };
       if (method === 'eth_sendTransaction') {
+        if (rejectSend) throw new Error('Relay rejected the transaction.');
         window.demoSigned = params[0];
         return tx;
       }
@@ -296,6 +297,18 @@ test('the trader refuses low HBAR and a changed quote without submitting', async
   await page.getByRole('button', { name: 'Review in MetaMask' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'swap quote changed' })).toBeVisible();
   expect(await page.evaluate(() => window.demoSigned)).toBeUndefined();
+});
+
+test('the trader reports a wallet or relay rejection without a pending hash', async ({ page }) => {
+  await routeTrader(page);
+  await page.addInitScript(traderWalletMock(), {
+    trader: traderWallet, tx: hash, signerBalance, gasPrice, rejectSend: true,
+  });
+  await page.goto('/demo/trader');
+  await page.getByRole('button', { name: 'Connect trader wallet' }).click();
+  await page.getByRole('button', { name: 'Review in MetaMask' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'wallet or Hedera relay rejected the swap' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Trader transaction' })).toHaveCount(0);
 });
 
 test('the trader keeps a returned hash across reload and does not resubmit during Mirror lag', async ({ page }) => {
