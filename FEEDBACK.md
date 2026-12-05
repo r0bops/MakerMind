@@ -21,7 +21,7 @@ We used four things: the v4 contracts on Robinhood Chain testnet, the v3 contrac
 
 ## The hardest part: proving a v4 position on Robinhood Chain testnet
 
-There is no API or SDK for Robinhood Chain testnet, so we called the v4 contracts directly, against a deployment someone else had made. Three things made that slow.
+Uniswap's APIs do not cover Robinhood Chain testnet, so there was no hosted route to mint or quote there. We called the v4 contracts directly with ethers, against a deployment someone else had made, and did not use the v4 SDK. The SDK would have helped with encoding the mint. It would not have helped with the two slowest parts, which were checking the deployment and reconciling the result. Three things made the work slow.
 
 **We had to check the deployment ourselves.** Before trusting the PositionManager and PoolManager, we had to confirm that they pointed at each other and at the TSLA/USDG pool. An official list of testnet deployments would have saved us that work.
 
