@@ -65,7 +65,7 @@ function LiveDecision({ live, error, loading }) {
     <div role="alert"><p>{error}</p><p className="decision-note">The recorded receipts below remain available without a live source.</p></div>
   </section>;
   if (!live?.decision) return null;
-  const { decision, cases = [], hedera, evidence = {}, rwa } = live;
+  const { decision, cases = [], hedera, evidence = {}, rwa, tradingApi } = live;
   const reference = decision.inputs?.reference;
   const quote = decision.inputs?.quote;
   const votes = decision.models?.votes ?? [];
@@ -101,6 +101,13 @@ function LiveDecision({ live, error, loading }) {
         <small>Quoted {time(quote?.block?.timestamp)} · reference age {reference?.ageSeconds ?? '—'}s</small>
         <small>Quoter {short(quote?.quoter, 12)}</small>
       </article>
+      {tradingApi && tradingApi.status !== 'not-configured' && <article className="wide" data-testid="trading-api-quote">
+        <span>Uniswap Trading API quote · Robinhood Chain mainnet</span>
+        <b>{tradingApi?.status === 'live' ? `${tradingApi.size?.input} → ${tradingApi.output?.formatted} ${tradingApi.output?.token}` : '—'}</b>
+        <small>Price {tradingApi?.price ?? '—'} {tradingApi?.priceUnit ?? 'USDG / TSLA'} · gap to reference {tradingApi?.gapBps ?? '—'} bps</small>
+        <small>Routing {tradingApi?.routing ?? '—'} · gas {tradingApi?.gasFeeUsd ? `$${tradingApi.gasFeeUsd}` : '—'} · fetched {time(tradingApi?.fetchedAt)}</small>
+        <StateBadge tone={tradingApi?.status === 'live' ? 'ok' : 'hold'}>{tradingApi?.status === 'live' ? 'LIVE QUOTE' : 'UNAVAILABLE'}</StateBadge>
+      </article>}
       <article>
         <span>Price gap vs policy</span>
         <b>{decision.gate?.divergenceBps ?? '—'} bps</b>

@@ -3,6 +3,7 @@ import hederaDecision from '../../../../../../decision/fixtures/hedera-live-deci
 import { readDemoPositionCached } from '../../../../../../decision/hedera-demo-position.mjs';
 import { readRobinhoodQuote } from '../../../../../../decision/robinhood-quote.mjs';
 import { buildRwaCheck, readRobinhoodReference, rwaPolicyCases } from '../../../../../../decision/rwa-reference.mjs';
+import { readTradingApiQuote, tradingQuoteGapBps, unavailableTradingQuote } from '../../../../../../decision/uniswap-trading-api.mjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,10 +12,13 @@ let cached;
 let expires = 0;
 
 async function build(size) {
-  const [reference, quote, hedera] = await Promise.all([
+  const [reference, quote, hedera, tradingApi] = await Promise.all([
     readRobinhoodReference().catch((error) => ({ status: 'unavailable', error: error.message, source: 'robinhood-rhq-tsla-usdg' })),
     readRobinhoodQuote({ size }).catch((error) => ({ status: 'unavailable', error: error.message, source: 'uniswap-v4-quote' })),
     readDemoPositionCached().catch((error) => ({ status: 'unavailable', error: error.message, positions: [] })),
+    // Mainnet executable quote from the Uniswap Trading API. Shown beside the
+    // decision as a cross-check; it does not change the decision inputs.
+    readTradingApiQuote({ size }).catch(unavailableTradingQuote),
   ]);
   const rwa = buildRwaCheck({ reference, quote });
   const cases = reference?.mark ? rwaPolicyCases({ reference, quote }) : [];
@@ -26,6 +30,8 @@ async function build(size) {
     rwa,
     cases,
     decision: decision.record,
+    tradingApi: { ...tradingApi,
+      gapBps: tradingQuoteGapBps({ quote: tradingApi, referencePriceBaseUnits: reference?.mark?.priceBaseUnits }) },
     hedera,
     hederaDecision,
     evidence: {
