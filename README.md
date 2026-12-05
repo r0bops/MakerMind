@@ -1,55 +1,164 @@
 # MakerMind
 
-Multi-agent market making desk with custom goals and controls for independent LPs and bootstrapped DeFi protocols.
+MakerMind is a multi-agent market making desk with custom goals and controls for independent LPs and bootstrapped DeFi protocols.
 
-You put liquidity in a vault and set your goals and limits. A team of agents then runs it across three venues (SaucerSwap on Hedera, Uniswap on Robinhood Chain and Uniswap on Ethereum Sepolia), using both liquidity pools and an order book. They decide whether to keep a position, shrink it, move it to another venue or hedge it, and they act only inside the limits you set. Every decision is written to a public record on Hedera, including the ones where the desk decided to do nothing.
+You put your tokens in a vault, and your agent desk rebalances them on its own on SaucerSwap and Uniswap, across Hedera, Robinhood Chain and Ethereum, to meet your personal goals. The desk gets ahead of risk using outside data it buys from data agents with x402 payments. Your dedicated agent team then decides whether to keep a position, shrink it, move it to another venue, hedge it, or pull the liquidity before disaster strikes.
+
+It is built for the markets where a late reaction costs the most: **stablecoins, forex and tokenised stocks**.
+
+- **Why a team of agents?** So that no single model can move your money. One agent proposes, fixed maths scores the options, a separate risk officer can veto, and a restricted executor carries it out.
+- **Why store every decision?** So you can check afterwards what the desk saw, what it chose and why. Every proposal, veto, approval and receipt goes to a public Hedera record, including the times it chose to do nothing.
+- **Why give agents an identity?** So every message is signed by a known agent with its own key and its own narrow permissions, and anyone can verify who said what.
+
+![The MakerMind desk running on SaucerSwap and Uniswap across three chains](docs/images/desk-live.png)
+
+_The live desk in simulation mode. Left: the price and the liquidity in each of the three markets. Centre: the agents and the Hedera record. Right: one pass of the desk. The Analyst pays for a volatility forecast over x402, the Risk Officer vetoes a 100% withdrawal as too large, and a 60% withdrawal is approved inside the owner's guardrail._
 
 Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
 
-![The MakerMind desk replaying the HIMS squeeze backtest](docs/images/desk-hims-backtest.png)
-
-_The desk replaying the August 2026 HIMS squeeze. Left: the price, the venues and where the capital sits. Right: what each agent said and did, including a veto from the Risk Officer._
-
 ## The problem
 
-Providing liquidity is a lot like selling an option. You earn fees while the price stays put, and you lose against simply holding the tokens when it moves.
+Providing liquidity is a lot like selling an option. You earn fees while the price stays put, and you lose against simply holding the tokens when it moves. In three markets the moves are sudden and the losses are large:
+
+| Market               | What goes wrong for a liquidity provider                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Stablecoins**      | A depeg. The pool hands you the failing coin all the way down.                                         |
+| **Forex**            | Rates jump on central bank news and at the weekend, while a fixed range sits still.                    |
+| **Tokenised stocks** | The stock market closes but the token keeps trading. Squeezes and gaps happen when nobody is watching. |
 
 A professional market-making desk handles this by adjusting all day. It widens a range, pulls capital before a shock, hedges, and moves money to wherever the trading is. Two groups cannot do that today:
 
 - **Independent LPs** cannot watch several markets around the clock, so most pick one pool and a fixed range and hope.
 - **Bootstrapped DeFi protocols** need a healthy market for their own token and cannot afford to hire a market maker.
 
-The tools they do have fall short. Rebalancing bots follow one fixed rule on one pool. They react after the move and often buy at the top. Handing the money to a manager means giving up custody.
+## What makes MakerMind different
 
-## What MakerMind does about it
+|                                       | Fixed-range LP | Rebalancing bot     | Managed vault      | **MakerMind**                       |
+| ------------------------------------- | -------------- | ------------------- | ------------------ | ----------------------------------- |
+| Acts before the shock                 | No             | No, it reacts after | Depends on manager | **Yes, from paid warning signals**  |
+| Works across several venues           | No             | No                  | Sometimes          | **Yes, two venues on three chains** |
+| Uses pools and an order book          | No             | No                  | Rarely             | **Yes**                             |
+| Follows your own goals and limits     | No             | One fixed rule      | The manager's      | **Yes**                             |
+| You keep custody                      | Yes            | Usually             | No                 | **Yes**                             |
+| You can see why each action was taken | n/a            | No                  | No                 | **Yes, on a public record**         |
 
-| You need to                                | MakerMind                                                                                                 |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| Know whether providing liquidity is paying | Scores every action against simply holding the tokens, after fees and costs.                              |
-| Get out before a shock, not after          | Watches warning signals and withdraws in stages. In the depeg backtest it was out hours before the break. |
-| Put capital where the trading is           | Compares three venues and shifts liquidity between them under one shared exposure limit.                  |
-| Trade at the best price                    | Chooses between a pool swap and the order book for every hedge and exit.                                  |
-| Set your own goals                         | You pick the position, a guardrail preset and how often you want to be asked.                             |
-| Stay in control                            | Your vault, your keys. The agents cannot withdraw, and you can pause or leave at any time.                |
-| See what happened and why                  | Every proposal, veto, approval and receipt is on a public Hedera record.                                  |
+In short: the judgement of a desk, the custody of doing it yourself, and a public record of every call.
 
-## Three venues, pools and an order book
+## How it works
 
 ```mermaid
-flowchart TB
-    D["MakerMind desk<br/>one shared exposure limit"]
-    D --> S["SaucerSwap<br/>Hedera"]
-    D --> U["Uniswap v4<br/>Robinhood Chain"]
-    D --> E["Uniswap v3<br/>Ethereum Sepolia"]
-    S --> SP["Pool<br/>liquidity ranges, swaps"]
-    S --> SO["Order book<br/>take, or rest an order"]
-    U --> UP["Pool<br/>tokenised stocks: TSLA, NVDA"]
-    E --> EP["Pool<br/>WETH"]
+flowchart LR
+    DA["Data agents<br/>volatility, depeg and<br/>flow signals"]
+    MK["Market prices<br/>pools, order book,<br/>outside references"]
+    A["Analyst<br/>reads the market,<br/>proposes a move"]
+    Q["Quant<br/>scores every option<br/>against holding"]
+    R{"Risk Officer<br/>checks your limits"}
+    H["Hold, or<br/>ask the owner"]
+    Y["You<br/>goals, limits,<br/>approvals"]
+    E["Executor<br/>restricted key"]
+    V["Your vault"]
+    S["SaucerSwap<br/>on Hedera<br/>pool + order book"]
+    RH["Uniswap<br/>on Robinhood Chain<br/>pool"]
+    U["Uniswap<br/>on Ethereum<br/>pool"]
+    L[("Hedera Consensus Service<br/>every decision, signed")]
+
+    DA -- "paid per reading (x402)" --> A
+    MK --> A
+    A --> Q --> R
+    R -- veto --> H
+    R -- approve --> Y
+    Y -- "inside your limits,<br/>or you sign" --> E
+    E --> V
+    V --> S
+    V --> RH
+    V --> U
+    A -.-> L
+    R -.-> L
+    E -.-> L
+
+    classDef data fill:#99f6e4,stroke:#0f766e,color:#042f2e
+    classDef analyst fill:#93c5fd,stroke:#1d4ed8,color:#0b1b3a
+    classDef quant fill:#c4b5fd,stroke:#6d28d9,color:#1e1040
+    classDef risk fill:#fdba74,stroke:#c2410c,color:#3b1203
+    classDef you fill:#f3f4f6,stroke:#374151,color:#111827
+    classDef exec fill:#86efac,stroke:#15803d,color:#052e16
+    classDef vault fill:#fde68a,stroke:#b45309,color:#3a2203
+    classDef saucer fill:#5fdc5a,stroke:#166534,color:#052e16
+    classDef robin fill:#d9f99d,stroke:#4d7c0f,color:#1a2e05
+    classDef uni fill:#f9a8d4,stroke:#be185d,color:#500724
+    classDef ledger fill:#1f2937,stroke:#111827,color:#ffffff
+    classDef hold fill:#fecaca,stroke:#b91c1c,color:#450a0a
+    class DA,MK data
+    class A analyst
+    class Q quant
+    class R risk
+    class Y you
+    class E exec
+    class V vault
+    class S saucer
+    class RH robin
+    class U uni
+    class L ledger
+    class H hold
 ```
 
-The desk holds a funded position on each of the three testnets and reads all three live. One exposure budget covers them all, so moving liquidity from one venue to another can never add up to more risk than you allowed.
+| Who              | What it does                                                                                        | AI or fixed rules?                       |
+| ---------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| **Data agents**  | Sell readings such as a volatility forecast or a depeg warning. Paid per reading in HBAR over x402. | Outside services                         |
+| **Analyst**      | Reads prices on each venue, decides which data is worth buying, and proposes a move.                | AI models                                |
+| **Quant**        | Scores every possible action against one baseline: what if you had just held the tokens?            | Fixed maths, the same answer every time  |
+| **Risk Officer** | Checks the proposal against your limits and the state of the market. Can veto.                      | Fixed rules. A model cannot overrule it. |
+| **You**          | Set the goals and limits, approve what you chose to be asked about, pause or withdraw at any time.  | Human                                    |
+| **Executor**     | Sends the approved transaction once, then checks the result against the chain.                      | Code with a restricted key               |
 
-On Hedera the desk has two ways to trade, and it picks one for each action:
+## Why a team of agents and not one
+
+One agent with one key would be simpler to build. It would also mean one model's mistake moves your money. MakerMind splits the job the way a trading desk does:
+
+1. **Nobody approves their own idea.** The Analyst proposes and a separate Risk Officer approves or vetoes. The Risk Officer runs on fixed rules, so a model that is wrong, or fooled by bad data, cannot talk its way past it.
+2. **Each agent can only do its own job.** The Analyst's key can spend a small data budget. The Executor's key can only carry out approved actions. Neither can withdraw your funds. A single agent would need all of those powers at once.
+3. **Each job gets the right tool.** Reading a messy market is a job for AI models. Scoring is plain maths that anyone can re-run. Limits are hard rules. One model doing all three would be guessing at the maths.
+4. **Disagreement is useful.** Three models look at the same options independently. When they split, the desk stops and asks you. A single agent is never unsure in a way you can see.
+5. **You can see who said what.** Agents sign their own messages on Hedera (HCS-10), and the Executor has a verifiable Hedera identity (an HCS-14 identifier linked to an HCS-11 profile). Afterwards you can tell whether a bad outcome came from a bad proposal, a missed veto or a failed transaction.
+
+## How the desk decides
+
+Each pass runs the same five checks, in order. If any one fails, the desk does nothing and records why.
+
+1. **Can the price be trusted?** The pool price is compared with an outside reference, such as Kraken or Robinhood's stock-token quote. If the market is closed, the reference is stale, or the two prices are too far apart, the answer is HOLD.
+2. **What are the options?** Keep the position, remove part of it, change the range, move it to another venue, or hedge. The Quant works out what each would be worth after fees and trading costs, and compares it with holding.
+3. **Do the models agree?** Three models look at the scored options independently. If they split, the desk does not act. It escalates to the owner.
+4. **Is it inside your limits?** The Risk Officer checks things like the largest single action and how much can sit on one venue. Anything outside is vetoed, and the veto stays visible.
+5. **Has the owner allowed it?** Either the action falls inside a standing mandate you set in advance, or you sign the exact terms: this position, this amount, this minimum received, this deadline.
+
+Only then does the Executor send the transaction.
+
+Two real results from 5 December 2026:
+
+- **Tokenised stock, TSLA/USDG on Robinhood Chain testnet: HOLD.** The US market was closed and the pool quote was 67% away from the reference. Check 1 failed, so nothing else ran.
+- **Stablecoin pair on Hedera testnet: ESCALATE.** The price check passed (2.15% apart, limit 3%), but one model said hold and two said ask the owner. No reduction was signed.
+
+Both are on the public record. The desk refusing to trade on a bad price is a result we want to show. [Full write-up](docs/LIVE_DECISION.md)
+
+## Markets and venues
+
+| Venue          | Chain           | Pool | Order book | In the demo                                                 |
+| -------------- | --------------- | ---- | ---------- | ----------------------------------------------------------- |
+| **SaucerSwap** | Hedera          | Yes  | Yes        | Stablecoin pair and a mock stock token, on Hedera testnet   |
+| **Uniswap**    | Robinhood Chain | Yes  | No         | Tokenised stocks: TSLA position on testnet, NVDA live price |
+| **Uniswap**    | Ethereum        | Yes  | No         | WETH position on the Sepolia testnet. Mainnet is planned.   |
+
+A venue is where the desk trades. A chain is where that venue runs. MakerMind works on two venues across three chains, and settles its decision record on Hedera whichever chain the trade is on.
+
+| Market           | In the demo                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| Stablecoins      | USDC depeg backtest, and a funded stablecoin pair on Hedera testnet                              |
+| Tokenised stocks | HIMS squeeze backtest, a funded TSLA position and live NVDA prices on Robinhood Chain            |
+| Forex            | The same engine applies to non-dollar stablecoin pairs. There is no forex pair in this demo yet. |
+
+The desk holds a funded testnet position on each of the three chains and reads all three live. One exposure budget covers them all, so moving liquidity from one venue to another can never add up to more risk than you allowed.
+
+On SaucerSwap the desk has two ways to trade, and it picks one for each action:
 
 | Route                     | Sure to fill?          | Cost                            | Used when                                  |
 | ------------------------- | ---------------------- | ------------------------------- | ------------------------------------------ |
@@ -57,63 +166,7 @@ On Hedera the desk has two ways to trade, and it picks one for each action:
 | Take from the order book  | Yes, if there is depth | Taker fee plus the spread       | The book's price beats the pool after fees |
 | Rest an order on the book | No                     | No fee, and it earns the spread | The trade can wait                         |
 
-The Quant puts all three on one scale: expected cost, including the chance a resting order never fills. In calm markets resting an order is cheapest. In fast markets the desk swaps straight away. An exit triggered by a warning never waits on the book. [Order book economics](docs/ORDERBOOK_ECONOMICS.md) · [Moving between venues](docs/VENUE_SHIFT.md)
-
-## Why several agents and not one
-
-One agent with one key would be simpler to build. It would also mean one model's mistake moves your money. MakerMind splits the job the way a trading desk does, for five reasons:
-
-1. **Nobody approves their own idea.** The Analyst proposes and a separate Risk Officer approves or vetoes. The Risk Officer runs on fixed rules, so a model that is wrong, or fooled by bad data, cannot talk its way past it.
-2. **Each agent can only do its own job.** The Analyst's key can spend a small data budget. The Executor's key can only carry out approved actions. Neither can withdraw your funds. A single agent would need all of those powers at once.
-3. **Each job gets the right tool.** Reading a messy market is a job for AI models. Scoring is plain maths that gives the same answer every time, and anyone can re-run it. Limits are hard rules. One model doing all three would be guessing at the maths.
-4. **Disagreement is useful.** Three models look at the same options independently. When they split, the desk stops and asks you. A single agent is never unsure in a way you can see.
-5. **You can see who said what.** Each agent signs its own message on Hedera. Afterwards you can tell whether a bad outcome came from a bad proposal, a missed veto or a failed transaction.
-
-## How it works
-
-```mermaid
-flowchart LR
-    M["Market data<br/>pool prices, reference prices,<br/>paid signals"] --> A["Analyst"]
-    A --> Q["Quant"]
-    Q --> R{"Risk Officer"}
-    R -- veto --> H["Hold, or ask the owner"]
-    R -- approve --> O{"Has the owner<br/>allowed it?"}
-    O -- "inside standing limits" --> E["Executor"]
-    O -- "needs a signature" --> Y["You approve<br/>the exact terms"]
-    Y --> E
-    E --> V["Vault"]
-    V --> P["Pools and order book<br/>on three venues"]
-    A -.-> L[("Public record<br/>Hedera Consensus Service")]
-    R -.-> L
-    E -.-> L
-```
-
-| Who              | What it does                                                                                                          | AI or fixed rules?                       |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| **Analyst**      | Reads prices on each venue, buys extra data when it is worth paying for (x402 payments in HBAR), and proposes a move. | AI models                                |
-| **Quant**        | Scores every possible action against one baseline: what if you had just held the tokens?                              | Fixed maths, the same answer every time  |
-| **Risk Officer** | Checks the proposal against your limits and the state of the market. Can veto.                                        | Fixed rules. A model cannot overrule it. |
-| **You**          | Set the limits, approve what you chose to be asked about, pause or withdraw at any time.                              | Human                                    |
-| **Executor**     | Sends the approved transaction once, then checks the result against the chain.                                        | Code with a restricted key               |
-
-## How the desk decides
-
-Each pass runs the same five checks, in order. If any one fails, the desk does nothing and records why.
-
-1. **Can the price be trusted?** The pool price is compared with an independent reference, such as Kraken or Robinhood's stock-token quote. If the market is closed, the reference is stale, or the two prices are too far apart, the answer is HOLD.
-2. **What are the options?** Keep the position, remove part of it (25%, 50% and so on), change the range, or hedge. The Quant works out what each would be worth after fees and trading costs, and compares it with holding.
-3. **Do the models agree?** Three models look at the scored options independently. One picks from the Quant's list and two answer on their own. If they split, the desk does not act. It escalates to the owner.
-4. **Is it inside your limits?** The Risk Officer checks things like the largest single action and how much can sit on one venue. Anything outside the limits is vetoed, and the veto stays visible.
-5. **Has the owner allowed it?** Either the action falls inside a standing mandate you set in advance, or you sign the exact terms: this position, this amount, this minimum received, this deadline.
-
-Only then does the Executor send the transaction.
-
-Two real results from 5 December 2026:
-
-- **TSLA/USDG on Robinhood Chain testnet: HOLD.** The US market was closed and the pool quote was 67% away from the reference. Check 1 failed, so nothing else ran.
-- **Stable pair on Hedera testnet: ESCALATE.** The price check passed (2.15% apart, limit 3%), but one model said hold and two said ask the owner. No reduction was signed.
-
-Both are on the public record. The desk refusing to trade on a bad price is a result we want to show. [Full write-up](docs/LIVE_DECISION.md)
+The Quant puts all three on one scale: expected cost, including the chance a resting order never fills. In calm markets resting an order is cheapest. In fast markets the desk swaps straight away. An exit triggered by a warning never waits on the book. On Robinhood Chain and Ethereum the desk trades through Uniswap pools only. [Order book economics](docs/ORDERBOOK_ECONOMICS.md) · [Moving between venues](docs/VENUE_SHIFT.md)
 
 ## You keep control of the money
 
@@ -124,6 +177,10 @@ stateDiagram-v2
     direction LR
     Active: Active (executor may act inside your approvals)
     Safe: Withdraw-only (executor is locked out)
+    classDef on fill:#86efac,stroke:#15803d,color:#052e16
+    classDef off fill:#fdba74,stroke:#c2410c,color:#3b1203
+    class Active on
+    class Safe off
     [*] --> Active: you set the executor and start the heartbeat
     Active --> Active: executor checks in on time
     Active --> Safe: a check-in is missed
@@ -175,15 +232,17 @@ All tokens are testnet tokens issued by the team. Nothing here is real money.
 | Vault contract on Hedera testnet                           | Real. Deployed, with Foundry tests.                                                            |
 | SaucerSwap V2 positions held by the vault                  | Real, on Hedera testnet.                                                                       |
 | Uniswap v4 TSLA/USDG position on Robinhood Chain testnet   | Real. The desk reads it and quotes against it.                                                 |
-| Uniswap v3 WETH position on Ethereum Sepolia               | Real. The desk reads it.                                                                       |
+| Uniswap v3 WETH position on Ethereum (Sepolia testnet)     | Real. The desk reads it.                                                                       |
 | Owner-approved reduction, spot hedge and one x402 purchase | Real. Recorded testnet runs with receipts.                                                     |
 | Decision records on Hedera Consensus Service               | Real. [Topic 0.0.11720113](https://hashscan.io/testnet/topic/0.0.11720113)                     |
+| Uniswap on Ethereum mainnet                                | Planned. Not in the demo.                                                                      |
+| Forex pairs                                                | Not in the demo yet.                                                                           |
 | Live prices on the desk and the demo page                  | Real, from live sources.                                                                       |
 | The two decisions from 5 December                          | Real decisions (HOLD and ESCALATE). No new trade was settled, because neither called for one.  |
 | Fills in the backtests and on the live desk screen         | Simulated, and labelled on screen.                                                             |
 | x402 payments inside the desk's live loop                  | Simulated. One real purchase is recorded separately.                                           |
 | Moving liquidity between venues                            | The Hedera side is a real settled reduction. The Uniswap side was rehearsed on a local fork.   |
-| Order book or pool choice                                  | Scoring and order tooling are built. No order has been placed on the SaucerSwap book yet.      |
+| Order book or pool choice on SaucerSwap                    | Scoring and order tooling are built. No order has been placed on the SaucerSwap book yet.      |
 | Standing mandate                                           | Contract and tests are done. The demo vault has none active, so each action needs a signature. |
 | Bridge between chains (LayerZero)                          | Contracts, tests and route checks. No public transfer yet.                                     |
 | Aqua0 just-in-time liquidity policy                        | Local mock.                                                                                    |
