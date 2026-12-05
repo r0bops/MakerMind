@@ -7,17 +7,10 @@ import { preview as market, fallbackVault, previewTrail } from '../lib/data';
 import { DecisionPanel } from './desk/decision-panel';
 import EventStream from './event-stream.jsx';
 
-const presets = [
-  { id: 'guarded', name: 'Guarded', target: 50, band: 5 },
-  { id: 'balanced', name: 'Balanced', target: 60, band: 5 },
-  { id: 'inventory', name: 'Inventory', target: 70, band: 10 },
-];
 const projectId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID;
 const compact = new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 });
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 4 });
-const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const fmt = (value, decimals = 6) => compact.format(Number(formatUnits(value, decimals)));
-const pct = (value) => Number(value).toFixed(2) + '%';
 const short = (value) => value?.length > 19 ? value.slice(0, 8) + '…' + value.slice(-6) : value;
 const pendingKey = 'makermind.owner-transaction';
 const receiptError = (error) => error?.code === 4001 || error?.code === 'ACTION_REJECTED'
@@ -52,100 +45,17 @@ function useDialogFocus(open, dismiss) {
   }, [open]);
 }
 
-function MarketChart({ chart }) {
-  const canvas = useRef(null);
-  useEffect(() => {
-    const element = canvas.current;
-    const render = () => {
-      const width = element.clientWidth;
-      const height = element.clientHeight;
-      if (!width || !height) return;
-      const scale = window.devicePixelRatio || 1;
-      element.width = Math.round(width * scale);
-      element.height = Math.round(height * scale);
-      const ctx = element.getContext('2d');
-      ctx.scale(scale, scale);
-      const left = 12;
-      const right = width - 56;
-      const top = 20;
-      const bottom = height - 33;
-      const elapsed = chart.at(-1).at - chart[0].at;
-      const x = (time) => left + (time - chart[0].at) / elapsed * (right - left);
-      const y = (price) => top + (1.01 - price) / 0.115 * (bottom - top);
-      ctx.font = '11px Inter, system-ui, sans-serif';
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      for (const tick of [1, 0.975, 0.95, 0.925, 0.9]) {
-        ctx.strokeStyle = '#e7ebe4';
-        ctx.fillStyle = '#64716b';
-        ctx.beginPath();
-        ctx.moveTo(left, y(tick));
-        ctx.lineTo(right, y(tick));
-        ctx.stroke();
-        ctx.fillText(tick.toFixed(3), right + 8, y(tick));
-      }
-      ctx.fillStyle = '#64716b';
-      const ticks = width < 440 ? [0, 10, 19] : [0, 5, 11, 15, 19];
-      const visited = new Set();
-      ticks.forEach((index) => {
-        const at = chart[index].at;
-        const label = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' }).format(at);
-        if (visited.has(label)) return;
-        visited.add(label);
-        ctx.fillText(label, Math.min(x(at), width - 88), height - 12);
-      });
-      const points = chart.map(({ at, observed }) => [x(at), y(Number(observed))]);
-      const area = ctx.createLinearGradient(0, top, 0, bottom);
-      area.addColorStop(0, 'rgba(81, 163, 118, 0.24)');
-      area.addColorStop(1, 'rgba(81, 163, 118, 0.025)');
-      ctx.beginPath();
-      ctx.moveTo(...points[0]);
-      points.slice(1).forEach((point) => ctx.lineTo(...point));
-      ctx.lineTo(points.at(-1)[0], bottom);
-      ctx.lineTo(points[0][0], bottom);
-      ctx.closePath();
-      ctx.fillStyle = area;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(...points[0]);
-      points.slice(1).forEach((point) => ctx.lineTo(...point));
-      ctx.strokeStyle = '#23664d';
-      ctx.lineWidth = 2.6;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-      chart.forEach((point, i) => {
-        if (!point.warning) return;
-        ctx.beginPath();
-        ctx.arc(...points[i], 5, 0, Math.PI * 2);
-        ctx.fillStyle = '#f5ae5d';
-        ctx.fill();
-        ctx.strokeStyle = '#fff';
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-      });
-    };
-    render();
-    const resize = new ResizeObserver(render);
-    resize.observe(element);
-    return () => resize.disconnect();
-  }, [chart]);
-
-  return <canvas className="market-chart" ref={canvas} role="img"
-    aria-label="Hedera test pool replay. USDC fell from 0.9999 to 0.9059 USD. Two warnings preceded the range break." />;
-}
-
-function DecisionTrail({ timeline, expanded }) {
+function DecisionTrail({ timeline }) {
   const [selectedId, setSelectedId] = useState(null);
   const selected = timeline.find((entry) => entry.id === selectedId) ?? timeline[0];
   if (!selected) return null;
-  const rows = expanded ? timeline : timeline.slice(0, 2);
   return <section className="card trail">
     <div className="section-head"><div><h2>Decision trail</h2><p>Risk verdicts and settled actions</p></div>
       <span className="tag">{selected.verified ? 'HCS indexed' : 'Receipt snapshot'}</span>
     </div>
     <div className="trail-grid">
       <div className="trail-list">
-        {rows.map((entry) => <button type="button" className={entry.id === selected.id ? 'trail-entry active' : 'trail-entry'}
+        {timeline.map((entry) => <button type="button" className={entry.id === selected.id ? 'trail-entry active' : 'trail-entry'}
           key={entry.id} onClick={() => setSelectedId(entry.id)} aria-pressed={entry.id === selected.id}>
           <span className="timeline-dot" aria-hidden="true">↘</span>
           <span><strong>{entry.name}</strong><small>{entry.market}</small></span>
@@ -177,8 +87,7 @@ export default function Dashboard({ selectedVault, decisionId, selectedOwner, pe
   const [vault, setVault] = useState(() => fallbackVault(selectedVault));
   const [timeline, setTimeline] = useState(previewTrail);
   const wallet = personalWallet || connectedWallet;
-  const [tab, setTab] = useState('overview');
-  const [presetId, setPresetId] = useState('balanced');
+  const [showActivity, setShowActivity] = useState(false);
   const [choice, setChoice] = useState(false);
   const [pairing, setPairing] = useState(null);
   const [connecting, setConnecting] = useState(null);
@@ -199,8 +108,6 @@ export default function Dashboard({ selectedVault, decisionId, selectedOwner, pe
   const actionLock = useRef(false);
   const receiptLock = useRef(false);
   const isOwner = matchesVaultOwner(wallet, vault);
-  const preset = presets.find(({ id }) => id === presetId) ?? presets[1];
-
   const refresh = useCallback(async (signal, notify = false) => {
     try {
       const response = await fetch(`/api/vault${selectedVault ? `?vault=${encodeURIComponent(selectedVault)}` : ''}`, { signal, cache: 'no-store' });
@@ -224,8 +131,6 @@ export default function Dashboard({ selectedVault, decisionId, selectedOwner, pe
     refresh(controller.signal);
     const interval = setInterval(() => refresh(controller.signal), 45000);
     try {
-      const saved = localStorage.getItem('makermind.owner-preset');
-      if (presets.some(({ id }) => id === saved)) setPresetId(saved);
       const stored = localStorage.getItem(pendingKey);
       if (stored) setPending(JSON.parse(stored));
     } catch { /* Browser storage may be unavailable. */ }
@@ -426,47 +331,35 @@ export default function Dashboard({ selectedVault, decisionId, selectedOwner, pe
     }
   }
 
-  const [base, quote] = vault.assets;
-  const balancesKnown = base.balance !== null && quote.balance !== null;
-  const baseValue = balancesKnown ? Number(formatUnits(base.balance, base.decimals)) * Number(formatUnits(market.mark, 6)) : 0;
-  const quoteValue = balancesKnown ? Number(formatUnits(quote.balance, quote.decimals)) : 0;
-  const total = baseValue + quoteValue;
-  const share = total > 0 ? 100 * baseValue / total : 0;
-  const mode = vault.live ? vault.withdrawOnly ? 'Withdraw-only' : 'Delegated' : balancesKnown ? 'Testnet snapshot' : 'Waiting for testnet';
-  const vaultNote = vault.live ? 'Live Hedera testnet state' : balancesKnown ? 'Recorded balances while live data loads' : 'Vault balances are unavailable';
-  const budgetStatus = share < preset.target - preset.band || share > preset.target + preset.band ? 'Outside preview band' : 'Inside preview band';
+  const balancesKnown = vault.assets.every(asset => asset.balance !== null);
+  const mode = vault.live ? (vault.withdrawOnly ? 'Withdraw-only' : 'Delegated') : (balancesKnown ? 'Testnet snapshot' : 'Waiting for testnet');
   const token = vault.assets.find(({ id }) => id === assetId);
   const disabled = !isOwner || busy || Boolean(pending);
 
   return <>
-    <header className="topbar">
-      <div className="shell topbar-inner">
-        <strong>{personalWallet ? 'Personal wallet' : 'Owner wallet'}</strong>
-        {!personalWallet && <nav className="navigation" aria-label="Dashboard">
-          <button type="button" className={tab === 'overview' ? 'nav-active' : ''} onClick={() => setTab('overview')} aria-current={tab === 'overview' ? 'page' : undefined}>Overview</button>
-          <button type="button" className={tab === 'trail' ? 'nav-active' : ''} onClick={() => setTab('trail')} aria-current={tab === 'trail' ? 'page' : undefined}>Decision trail</button>
-          <button type="button" className={tab === 'activity' ? 'nav-active' : ''} onClick={() => setTab('activity')} aria-current={tab === 'activity' ? 'page' : undefined}>Agent activity</button>
-          <a href="/shadow-report">Shadow report</a>
-        </nav>}
-        <div className="top-actions">
-          <span className="network"><i />Hedera testnet</span>
-          {personalWallet ? <span className="network">{short(wallet.address)}</span> : <button type="button" className="button wallet-button" onClick={wallet ? disconnect : () => setChoice(true)}>
-            {wallet ? short(wallet.accountId ?? wallet.address) + ' · Disconnect' : 'Connect wallet'}
-          </button>}
-        </div>
-      </div>
-    </header>
-    <main className="shell main">
-      <div className="page-head">
-        <div><div className="breadcrumb">Owner workspace <span>/</span> Vault {vault.vault}</div>
-          <h1>{personalWallet ? 'Decisions' : tab === 'trail' ? 'Decision trail' : tab === 'activity' ? 'Agent activity' : 'Mandate overview'}</h1></div>
-        <div className="head-actions">
-          <button type="button" className="button secondary" disabled={refreshing} onClick={async () => {
+    <div className="owner-body">
+      <div className="owner-context"><span>Hedera testnet</span><span>Vault {vault.vault}</span></div>
+      {!personalWallet && !decisionId && <section aria-label="Vault balances" className="owner-balances">
+        <div className="owner-row"><h3>Vault balances</h3><span className="tag">{mode}</span></div>
+        <dl>{vault.assets.map(({ id, symbol, decimals, balance }) => <div key={id}>
+          <dt>{symbol || id}</dt><dd>{balance === null ? '—' : fmt(balance, decimals)}</dd>
+        </div>)}</dl>
+        <div className="owner-row"><small>{vault.live ? 'Live testnet balances' : balancesKnown ? 'Recorded testnet balances' : 'Balances unavailable'}</small>
+          <button className="text-button" disabled={refreshing} onClick={async () => {
             setRefreshing(true); await refresh(undefined, true); setRefreshing(false);
-          }}>{refreshing ? 'Refreshing…' : 'Refresh'}</button>
-          {!personalWallet && <button type="button" className="button primary" disabled={disabled} onClick={() => { setFeedback(null); setAction('deposit'); }}>Deposit</button>}
-        </div>
-      </div>
+          }}>{refreshing ? 'Refreshing…' : 'Refresh'}</button></div>
+      </section>}
+      {!personalWallet && <div className="owner-actions">
+        {wallet && !decisionId && <>
+          <button type="button" className="button primary" disabled={disabled} onClick={() => { setFeedback(null); setAction('deposit'); }}>Deposit</button>
+          <button type="button" className="button secondary" disabled={disabled || !vault.executor} onClick={() => {
+            setFeedback(null); setAction('pause');
+          }}>{vault.live && !vault.executor ? 'Executor revoked' : 'Pause desk'}</button>
+        </>}
+        <button type="button" className={wallet ? 'text-button' : 'button primary'} onClick={wallet ? disconnect : () => setChoice(true)}>
+          {wallet ? short(wallet.accountId ?? wallet.address) + ' · Disconnect' : 'Connect wallet'}
+        </button>
+      </div>}
       {wallet && !isOwner && <div className="notice notice-info">{vault.owner
         ? 'This wallet can view the dashboard. Owner actions require account ' + vault.owner + '.'
         : 'Owner actions become available after the vault owner is verified on testnet.'}</div>}
@@ -477,21 +370,28 @@ export default function Dashboard({ selectedVault, decisionId, selectedOwner, pe
         <button type="button" className="text-button" onClick={() => track(pending)} disabled={busy}>Check receipt</button></div>}
       {decisionId && !decision && <p role="status">{decisionError || 'Loading decision…'}</p>}
       {personalWallet && !decisionId && (isOwner
-        ? <DecisionPanel owner={vault.owner} vault={vault.vault} />
+        ? <DecisionPanel compactView owner={vault.owner} vault={vault.vault} />
         : <p role="status">Waiting for a verified read of your vault.</p>)}
       {decision && <section className="card decision-approval" aria-label="Owner decision approval" data-testid="decision-approval">
-        <div className="section-head"><div><h2>Decision approval</h2><p>Exact terms, independent of the chat</p></div>
-          <span className={'tag ' + (decision.status === 'settled' ? 'good' : '')}>{decision.status}</span></div>
-        <p><b>{decision.proposal?.summary ?? 'Reduce liquidity'}</b></p>
-        <dl className="decision-terms">
+        <div className="owner-row"><h3>{decision.proposal?.summary ?? 'Reduce liquidity'}</h3><span className="tag">{decision.status}</span></div>
+        <dl className="owner-terms">
+          <div><dt>Position</dt><dd>#{decision.terms.serial}</dd></div>
+          <div><dt>Liquidity to remove</dt><dd>{decision.terms.liquidity} units</dd></div>
+          <div><dt>Minimum received</dt><dd>{[decision.terms.amount0Min, decision.terms.amount1Min].map((min, index) => {
+            const asset = vault.assets[index];
+            return asset && min != null ? formatUnits(min, asset.decimals) + ' ' + (asset.symbol || asset.id) : 'Unavailable';
+          }).join(' / ')}</dd></div>
+          <div><dt>Expires</dt><dd>{new Date(Number(decision.terms.deadline) * 1000).toISOString().replace('T', ' ').replace('.000Z', ' UTC')}</dd></div>
+        </dl>
+        <details className="owner-details"><summary>Verification details</summary><dl className="owner-terms">
           <div><dt>Decision</dt><dd>{decision.id}</dd></div>
-          <div><dt>Owner</dt><dd>{decision.owner}{decision.owner !== vault.owner ? ' · wrong owner for this vault' : ' · verified'}</dd></div>
+          <div><dt>Owner</dt><dd>{decision.owner}</dd></div>
           <div><dt>Vault / network</dt><dd>{decision.vault} · {decision.network}</dd></div>
-          <div><dt>Terms</dt><dd>serial {decision.terms.serial} · liquidity {decision.terms.liquidity} · nonce {decision.terms.nonce} · deadline {new Date(Number(decision.terms.deadline) * 1000).toISOString()}</dd></div>
+          <div><dt>Nonce</dt><dd>{decision.terms.nonce}</dd></div>
           <div><dt>Terms hash</dt><dd>{decision.termsHash}</dd></div>
           <div><dt>Score / verdict</dt><dd>{decision.scores?.output?.expectedNet} · {decision.verdict?.status} · {decision.verdict?.reason}</dd></div>
           <div><dt>Quant fingerprint</dt><dd>{decision.quant?.sha256} @ {decision.quant?.commit}</dd></div>
-        </dl>
+        </dl></details>
         {decisionError && <p className="dialog-error" role="alert">{decisionError}</p>}
         {decision.status === 'pending-approval' && <div className="dialog-actions">
           <button type="button" className="button primary" disabled={!correctVault || decisionBusy || (!pendingApproval && (!isOwner || decision.expired || vault.withdrawOnly))}
@@ -505,61 +405,13 @@ export default function Dashboard({ selectedVault, decisionId, selectedOwner, pe
           {decision.receipt?.transactionId && <a href={`https://hashscan.io/testnet/transaction/${decision.receipt.transactionId}`} target="_blank" rel="noreferrer"> View receipt ↗</a>}</p>}
         {['vetoed', 'rejected', 'expired', 'failed'].includes(decision.status) && <p className="notice notice-error" role="alert">No submission is allowed. Authoritative state: {decision.status}.</p>}
       </section>}
-      {personalWallet ? null : tab === 'overview' ? <>
-        <section className="metrics" aria-label="Vault summary">
-          <div className="card metric"><div className="metric-head"><span>Vault status</span><span className="metric-icon" aria-hidden="true">◇</span></div>
-            <strong>{mode}</strong><p>{vaultNote}</p></div>
-          <div className="card metric"><div className="metric-head"><span>Base asset exposure</span><span className="metric-icon" aria-hidden="true">◒</span></div>
-            <strong>{balancesKnown ? pct(share) : '—'}</strong><p>Valued at the recorded {formatUnits(market.mark, 6)} USD reference</p></div>
-          <div className="card metric"><div className="metric-head"><span>Vault balances</span><span className="metric-icon" aria-hidden="true">▤</span></div>
-            <strong>{balancesKnown ? money.format(total) : '—'}</strong><p>Idle inventory · replay valuation</p></div>
-        </section>
-        <div className="overview-grid">
-          <section className="card chart-card">
-            <div className="section-head"><div><h2>USDC depeg replay</h2><p>Kraken USDC/USD · Mar 10–13, 2023</p></div><span className="tag">Historical</span></div>
-            <MarketChart chart={market.chart} />
-            <div className="chart-legend"><span><i />Test pool price</span><span><i />In-range withdrawal</span></div>
-          </section>
-          <section className="card mandate-card">
-            <div className="section-head"><div><h2>Mandate</h2><p>Exposure preset</p></div><span className="tag">Preview</span></div>
-            <div className="preset-picker" aria-label="Exposure preset">
-              {presets.map((item) => <button key={item.id} type="button" aria-pressed={presetId === item.id} onClick={() => {
-                setPresetId(item.id);
-                try { localStorage.setItem('makermind.owner-preset', item.id); } catch { /* Browser storage may be unavailable. */ }
-              }}>{item.name}</button>)}
-            </div>
-            <div className="band-label"><span>Base asset band</span><strong>{preset.target - preset.band}%–{preset.target + preset.band}%</strong></div>
-            <div className="band-track" aria-label={balancesKnown ? 'Current base share ' + pct(share) : 'Current base share unavailable'}>
-              <span className="band-range" style={{ left: (preset.target - preset.band) + '%', width: preset.band * 2 + '%' }} />
-              {balancesKnown && <span className="band-point" style={{ left: Math.max(0.5, Math.min(99.5, share)) + '%' }} />}
-            </div>
-            <p className="band-note">{balancesKnown ? budgetStatus + ' · ' : ''}Owner approval still sets execution terms.</p>
-            <div className="vault-balances">
-              {vault.assets.map(({ id, symbol, decimals, balance }) => <div key={id}>
-                <span>{symbol}</span><strong>{balance === null ? '—' : fmt(balance, decimals)}</strong></div>)}
-              <div><span>Active liquidity</span><strong>{vault.liquidity === null ? '—' : compact.format(Number(vault.liquidity)) + ' units'}</strong></div>
-            </div>
-            <button type="button" className="button pause-button" disabled={disabled || !vault.executor} onClick={() => {
-              setFeedback(null);
-              setAction('pause');
-            }}>{vault.live && !vault.executor ? 'Executor revoked' : 'Pause desk'}</button>
-            {!wallet && <p className="wallet-hint">Connect the owner wallet to deposit or pause.</p>}
-          </section>
-          <section className="card benchmark-card">
-            <div className="section-head"><div><h2>Value compared with holding</h2><p>March 11 range break · replay estimates in USD</p></div><span className="tag">After stated costs</span></div>
-            <div className="benchmark-rows">
-              {market.holding.map(({ name, value, tone }) => <div className="benchmark-row" key={name}>
-                <span>{name}</span><div className="benchmark-track"><span className={tone} style={{ width: (100 * value / market.holding[0].value) + '%' }} /></div>
-                <strong>{money.format(value)}</strong>
-              </div>)}
-            </div>
-            <p className="metric-note">Static range assumes zero fee income.</p>
-          </section>
-        </div>
-        <DecisionTrail timeline={timeline} expanded={false} />
-      </> : tab === 'trail' ? <DecisionTrail timeline={timeline} expanded /> : <EventStream paymentCap={0.025} />}
-      <footer className="footer"><span>MakerMind</span><span>Hedera testnet · Mock assets · Recorded market data</span></footer>
-    </main>
+      {!personalWallet && !decisionId && <>
+        {timeline.length > 0 && <details className="owner-details"><summary>Decision trail</summary><DecisionTrail timeline={timeline} /></details>}
+        <details className="owner-details" onToggle={event => setShowActivity(event.currentTarget.open)}>
+          <summary>Agent activity</summary>{showActivity && <EventStream title="Agent activity" paymentCap={0.025} />}
+        </details>
+      </>}
+    </div>
 
     {choice && <div className="overlay" onClick={closeWalletMenu}><div className="dialog" role="dialog" aria-modal="true" aria-labelledby="connect-title" onClick={(e) => e.stopPropagation()}>
       <button type="button" className="close" aria-label="Close wallet dialog" onClick={closeWalletMenu}>×</button>

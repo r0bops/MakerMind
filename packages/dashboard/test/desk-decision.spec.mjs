@@ -63,6 +63,8 @@ test('owner approves the exact decision terms and reload shows the confirmed sta
   const state = await mock(page);
   await page.goto(`/vault?decision=desk:dec-1&owner=${owner}&vault=${vault}`);
   await expect(page.getByTestId('decision-approval')).toContainText('Reduce the recorded SaucerSwap position');
+  await expect(page.getByText('0.000001 mmrUSDC / 0.000001 mmrUSD')).toBeVisible();
+  await expect(page.getByText('Terms hash', { exact: true })).toBeHidden();
   await expect(page.getByTestId('approve-decision')).toBeDisabled();
   expect(new URL(page.url()).pathname).toBe('/desk');
   expect(new URL(page.url()).searchParams.get('manage')).toBe('vault');

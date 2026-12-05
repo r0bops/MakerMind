@@ -58,15 +58,15 @@ async function connect(page) {
   await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible();
 }
 
-test('shows exposure and the rejected alternative with a receipt link', async ({ page }) => {
+test('shows vault balances and keeps the decision trail behind a disclosure', async ({ page }) => {
   await mockVault(page);
   await page.goto('/vault');
-  await expect(page.getByRole('heading', { name: 'Mandate overview' })).toBeVisible();
-  await expect(page.getByText('Withdraw-only', { exact: true })).toBeVisible();
-  await expect(page.getByText('64.99%', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Guarded' }).click();
-  await expect(page.getByText('45%–55%', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Decision trail', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Manage vault' });
+  await expect(panel.getByRole('heading', { name: 'Vault balances' })).toBeVisible();
+  await expect(panel.getByText('Withdraw-only', { exact: true })).toBeVisible();
+  await expect(panel.getByText('36.421964')).toBeVisible();
+  await expect(panel.getByText('Vetoed · size limit')).toBeHidden();
+  await panel.locator('summary', { hasText: 'Decision trail' }).click();
   await expect(page.getByText('Vetoed · size limit')).toBeVisible();
   await expect(page.getByRole('link', { name: 'HashScan' })).toHaveAttribute('href', 'https://hashscan.io/testnet/transaction/' + outcome);
 });
@@ -74,7 +74,7 @@ test('shows exposure and the rejected alternative with a receipt link', async ({
 test('streams replayed scores, a Hedera veto, payment and hedge evidence', async ({ page }) => {
   await mockVault(page);
   await page.goto('/vault');
-  await page.getByRole('button', { name: 'Agent activity', exact: true }).click();
+  await page.locator('summary', { hasText: 'Agent activity' }).click();
   await expect(page.getByRole('heading', { name: 'Agent activity', exact: true }).last()).toBeVisible();
   await expect(page.getByText(/Replay receipt history · live producers pending:/)).toBeVisible();
   await expect(page.getByText(/Quant engine scored reduce-60 at/).first()).toBeVisible({ timeout: 12_000 });
@@ -89,7 +89,7 @@ test('streams replayed scores, a Hedera veto, payment and hedge evidence', async
 test('the owner can review a deposit and revoke the executor, with state refreshed after each receipt', async ({ page }) => {
   await mockVault(page);
   await page.goto('/vault');
-  await expect(page.getByRole('button', { name: 'Deposit', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Deposit', exact: true })).toBeHidden();
   await connect(page);
   await page.getByRole('button', { name: 'Deposit', exact: true }).click();
   await page.getByLabel('Amount').fill('1.25');
@@ -129,7 +129,7 @@ test('keeps the session vault visible and blocks owner actions when its balances
   await page.goto('/vault');
   await expect(page.getByText('Vault 0.0.11722277', { exact: false })).toBeVisible();
   await expect(page.getByText('Waiting for testnet')).toBeVisible();
-  await expect(page.getByLabel('Current base share unavailable')).toBeVisible();
+  await expect(page.getByText('Balances unavailable', { exact: true })).toBeVisible();
   await connect(page);
   await expect(page.getByText('Owner actions become available after the vault owner is verified on testnet.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Deposit', exact: true })).toBeDisabled();

@@ -80,6 +80,9 @@ test('anyone can create a funded wallet and reopen its saved case', async ({ pag
   expect(deployment.chainId).toBe(296n);
   expect(deployment.to).toBeNull();
   await expect(page.getByRole('link', { name: vaultAddress })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Withdraw vault HBAR' })).toBeHidden();
+  await page.locator('summary', { hasText: 'Withdraw assets' }).click();
+  await expect(page.getByRole('button', { name: 'Withdraw vault HBAR' })).toBeVisible();
   const target = { id: 'desk:personal', owner: '0.0.10001', vault: '0.0.10002', network: 'hedera:testnet',
     proposal: { source: 'verified-testnet-operator', summary: 'Reduce this LP position' }, status: 'pending-approval',
     termsHash: 'a'.repeat(64), expiresAt: '2030-01-01T00:00:00Z',

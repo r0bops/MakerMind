@@ -1,5 +1,6 @@
 'use client';
 
+import { fonts } from '../brand';
 import dynamic from 'next/dynamic';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -34,18 +35,18 @@ function closeOwnerControls() {
   window.history.replaceState(null, '', url);
 }
 
-function Panel({ children }) {
+function Panel({ title, children }) {
   const dialog = useRef(null);
   useEffect(() => {
     const el = dialog.current;
     el.showModal();
     return () => el.close();
   }, []);
-  return createPortal(<dialog className="desk-owner-panel" ref={dialog} aria-label="Manage vault" onCancel={event => {
+  return createPortal(<dialog className={`desk-owner-panel ${fonts}`} ref={dialog} aria-labelledby="owner-panel-title" onCancel={event => {
     event.preventDefault();
     if (!dialog.current.querySelector('.overlay')) closeOwnerControls();
   }}>
-    <div className="desk-owner-heading"><strong>Manage vault</strong><button type="button" onClick={closeOwnerControls}>Back to desk</button></div>
+    <div className="desk-owner-heading"><h2 id="owner-panel-title">{title}</h2><button type="button" onClick={closeOwnerControls}>Back to desk</button></div>
     {children}
   </dialog>, document.body);
 }
@@ -66,6 +67,6 @@ export function OwnerControls({ personalWallet, vaultAddress }) {
   useEffect(() => { setReady(true); }, []);
   if (!ready || manage !== 'vault') return null;
   const vault = vaultAddress || requestedVault;
-  return <Panel><OwnerDashboard key={JSON.stringify([vault, decision, owner])}
+  return <Panel title={decision ? 'Review decision' : personalWallet ? 'Decisions' : 'Manage vault'}><OwnerDashboard key={JSON.stringify([vault, decision, owner])}
     selectedVault={vault} decisionId={decision} selectedOwner={owner} personalWallet={personalWallet} connectedWallet={connectedWallet} setWallet={setWallet} /></Panel>;
 }

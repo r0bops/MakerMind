@@ -9,15 +9,13 @@ const short = (value) => value?.length > 26 ? `${value.slice(0, 12)}…${value.s
 const statusTone = (status) => ['settled', 'approved', 'submitted'].includes(status) ? 'good'
   : ['vetoed', 'rejected', 'expired', 'failed'].includes(status) ? 'bad' : 'warn';
 
-function DecisionRow({ decision, owner }) {
+function DecisionRow({ decision, owner, compactView }) {
   const vetoes = decision.verdict?.status === 'VETO' || decision.risk?.status === 'VETO';
   const risk = decision.risk ?? null;
   const hcs = decision.coordination?.topic && risk?.verdictSequence
     ? `https://testnet.mirrornode.hedera.com/api/v1/topics/${decision.coordination.topic}/messages/${risk.verdictSequence}`
     : null;
-  return <li className="decision-row" data-testid={`decision-${decision.status}`}>
-    <div className="decision-head"><b>{short(decision.id)}</b><em className={`position-badge ${statusTone(decision.status)}`}>{decision.status}</em></div>
-    <p>{decision.proposal?.summary}</p>
+  const terms = (
     <dl>
       <div><dt>Owner</dt><dd>{decision.owner}</dd></div>
       <div><dt>Vault</dt><dd>{decision.vault}</dd></div>
@@ -42,6 +40,11 @@ function DecisionRow({ decision, owner }) {
         serial {decision.receipt.settlement.serial} · removed {decision.receipt.settlement.removedLiquidity} liquidity · remaining {decision.receipt.settlement.remainingLiquidity} · collected {decision.receipt.settlement.collected.join(' / ')} base units
       </dd></div>}
     </dl>
+  );
+  return <li className="decision-row" data-testid={`decision-${decision.status}`}>
+    <div className="decision-head"><b>{short(decision.id)}</b><em className={`position-badge ${statusTone(decision.status)}`}>{decision.status}</em></div>
+    <p>{decision.proposal?.summary}</p>
+    {compactView ? <details className="owner-details"><summary>Decision details</summary>{terms}</details> : terms}
     {decision.proposal?.source === 'verified-testnet-operator' && ['pending-approval', 'approved'].includes(decision.status) && <div className="position-links">
       <OwnerLink decision={decision.id} owner={owner} vault={decision.vault}>
         {decision.status === 'pending-approval' ? 'Review exact terms' : 'View approval and executor status'}
@@ -50,7 +53,7 @@ function DecisionRow({ decision, owner }) {
   </li>;
 }
 
-export function DecisionPanel({ owner, vault }) {
+export function DecisionPanel({ owner, vault, compactView = false }) {
   const [decisions, setDecisions] = useState([]);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState(null);
@@ -70,12 +73,13 @@ export function DecisionPanel({ owner, vault }) {
   useEffect(() => { load(); const timer = setInterval(load, 10_000); return () => clearInterval(timer); }, [load]);
 
   return <figure className="chartcard verified-card" data-testid="decision-panel">
-    <figcaption><b>Owner-authorized decision lifecycle</b><Info>Proposal, deterministic scores, risk verdict, exact-terms owner approval, restricted submission and terminal receipt. A chat phrase never authorizes spend.</Info>
-      <span className={`position-badge ${status === 'ready' ? 'good' : status === 'unavailable' ? 'bad' : ''}`}>{status === 'ready' ? `${decisions.length} DECISIONS` : status.toUpperCase()}</span></figcaption>
+    {!compactView && <figcaption><b>Owner-authorized decision lifecycle</b><Info>Proposal, deterministic scores, risk verdict, exact-terms owner approval, restricted submission and terminal receipt. A chat phrase never authorizes spend.</Info>
+      <span className={`position-badge ${status === 'ready' ? 'good' : status === 'unavailable' ? 'bad' : ''}`}>{status === 'ready' ? `${decisions.length} DECISIONS` : status.toUpperCase()}</span></figcaption>}
+    {compactView && status === 'loading' && <p role="status">Loading decisions…</p>}
     {status === 'unavailable' && <div className="position-alert"><b>The decision ledger is unavailable.</b><p>{error ?? 'No decision is asserted.'}</p></div>}
     {error && status !== 'unavailable' && <p className="position-alert" role="alert">{error}</p>}
-    <p className="position-note">The operator prepares decisions from the selected vault. Review the exact terms in the owner wallet.</p>
-    {decisions.length ? <ol className="decision-list">{decisions.map((decision) => <DecisionRow key={decision.id} decision={decision} owner={owner} />)}</ol>
-      : status === 'ready' ? <p className="stream-empty">No decision has been proposed for this owner. This is an empty producer, not a settled action.</p> : null}
+    {!compactView && <p className="position-note">The operator prepares decisions from the selected vault. Review the exact terms in the owner wallet.</p>}
+    {decisions.length ? <ol className="decision-list">{decisions.map((decision) => <DecisionRow key={decision.id} decision={decision} owner={owner} compactView={compactView} />)}</ol>
+      : status === 'ready' ? <p className="stream-empty">No decisions for this vault yet.</p> : null}
   </figure>;
 }

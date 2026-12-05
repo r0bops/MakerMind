@@ -287,11 +287,11 @@ test('the decision tab follows one owner-scoped decision through risk, approval,
   await expect(page.getByTestId('decision-pending-approval')).toContainText('0.0.1@2.2');
   const review = page.getByRole('link', { name: 'Review exact terms' });
   await review.click();
-  await expect(page.getByRole('dialog', { name: 'Manage vault' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Review decision' })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/desk');
   expect(new URL(page.url()).searchParams.get('decision')).toBe(decision.id);
   await page.getByRole('button', { name: 'Back to desk' }).click();
-  await expect(page.getByRole('dialog', { name: 'Manage vault' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Review decision' })).toHaveCount(0);
   await expect(page.getByTestId('decision-panel')).toBeVisible();
 });
 

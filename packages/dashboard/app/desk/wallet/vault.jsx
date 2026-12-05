@@ -6,11 +6,17 @@ import { MINT_TERMS } from '../../../../decision/range-receipt.mjs';
 import { connectBrowserWallet } from '../../../lib/wallet';
 import { executor, holdings, prepareOwnerAction, readRecord, reviewTransaction, sendReviewed, settlePending, testnet, vaultAbi } from '../../../lib/judge-wallet';
 
-const actions = [
-  ['fundFees', 'Deposit 1 HBAR for vault fees'], ['associate', 'Associate pool assets'],
-  ['delegate', 'Authorize restricted executor'], ['heartbeat', 'Arm 10-minute heartbeat'],
-  ['approve0', 'Approve 5 mmrUSDC'], ['approve1', 'Approve 5 mmrUSD'], ['approveMint', 'Approve one LP mint'],
-  ['revoke', 'Revoke executor'], ['withdrawInventory', 'Withdraw available tokens'], ['withdrawHbar', 'Withdraw vault HBAR'],
+const actionGroups = [
+  { title: 'Fund and set up vault', actions: [
+    ['fundFees', 'Deposit 1 HBAR for vault fees'], ['associate', 'Associate pool assets'],
+    ['approve0', 'Approve 5 mmrUSDC'], ['approve1', 'Approve 5 mmrUSD'], ['approveMint', 'Approve one LP mint'],
+  ] },
+  { title: 'Executor permissions', actions: [
+    ['delegate', 'Authorize restricted executor'], ['heartbeat', 'Arm 10-minute heartbeat'], ['revoke', 'Revoke executor'],
+  ] },
+  { title: 'Withdraw assets', actions: [
+    ['withdrawInventory', 'Withdraw available tokens'], ['withdrawHbar', 'Withdraw vault HBAR'],
+  ] },
 ];
 export default function JudgeVault({ id, wallet, record, reload }) {
   const provider = useMemo(testnet, []);
@@ -99,9 +105,14 @@ export default function JudgeVault({ id, wallet, record, reload }) {
       <a className="demo-address" href={'https://hashscan.io/testnet/contract/' + record.vault}>{record.vault}</a>
       <p>{balances(vault?.balances)}</p>
       {vault && <p>Executor {vault.delegate === ZeroAddress ? 'unassigned' : vault.delegate} · {vault.withdrawOnly ? 'Withdraw-only' : 'Heartbeat active'}</p>}
-      <div className="demo-links">{actions.map(([kind, label]) => <button type="button" className="demo-secondary" disabled={locked} key={kind} onClick={() => preview(kind, label)}>{label}</button>)}</div>
-      <div className="demo-form"><input aria-label="Position NFT serial" placeholder="Position NFT serial" value={serial} onChange={e => setSerial(e.target.value)} />
-        <button disabled={locked || !serial} onClick={() => preview('withdrawPosition', 'Withdraw position #' + serial)}>Withdraw LP NFT</button></div>
+      {actionGroups.map(({ title, actions }) => <details className="owner-details" key={title}>
+        <summary>{title}</summary>
+        <div className="demo-links">{actions.map(([kind, label]) => <button type="button" className="demo-secondary" disabled={locked} key={kind} onClick={() => preview(kind, label)}>{label}</button>)}</div>
+        {title === 'Withdraw assets' && <div className="demo-form">
+          <input aria-label="Position NFT serial" placeholder="Position NFT serial" value={serial} onChange={e => setSerial(e.target.value)} />
+          <button disabled={locked || !serial} onClick={() => preview('withdrawPosition', 'Withdraw position #' + serial)}>Withdraw LP NFT</button>
+        </div>}
+      </details>)}
       {record.approval && <button className="demo-secondary" disabled={locked} onClick={submitAsExecutor}>Submit approved mint with executor wallet</button>}
       {executorHash && <p><a href={'https://hashscan.io/testnet/transaction/' + executorHash}>Executor submission receipt</a></p>}
     </> : <><p>Create a personal vault to set token allowances, approve a mint, revoke delegation, or withdraw your assets.</p>
