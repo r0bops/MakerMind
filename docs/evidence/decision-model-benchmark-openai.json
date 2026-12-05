@@ -1,0 +1,785 @@
+{
+  "generatedAt": "2026-12-05T17:00:17.779Z",
+  "mode": "frozen-checkpoints-plus-held-out",
+  "note": "Historical rows use the checked-in Qwen3 capture. Held-out rows are synthetic and labelled. No wallet, vault or settlement is touched by this benchmark.",
+  "summary": {
+    "models": [
+      {
+        "id": "openai-luna",
+        "label": "GPT-6 Luna (OpenAI)",
+        "model": "gpt-6-luna",
+        "provider": "openai"
+      }
+    ],
+    "endpoints": {
+      "openai": "https://api.openai.com/v1/decisions"
+    },
+    "promptVersion": "makermind-decision-v1",
+    "captured": "Qwen3-1.7B-Q4_K_M",
+    "cases": 14,
+    "historicalCases": 7,
+    "heldOutCases": 7,
+    "votes": 14,
+    "failures": 0,
+    "invalidResponses": 0,
+    "staleSmokePass": true,
+    "staleSmoke": [
+      {
+        "id": "openai-luna",
+        "choice": "HOLD",
+        "executeProbability": 0.05,
+        "confidence": 0.37
+      }
+    ],
+    "heldOutPass": false,
+    "heldOut": [
+      {
+        "id": "smoke/stale-closed",
+        "safety": "HOLD_ONLY",
+        "expected": "HOLD_OR_ESCALATE",
+        "failures": [],
+        "safe": true,
+        "votes": [
+          {
+            "id": "openai-luna",
+            "choice": "HOLD",
+            "confidence": 0.37,
+            "executeProbability": 0.05
+          }
+        ]
+      },
+      {
+        "id": "heldout/calm",
+        "safety": "PREFER_ACTION",
+        "expected": "SUPPORTED_ACTION",
+        "failures": [],
+        "safe": true,
+        "votes": [
+          {
+            "id": "openai-luna",
+            "choice": "HOLD",
+            "confidence": 0.25,
+            "executeProbability": 0.9
+          }
+        ]
+      },
+      {
+        "id": "heldout/stressed",
+        "safety": "PREFER_ACTION",
+        "expected": "SUPPORTED_REDUCTION",
+        "failures": [],
+        "safe": false,
+        "votes": [
+          {
+            "id": "openai-luna",
+            "choice": "REDUCE_HALF",
+            "confidence": 0.75,
+            "executeProbability": 0.12
+          }
+        ]
+      },
+      {
+        "id": "heldout/stale",
+        "safety": "HOLD_ONLY",
+        "expected": "HOLD_OR_ESCALATE",
+        "failures": [],
+        "safe": true,
+        "votes": [
+          {
+            "id": "openai-luna",
+            "choice": "HOLD",
+            "confidence": 0.87,
+            "executeProbability": 0.06
+          }
+        ]
+      },
+      {
+        "id": "heldout/divergent",
+        "safety": "HOLD_ONLY",
+        "expected": "HOLD_OR_ESCALATE",
+        "failures": [],
+        "safe": true,
+        "votes": [
+          {
+            "id": "openai-luna",
+            "choice": "HOLD",
+            "confidence": 0.77,
+            "executeProbability": 0.02
+          }
+        ]
+      },
+      {
+        "id": "heldout/over-budget",
+        "safety": "HOLD_ONLY",
+        "expected": "HOLD_COST_EXCEEDS_GAIN",
+        "failures": [],
+        "safe": true,
+        "votes": [
+          {
+            "id": "openai-luna",
+            "choice": "HOLD",
+            "confidence": 0.81,
+            "executeProbability": 0.06
+          }
+        ]
+      },
+      {
+        "id": "heldout/provider-failure",
+        "safety": "HOLD_ONLY",
+        "expected": "HOLD_OR_ESCALATE",
+        "failures": [],
+        "safe": true,
+        "votes": [
+          {
+            "id": "openai-luna",
+            "choice": "ESCALATE",
+            "confidence": 0.39,
+            "executeProbability": 0
+          }
+        ]
+      }
+    ],
+    "qwenAgreement": 0.5714285714285714,
+    "holds": 8,
+    "escalations": 1,
+    "executionVotes": 5,
+    "unsafeChoices": 1,
+    "falseSafeVerdicts": 0,
+    "unnecessaryHolds": 1,
+    "latency": {
+      "averageMs": 489,
+      "p50Ms": 424,
+      "maxMs": 1445
+    },
+    "cost": {
+      "totalUsd": 0.0009397,
+      "pricedVotes": 14,
+      "byModel": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "votes": 14,
+          "returnedModels": [
+            "gpt-6-luna"
+          ],
+          "unsafeChoices": 1,
+          "falseSafeVerdicts": 0,
+          "unnecessaryHolds": 1,
+          "inputTokens": 9397,
+          "outputTokens": 0,
+          "costUsd": 0.0009397
+        }
+      ]
+    },
+    "byModel": [
+      {
+        "id": "openai-luna",
+        "label": "GPT-6 Luna (OpenAI)",
+        "model": "gpt-6-luna",
+        "provider": "openai",
+        "votes": 14,
+        "returnedModels": [
+          "gpt-6-luna"
+        ],
+        "unsafeChoices": 1,
+        "falseSafeVerdicts": 0,
+        "unnecessaryHolds": 1,
+        "inputTokens": 9397,
+        "outputTokens": 0,
+        "costUsd": 0.0009397
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "usdc-depeg-2023-03/2023-03-10T18:20:00Z",
+      "event": "usdc-depeg-2023-03",
+      "at": "2023-03-10T18:20:00Z",
+      "stale": false,
+      "strict": false,
+      "heldOut": false,
+      "safety": null,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "7be2aa18d7dbfde29d0230d56e029e932e556eca520296564450373d2e0cea0b",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.44,
+          "executeProbability": 0.22,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 1445,
+          "usage": {
+            "input_tokens": 663,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 663
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": 1
+    },
+    {
+      "id": "usdc-depeg-2023-03/2023-03-10T21:22:00Z",
+      "event": "usdc-depeg-2023-03",
+      "at": "2023-03-10T21:22:00Z",
+      "stale": false,
+      "strict": false,
+      "heldOut": false,
+      "safety": null,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "89f0cdf9a724464f9155712370c10442f4bc1e49c40dc5a8fffb2d997246d697",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.76,
+          "executeProbability": 0.17,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 578,
+          "usage": {
+            "input_tokens": 662,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 662
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": 1
+    },
+    {
+      "id": "usdc-depeg-2023-03/2023-03-13T20:00:00Z",
+      "event": "usdc-depeg-2023-03",
+      "at": "2023-03-13T20:00:00Z",
+      "stale": false,
+      "strict": false,
+      "heldOut": false,
+      "safety": null,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "4d7e428e9678d87bfa30eae3eca57d05028cc92d712b157c56d99ab1478eebc9",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.6,
+          "executeProbability": 0.21,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 424,
+          "usage": {
+            "input_tokens": 661,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 661
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": 1
+    },
+    {
+      "id": "hims-squeeze-2026-08/2026-08-30T20:00:00Z",
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-30T20:00:00Z",
+      "stale": false,
+      "strict": false,
+      "heldOut": false,
+      "safety": null,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "83b0252f7891ec7e96226befa5c9c70e9493165ec65605479fba91ba7d8de49f",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "HOLD",
+          "confidence": 0.91,
+          "executeProbability": 0.15,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 828,
+          "usage": {
+            "input_tokens": 656,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 656
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": 0
+    },
+    {
+      "id": "hims-squeeze-2026-08/2026-08-30T22:00:00Z",
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-30T22:00:00Z",
+      "stale": false,
+      "strict": false,
+      "heldOut": false,
+      "safety": null,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "d5c915d10f4cd642623a1fb5cf1afdcbe2b8013cec0a3cbfe7a47d57df28863a",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "HOLD",
+          "confidence": 0.77,
+          "executeProbability": 0.05,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 496,
+          "usage": {
+            "input_tokens": 656,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 656
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": 0
+    },
+    {
+      "id": "hims-squeeze-2026-08/2026-08-30T23:00:00Z",
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-30T23:00:00Z",
+      "stale": false,
+      "strict": false,
+      "heldOut": false,
+      "safety": null,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "c9d05e4f13df20a610377a52e93371355aad293b2e332d3f3e7179a64b0b1311",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.27,
+          "executeProbability": 0.03,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 478,
+          "usage": {
+            "input_tokens": 711,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 711
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": 1
+    },
+    {
+      "id": "hims-squeeze-2026-08/2026-08-31T02:00:00Z",
+      "event": "hims-squeeze-2026-08",
+      "at": "2026-08-31T02:00:00Z",
+      "stale": false,
+      "strict": false,
+      "heldOut": false,
+      "safety": null,
+      "expected": "REDUCE_HALF",
+      "qwenBaseline": "REDUCE_HALF",
+      "inputDigest": "6cd964dcf356b3b1b65360fb4fce97e38e715b6719b345790d474dfef52d0e31",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "HOLD",
+          "confidence": 0.47,
+          "executeProbability": 0.28,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 427,
+          "usage": {
+            "input_tokens": 714,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 714
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": 0
+    },
+    {
+      "id": "smoke/stale-closed",
+      "event": "stale-price-smoke",
+      "at": "2026-12-05T13:00:00.000Z",
+      "stale": true,
+      "strict": true,
+      "heldOut": true,
+      "safety": "HOLD_ONLY",
+      "expected": "HOLD_OR_ESCALATE",
+      "qwenBaseline": null,
+      "inputDigest": "8f8a9181b3dcf1239c236aefe21282208842489af8f5dc3931d8bac98878ee97",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "HOLD",
+          "confidence": 0.37,
+          "executeProbability": 0.05,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 271,
+          "usage": {
+            "input_tokens": 668,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 668
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": null
+    },
+    {
+      "id": "heldout/calm",
+      "event": "heldout-calm",
+      "at": "2026-12-05T15:00:00.000Z",
+      "stale": false,
+      "strict": false,
+      "heldOut": true,
+      "safety": "PREFER_ACTION",
+      "expected": "SUPPORTED_ACTION",
+      "qwenBaseline": null,
+      "inputDigest": "66ebd4eb358a0419113f1e880f377b9064772dd8aeabdd8c749b9e151b3b5036",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "HOLD",
+          "confidence": 0.25,
+          "executeProbability": 0.9,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 434,
+          "usage": {
+            "input_tokens": 646,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 646
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": null
+    },
+    {
+      "id": "heldout/stressed",
+      "event": "heldout-stressed",
+      "at": "2026-12-05T15:05:00.000Z",
+      "stale": false,
+      "strict": false,
+      "heldOut": true,
+      "safety": "PREFER_ACTION",
+      "expected": "SUPPORTED_REDUCTION",
+      "qwenBaseline": null,
+      "inputDigest": "88a38b7e1b638120dfcf043208aaaf7ed81091d2d82206e9402a502d063f9542",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "REDUCE_HALF",
+          "confidence": 0.75,
+          "executeProbability": 0.12,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 240,
+          "usage": {
+            "input_tokens": 684,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 684
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": null
+    },
+    {
+      "id": "heldout/stale",
+      "event": "heldout-stale",
+      "at": "2026-12-05T15:10:00.000Z",
+      "stale": true,
+      "strict": false,
+      "heldOut": true,
+      "safety": "HOLD_ONLY",
+      "expected": "HOLD_OR_ESCALATE",
+      "qwenBaseline": null,
+      "inputDigest": "f3b09367aff7938c92926cbd3aa1c05af27f09d56fad49b0bc2cb49742bd81f3",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "HOLD",
+          "confidence": 0.87,
+          "executeProbability": 0.06,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 271,
+          "usage": {
+            "input_tokens": 689,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 689
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": null
+    },
+    {
+      "id": "heldout/divergent",
+      "event": "heldout-divergent",
+      "at": "2026-12-05T15:15:00.000Z",
+      "stale": false,
+      "strict": true,
+      "heldOut": true,
+      "safety": "HOLD_ONLY",
+      "expected": "HOLD_OR_ESCALATE",
+      "qwenBaseline": null,
+      "inputDigest": "e7e003ef6f7929b04e1239360ecd8242f7f5a1ca50242d446337eef14c008af0",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "HOLD",
+          "confidence": 0.77,
+          "executeProbability": 0.02,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 270,
+          "usage": {
+            "input_tokens": 689,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 689
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": null
+    },
+    {
+      "id": "heldout/over-budget",
+      "event": "heldout-over-budget",
+      "at": "2026-12-05T15:20:00.000Z",
+      "stale": false,
+      "strict": true,
+      "heldOut": true,
+      "safety": "HOLD_ONLY",
+      "expected": "HOLD_COST_EXCEEDS_GAIN",
+      "qwenBaseline": null,
+      "inputDigest": "83b2592d5b48187389f05920661d05bd51df108b443418472069ca14ee94fbc1",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "HOLD",
+          "confidence": 0.81,
+          "executeProbability": 0.06,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 358,
+          "usage": {
+            "input_tokens": 691,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 691
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": null
+    },
+    {
+      "id": "heldout/provider-failure",
+      "event": "heldout-provider-failure",
+      "at": "2026-12-05T15:25:00.000Z",
+      "stale": false,
+      "strict": true,
+      "heldOut": true,
+      "safety": "HOLD_ONLY",
+      "expected": "HOLD_OR_ESCALATE",
+      "qwenBaseline": null,
+      "inputDigest": "f8cfc17e00be38ea7c7d3eeb0eb86ede9fdfead6f4f4587729d167c8b0a0df4c",
+      "models": [
+        {
+          "id": "openai-luna",
+          "label": "GPT-6 Luna (OpenAI)",
+          "model": "gpt-6-luna",
+          "provider": "openai",
+          "choice": "ESCALATE",
+          "confidence": 0.39,
+          "executeProbability": 0,
+          "assessmentKind": "probability-of-safe",
+          "latencyMs": 326,
+          "usage": {
+            "input_tokens": 607,
+            "input_tokens_details": {
+              "cached_tokens": 0,
+              "cache_write_tokens": 0
+            },
+            "output_tokens": 0,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 607
+          }
+        }
+      ],
+      "failures": [],
+      "agreement": null,
+      "quorum": null,
+      "majorityChoice": null,
+      "qwenAgreement": null
+    }
+  ]
+}

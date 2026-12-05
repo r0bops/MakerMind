@@ -9,12 +9,10 @@ import { Interface, getAddress } from 'ethers';
 import { approvalCalldata, assertActiveReductionApproval } from './desk-approval.mjs';
 import { claimDeskSubmission, openDeskDecisionStore, readSignedDeskSubmission,
   recordDeskSubmission, recordDeskRisk } from './desk-decisions.mjs';
-import { assertDecisionCurrent, inspectDecisionFreshness } from './desk-freshness.mjs';
+import { assertDecisionCurrent, assertExecutableDeskReference, inspectDecisionFreshness } from './desk-freshness.mjs';
 import { prepareDeskDecision } from './desk-preparation.mjs';
-import { deskExpiryIso } from './desk-expiry.mjs';
 import { executionCalldata, nativeTransactionId, reconcileDeskSubmission } from './desk-recovery.mjs';
-import { assertStoredRisk, expectedRiskBinding, verifyDeskRisk } from './desk-risk.mjs';
-import { scoringManifest } from './scoring-fingerprint.mjs';
+import { assertLiveRisk, verifyDeskRisk } from './desk-risk.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const RELAY = process.env.MAKERMIND_HEDERA_RPC_URL ?? 'https://testnet.hashio.io/api';
@@ -95,7 +93,6 @@ async function reductionContext(decision) {
     const [autoReduce, , maxBps, , , , , expiry] = mandateResult.value;
     assert(autoReduce && maxBps > 0n && Number(expiry) > now, 'The desk requires an active reduction mandate');
     assert(BigInt(decision.terms.liquidity) * 10_000n <= positionLiquidity * maxBps, 'The reduction exceeds the live size limit');
-    assert(BigInt(decision.terms.deadline) <= expiry, 'The action deadline is outside the current mandate');
     return { address, chainOwner, executorNow, approved, nonce, positionLiquidity, maxBps, expiry,
       mandate: { autoReduce: Boolean(autoReduce), maxReductionBps: Number(maxBps), expiry: Number(expiry) },
       authorization: 'standing-mandate-and-owner-approval' };
@@ -115,6 +112,7 @@ async function enforceApproval(decision) {
   const executorAccount = await mirror(`accounts/${executor}`);
   assert(executorAccount?.account === executor && !executorAccount.deleted &&
     sameAccount(checked.executorNow, executor, executorAccount.evm_address), 'Restricted executor is not enabled on the vault');
+  assert(Number(decision.terms.deadline) <= Number(checked.expiry), 'The action deadline is outside the current mandate');
   assertActiveReductionApproval(decision, checked);
   return executorAccount;
 }
@@ -123,15 +121,12 @@ async function enforceRisk(decision) {
   assert(decision.snapshotDigest && decision.snapshot, 'Live execution requires the block-pinned decision snapshot');
   assert(decision.candidate?.id && decision.candidate?.calldata, 'Live execution requires a scored candidate and calldata');
   assert(decision.coordination?.topic, 'Live execution requires the HCS-10 coordination record');
-  assertStoredRisk(decision);
   const live = await verifyDeskRisk(decision);
-  assert(live.binding === expectedRiskBinding(decision), 'The live HCS-10 record is bound to different evidence');
-  assert(live.binding === decision.risk.binding, 'The live Risk Officer record differs from the persisted record');
-  assert(live.status === 'APPROVE', 'The live Risk Officer verdict is not affirmative');
-  return live;
+  return assertLiveRisk({ decision, live });
 }
 
 function verifyExecutionBinding(decision) {
+  assertExecutableDeskReference(decision.snapshot);
   const expected = executionCalldata(decision);
   assert(decision.candidate?.calldata?.toLowerCase() === expected.toLowerCase(),
     'The candidate calldata differs from the exact approved reduction');
@@ -144,36 +139,19 @@ async function buildDraft(plan) {
   assert(ACCOUNT.test(planOwner) && ACCOUNT.test(vault), 'The operator plan needs owner and vault IDs');
   assert(market?.id && snapshot && candidate?.id && coordination?.topic,
     'The live operator plan needs a verified market, snapshot, candidate and HCS-10 connection');
+  assertExecutableDeskReference(snapshot);
+  assert(snapshot.reference.kind === market.reference?.kind, 'The reference kind differs from the verified market policy');
   const checked = await reductionContext({ owner: planOwner, vault, terms });
-  const snapshotExpiry = Number(snapshot.expiresAt);
-  assert(Number.isSafeInteger(snapshotExpiry) && snapshotExpiry > 0, 'The snapshot has no usable expiry');
-  const requestedExpiry = plan.expiresAt == null ? null : Date.parse(deskExpiryIso(plan.expiresAt));
-  assert(requestedExpiry == null || Number.isFinite(requestedExpiry), 'A valid decision expiry is required');
-  const deadline = Math.min(Number(terms.deadline), snapshotExpiry, Number(checked.expiry),
-    ...(requestedExpiry == null ? [] : [Math.floor(requestedExpiry / 1000)]));
-  const exact = { serial: String(terms.serial), liquidity: String(terms.liquidity),
-    amount0Min: String(terms.amount0Min), amount1Min: String(terms.amount1Min),
-    deadline, nonce: String(checked.nonce + 1n) };
-  await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: approvalCalldata({ terms: exact }) }, 'latest']);
-  assert(snapshot.eligible === true && snapshot.status === 'READY', 'A failed snapshot gate cannot create an executable proposal');
-  assert(snapshot.owner === planOwner && snapshot.vault === vault && snapshot.marketId === market.id,
-    'The snapshot is not bound to this owner, vault and market');
-  assert(snapshot.decisionBlock?.number && snapshot.decisionBlock?.hash, 'The snapshot decision block is incomplete');
-  const quant = scoringManifest();
-  const exactCalldata = executionCalldata({ terms: exact });
-  assert(candidate.calldata?.toLowerCase() === exactCalldata.toLowerCase(),
-    'The candidate calldata does not match the exact reduction');
-  const prepared = prepareDeskDecision({
-    owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction', terms: exact,
-    mandate: { expiry: Number(checked.expiry) }, market, snapshot, candidate, coordination,
-    requestedExpiry: exact.deadline,
+  assert(String(terms.nonce) === String(checked.nonce + 1n), 'The prepared nonce no longer matches the next vault approval');
+  const { decision: draft } = prepareDeskDecision({
+    owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction', terms,
+    mandate: { expiry: Number(checked.expiry) }, market, snapshot, candidate,
+    candidates: plan.candidates, coordination, requestedExpiry: plan.expiresAt,
   });
-  const draft = prepared.decision;
-  assert(draft.quant.sha256 === quant.sha256 && draft.quant.commit === quant.commit,
-    'The prepared Quant fingerprint changed');
+  await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: approvalCalldata(draft) }, 'latest']);
   const risk = await verifyDeskRisk(draft);
-  return { draft, risk, input: { owner: planOwner, vault, asset, action: 'reduction', terms: exact, scoreInput,
-    expiresAt: draft.expiresAt, market, snapshot: draft.snapshot, candidate, coordination,
+  return { draft, risk, input: { owner: planOwner, vault, asset, action: 'reduction', terms: draft.terms, scoreInput,
+    expiresAt: draft.expiresAt, market, snapshot: draft.snapshot, candidate: draft.candidate, coordination,
     mandate: { active: true, owner: planOwner, vault, network: 'hedera:testnet', autoReduce: true,
       maxReductionBps: Number(checked.maxBps), positionLiquidity: String(checked.positionLiquidity),
       expiry: Number(checked.expiry), authorization: checked.authorization,

@@ -191,6 +191,43 @@ test('activity, exposure, shift and code tabs expose source, spend and receipts'
   await expect(page.getByTestId('scoring-panel')).toContainText('verify:scoring');
 });
 
+test('the decision tab follows one owner-scoped decision through risk, approval, submission and receipt', async ({ page }) => {
+  const body = snapshot();
+  await mockVerified(page, body);
+  const decision = {
+    id: `desk:${'d'.repeat(64)}`, owner: body.owner, vault: body.vault, network: 'hedera:testnet',
+    asset: 'mmrUSDC/mmrUSD', action: 'reduction', status: 'pending-approval',
+    terms: { serial: '530', liquidity: '1000000', amount0Min: '1', amount1Min: '1', nonce: '8',
+      deadline: 1893456000 }, termsHash: 'a'.repeat(64),
+    proposal: { summary: 'Reduce SaucerSwap position #530 by the exact approved liquidity.',
+      source: 'verified-testnet-operator' },
+    scores: { output: { expectedNet: -1.123379 } }, verdict: { status: 'APPROVE', reason: 'WITHIN_MANDATE' },
+    quant: { sha256: 'b'.repeat(64), commit: 'c'.repeat(40) }, snapshotDigest: 'e'.repeat(64),
+    candidate: { id: 'reduce-50bps' },
+    coordination: { topic: '0.0.11720942' },
+    risk: { status: 'APPROVE', reason: 'WITHIN_POLICY: matched the exact evidence',
+      analyst: '0.0.11720934', risk: '0.0.11720937', reviewer: 'gemini-decision-1',
+      proposalSequence: 14, verdictSequence: 15 },
+    approval: { transactionId: '0.0.1@1.1' }, submission: { transactionId: '0.0.1@2.2' },
+    receipt: null, expiresAt: '2030-01-01T00:00:00.000Z',
+    createdAt: now, updatedAt: now,
+  };
+  await page.route('**/api/desk/decisions**', (route) => route.fulfill({ json: { status: 'ok', owner: body.owner, decisions: [decision] } }));
+  await page.goto('/desk?mode=verified');
+  await page.getByTestId('verified-tab-decision').click();
+  await expect(page.getByTestId('decision-panel')).toContainText('Owner-authorized decision lifecycle');
+  await expect(page.getByTestId('decision-pending-approval')).toContainText('reduce-50bps');
+  await expect(page.getByTestId('decision-pending-approval')).toContainText('WITHIN_MANDATE');
+  await expect(page.getByTestId('decision-risk')).toContainText('APPROVE');
+  await expect(page.getByTestId('decision-risk')).toContainText('WITHIN_POLICY');
+  await expect(page.getByTestId('decision-risk')).toContainText('gemini-decision-1');
+  await expect(page.getByTestId('decision-risk').getByRole('link', { name: /HCS verdict/ }))
+    .toHaveAttribute('href', /topics\/0\.0\.11720942\/messages\/15/);
+  await expect(page.getByTestId('decision-pending-approval').getByRole('link', { name: /Owner approval/ }))
+    .toHaveAttribute('href', /hashscan\.io\/testnet\/transaction\/0\.0\.1@1\.1/);
+  await expect(page.getByTestId('decision-pending-approval')).toContainText('0.0.1@2.2');
+});
+
 test('an unavailable source and a stale snapshot are labelled, not turned into zero', async ({ page }) => {
   const unavailable = snapshot({ position: { ...position, status: 'unavailable', asOf: null, valuation: null, amounts: null,
     fees: { status: 'unavailable' }, error: 'RPC 503', source: 'rpc' },

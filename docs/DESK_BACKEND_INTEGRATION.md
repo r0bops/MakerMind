@@ -63,6 +63,20 @@ The decision lifecycle is:
 3. The restricted executor uses the per-action approval path. It rechecks the live size cap and custody and matches the exact approval digest. It saves the signed transaction bytes and ID before broadcast. Retrying `submit` uses those same bytes while valid. If a saved transaction expires, reconcile its original ID before replacing the action. The dashboard receives only the submission reference.
 4. The contract enforces the exact numbered approval on chain. The standing-mandate automatic reduction method is a separate contract entry point. The desk requires an active size cap as an additional check for the numbered action.
 
+The decision panel displays the persisted Risk Officer record separately from the
+deterministic ledger verdict: status, reason, Analyst and Risk Officer proposal
+and verdict sequences, the HCS verdict link, the candidate, evidence digest,
+Quant SHA-256 and Git commit. The operator can satisfy the reviewer with
+`review-desk-proposal.mjs`, which calls Gemini Decision through OpenCode Go and
+writes the exact bound verdict. The panel shows `pending-approval`, `approved`,
+`submitting`, `submitted`, a reconciliation state or a terminal receipt; a
+receipt is never inferred from a submission reference. A veto, escalation,
+missing HCS record, wrong actor, expired approval or changed terms leaves the
+backend state authoritative and exposes no approval control. The browser tests
+cover a wrong owner, a disconnected wallet, an expired decision, a veto, a
+declined signature, a duplicate click, a pending approval restored after reload,
+and a decision for another vault.
+
 The browser test uses a simulated owner wallet. A public testnet submission requires an executor-enabled vault, the owner's approval key, and `MAKERMIND_EXECUTOR_ID`/`MAKERMIND_EXECUTOR_KEY` in the worker environment. Those are not in the dashboard. The handback records this as an owner/operator action, not as a completed public transaction.
 
 ## Shared budget and venue shift (#17, #34)

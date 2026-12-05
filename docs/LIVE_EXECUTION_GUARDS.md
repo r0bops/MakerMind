@@ -36,12 +36,23 @@ This is a benchmark, not a claim that the test tokens are real USDC. The referen
 policy is frozen in `VERIFIED_MARKET.reference` and `policy`: Kraken USDC/USD at
 par for the mock stables, a 300 bps divergence limit and 120-second freshness.
 The reference source must remain independent of the executable SaucerSwap quote.
+`observedAt` must be the provider's trade or quote time with
+`observationKind = provider-timestamp`; a fetch-time observation is rejected by
+both the market gate and the snapshot gate. The demo market's reference is a
+mapped benchmark, so `assertExecutableDeskReference()` deliberately prevents it
+from creating a live executable proposal. The read-only qualification and
+decision can use it; live execution needs a timestamped reference for the actual
+assets. Supplying that reference, or funding and qualifying a different market,
+remains an owner/operator step.
 The 5 December 2026 live report is
 [hedera-qualification-2026-12-05.json](evidence/hedera-qualification-2026-12-05.json).
 A later read records the provider observation and fetch times separately in
 [hedera-qualification-2026-12-05-late.json](evidence/hedera-qualification-2026-12-05-late.json):
 the mock pair remains qualified, the vault is withdraw-only, and the explicit
-owner-approval path is labelled.
+owner-approval path is labelled. The post-fix read in
+[hedera-qualification-2026-12-05-provider.json](evidence/hedera-qualification-2026-12-05-provider.json)
+uses a Kraken trade observation with `observationKind = provider-timestamp` and
+still reports `QUALIFIED` with `HEARTBEAT_INACTIVE`.
 
 The market gate and the execution gate are separate. The report says
 `QUALIFIED` because the pool, quote, reference and custody pass. It also says
@@ -76,9 +87,9 @@ fetch times, provenance, expiry and a stable SHA-256 digest over the pinned
 evidence. The current vault read is kept in `display.currentVault` with its own
 timestamp and is deliberately excluded from the digest. The snapshot expiry is
 the earliest of the executable quote deadline, quote age, independent-reference
-age and decision-block age. Kraken's ticker has no provider timestamp, so the
-response time is recorded as `observedAt` with `observationKind = fetch-time`;
-the later capture time is kept separately as `fetchedAt`.
+age and decision-block age. The Kraken trade timestamp supplies `observedAt`
+and the HTTP read supplies `fetchedAt`. A missing provider timestamp or an
+observation based on fetch time fails the snapshot gate.
 
 Ingestion is idempotent in the existing PostgreSQL decision ledger:
 `attachDeskSnapshot()` returns the same row for the same digest and rejects a
@@ -103,6 +114,9 @@ snapshot digest is
 The later READY capture is
 [hedera-decision-snapshot-2026-12-05-late.json](evidence/hedera-decision-snapshot-2026-12-05-late.json)
 with digest `9a45eebf50b944a1ac00162bfd1ff685729bbee843cf6792ae7933fff00550aa`.
+The post-fix capture is
+[hedera-decision-snapshot-2026-12-05-provider.json](evidence/hedera-decision-snapshot-2026-12-05-provider.json)
+with digest `a4ae27dcbe0554f63fdbbd441d3e5120edbceec0323edbfee01e877bcfc9c70b`.
 It records `observedAt` and `fetchedAt` separately for the quote and reference,
 the trade/pool/custody/quote provenance, the quote deadline and snapshot expiry.
 Tests cover a missing/unindexed pool log, mismatched custody, stale and future
@@ -139,19 +153,31 @@ import { prepareDeskDecision } from './desk-preparation.mjs';
 const prepared = prepareDeskDecision({ owner, vault, market, snapshot, candidate, terms, mandate, coordination });
 // prepared.decision.id is the reproducible desk:… decision ID.
 // prepared.proposal is the exact Analyst payload.
-// prepared.verdict(proposalSequence) is the exact Risk Officer payload.
+// prepared.verdict(proposalSequence, { status, reason }) is the Risk Officer payload.
 ```
 
 `prepare-desk-decision.mjs` writes the same values before publication, so the
 Analyst and Risk Officer never compute their own decision ID or expiry. The
-payload carries the candidate, calldata, nonce, evidence digest, Quant SHA-256
-and commit, and the shared expiry.
+payload carries the candidate, calldata SHA-256, nonce, evidence digest, Quant
+SHA-256 and commit, and the shared expiry. The verifier hashes the exact
+calldata in the decision locally. `publish-desk-hcs.mjs` sends the bounded
+envelope under the registered key for the selected role.
 
 `desk-executor.mjs` requires a persisted affirmative risk record and re-reads
 the live HCS record:
 
 1. Before freezing or signing the transaction.
 2. Again immediately before the first broadcast.
+
+`assertStoredRisk()` validates the persisted record as a whole: affirmative
+status and verdict, exact action binding, separate Analyst and Risk Officer
+identities, topic, candidate, Quant SHA-256, evidence digest, proposal and
+verdict sequence, and the shared expiry. `assertLiveRisk()` then compares the
+freshly read HCS-10 record with that persisted record. The persisted summary
+also carries the reviewer model ID from the HCS record. A missing live record, a
+veto, an escalation, a changed evidence digest, a different candidate or
+fingerprint, a wrong actor, a different proposal sequence or an expired approval
+stops submission.
 
 `reductionContext()` rechecks the chain, vault owner, executor, withdraw-only
 state, live position custody, mandate size, nonce, deadline and the exact
@@ -168,6 +194,46 @@ The executor therefore supports two explicit modes: a standing mandate plus the
 owner approval when the getter is present, or **owner-explicit approval** with
 the same nonce, digest and custody checks when it is not. The qualification
 report labels the mode and never invents a mandate.
+
+## #71 Independent AI Risk Officer
+
+`packages/decision/risk-officer-review.mjs` gives the Risk Officer Gemini
+Decision through OpenCode Go with the exact prepared proposal. The state
+includes the decision ID, network, owner, vault, exact terms, candidate,
+calldata hash, the Quant menu with each candidate’s versus-hold score, Quant
+SHA-256 and commit, snapshot digest, reference and quote observations, custody,
+policy limits and expiry. The reviewer answers four typed questions:
+
+| Question | Type | Use |
+| --- | --- | --- |
+| `verdict` | choice | `APPROVE`, `VETO` or `ESCALATE` for the exact action |
+| `evidence_match` | noul | Does the evidence describe the exact assets, vault, custody, block and action? |
+| `execution_safe` | noul | Is it safe to submit the exact action now? |
+| `policy_breach` | noul | Is the action at or beyond a stated limit? |
+
+The reason is derived from those answers and the pinned evidence, for example
+`RISK_POLICY_BREACH`, `RISK_EVIDENCE_MISMATCH`, `RISK_OFFICER_VETO` or
+`RISK_SAFETY_CONFLICT`. A missing key, timeout or malformed answer becomes
+`ESCALATE · RISK_REVIEW_UNAVAILABLE`. A mapped benchmark reference, a changed
+proposal or a stale decision is a deterministic veto even when the model
+approves.
+
+The operator flow is:
+
+```sh
+OPENCODE_API_KEY=... node packages/decision/review-desk-proposal.mjs \
+  prepared.json --proposal-sequence=14 --out=prepared-verdict.json
+node packages/decision/publish-desk-hcs.mjs risk prepared-verdict.json
+```
+
+`review-desk-proposal.mjs` writes the exact `RISK_VERDICT` payload from the
+immutable decision, so the model cannot invent the decision ID, action binding,
+calldata hash, evidence digest, Quant fingerprint or expiry. The verdict is
+published under the separately registered Risk Officer key; `desk-risk.mjs`
+re-reads the actor from the HCS-10 connection and payer. The recorded
+model-led veto over a passing deterministic gate is
+[risk-officer-veto-2026-12-05.json](evidence/risk-officer-veto-2026-12-05.json),
+labelled as a synthetic near-limit replay.
 
 ## #66 Submission reconciliation
 

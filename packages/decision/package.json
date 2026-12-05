@@ -17,6 +17,8 @@
     "verify:hedera-scores": "node verify-hedera-scores.mjs",
     "rwa:report": "node reproduce-rwa-reference.mjs",
     "decision:report": "node reproduce-live-decision.mjs",
+    "decision:review": "node review-desk-proposal.mjs",
+    "risk:replay": "node replay-risk-officer.mjs",
     "models:benchmark": "node benchmark-decision-models.mjs",
     "position:report": "node reproduce-robinhood-position.mjs",
     "funded:report": "node reproduce-funded-desk.mjs",

@@ -54,7 +54,7 @@ export const VERIFIED_MARKET = Object.freeze({
   reference: {
     source: 'kraken:USDCUSD',
     kind: 'benchmark',
-    url: 'https://api.kraken.com/0/public/Ticker?pair=USDCUSD',
+    url: 'https://api.kraken.com/0/public/Trades?pair=USDCUSD&count=1',
     mapping: 'mmrUSDC and mmrUSD are test stables mapped at par to USDC/USD. The reference is a labelled benchmark for the mock pair.',
   },
   quoteSizeBaseUnits: '500000',
@@ -394,6 +394,9 @@ export function qualifyHederaMarket({
   if (!custody || custody.serial == null) add('CUSTODY_MISMATCH', 'A funded vault position is required');
   if (!quote || quote.amountOut == null) add('QUOTE_MISMATCH', 'A size-specific executable quote is required');
   if (!reference || reference.priceBaseUnits == null) add('REFERENCE_MISMATCH', 'An independent reference observation is required');
+  if (reference?.priceBaseUnits != null && reference.observationKind !== 'provider-timestamp') {
+    add('REFERENCE_TIMESTAMP', 'The independent reference needs the provider observation time, not the HTTP fetch time');
+  }
 
   if (!blockers.length) {
     const pool = resolved.pool;

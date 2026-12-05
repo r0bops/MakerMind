@@ -8,7 +8,7 @@ Deadline: **Sunday 6 December 2026, 17:00 UTC**. Freeze code at **13:00 UTC** an
 | --- | --- | --- |
 | Working demo preserved | Committed on `feat/demo-funding-entry` | `f22c9fa` |
 | TSLA/USDG live reference + executable quote | Implemented, live read | [LIVE_DECISION.md](LIVE_DECISION.md) · [RWA evidence](evidence/rwa-tsla-usdg-2026-12-05.json) |
-| OpenCode Go models in the backend | Jev, Luna Decision, Gemini Decision; fail-closed. 14 cases, 42 votes, 7 held-out, 0 unsafe choices | [Model benchmark](evidence/decision-model-benchmark.json) · [Live decision](evidence/live-decision-2026-12-05.json) |
+| OpenCode Go models in the backend | Jev, Luna Decision, Gemini Decision, plus a separately prompted Gemini Risk Officer; fail-closed. 14 cases, 42 votes, 0 failures, 0 false-safe verdicts, 3 low-safety stressed-case actions exposed by the corrected gate | [Model benchmark](evidence/decision-model-benchmark.json) · [OpenAI comparison](evidence/decision-model-benchmark-openai.json) · [Risk Officer veto](evidence/risk-officer-veto-2026-12-05.json) · [Live decision](evidence/live-decision-2026-12-05.json) |
 | Wallet-free judge view | `/demo` shows price, quote, session, models, risk, receipts | Playwright demo suite |
 | Fresh Hedera decision record | **ESCALATE** on #530; market qualified, models split, no reduction signed. Also a separate Robinhood HOLD record. | [Hedera seq 14](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14) · [seq 15](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15) · [Robinhood seq 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) |
 | Fresh Hedera settlement | Waits for the owner heartbeat and exact `approveReduction`; not claimed. Executor supports the deployed explicit-approval path. | [Fresh runbook](FRESH_SETTLEMENT.md) · [Ready snapshot](evidence/hedera-decision-snapshot-2026-12-05-late.json) |
@@ -44,6 +44,7 @@ npm run start --prefix packages/dashboard -- --hostname 127.0.0.1 --port 3107
 curl -s 'http://127.0.0.1:3107/api/desk/demo/decision?size=0.001' | jq '{
   status, outcome: .decision.outcome, gate: .decision.gate.reason,
   votes: [.decision.models.votes[] | {id, choice, confidence}],
+  riskOfficer: {status: .riskReview.status, reason: .riskReview.reason, model: .riskReview.model.model},
   hedera: [.hedera.positions[] | {serial, transaction, inRange}]
 }'
 ```
@@ -71,7 +72,7 @@ Target 3:30, hard limit 4:00.
 | --- | --- | --- |
 | 0:00–0:20 | `/demo` title | "Fixed-range LPs react late, and small LPs cannot staff a desk." |
 | 0:20–0:50 | Live decision cards | "This is the funded TSLA/USDG position. The reference is 405.33; the executable quote for 0.001 TSLA is 0.133682. The US market is closed, and the quote is 67% away from the benchmark." |
-| 0:50–1:25 | Model table + risk check | "Jev selects HOLD from the Quant menu. Luna and Gemini answer independently. The risk officer is deterministic and cannot be overridden by a model." |
+| 0:50–1:25 | Model table + risk check | "Jev selects HOLD from the Quant menu. Luna and Gemini answer independently. A separate Gemini Risk Officer reviews the exact proposal, and the deterministic gate cannot be overridden by a model." |
 | 1:25–2:00 | Hedera decision #530 | "The Hedera market is qualified against Kraken USDC/USD as a labelled benchmark. The pool is 215 bps away, inside the 300 bps policy. Jev says HOLD; Luna and Gemini say ESCALATE. No reduction is signed." |
 | 2:00–2:30 | HCS + receipts | "The executor published the Hedera proposal and risk verdict as HCS sequences 14 and 15. Below that are the real trader swap, exact owner approval, and #495 reduction from the recorded run." |
 | 2:30–3:05 | Position #530 + funded desk | "The demo vault holds #530. The owner keeps custody; the executor is restricted. A fresh reduction waits for the owner heartbeat and exact signature." |

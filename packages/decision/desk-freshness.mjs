@@ -59,6 +59,9 @@ export function inspectSnapshotFreshness(snapshot, { now = Math.floor(Date.now()
   const quote = snapshot.quote;
   const reference = snapshot.reference;
   const block = snapshot.decisionBlock;
+  if (reference?.observationKind !== 'provider-timestamp') {
+    return fail('REFERENCE_TIMESTAMP', 'The reference must carry the provider observation time');
+  }
   if (quote?.deadline != null && !finite(quote.deadline)) return fail('QUOTE_EXPIRY', 'The quote deadline is invalid');
   if (quote?.deadline != null && Number(quote.deadline) <= at) return fail('QUOTE_EXPIRED', 'The executable quote has expired');
   if (quote?.observedAt != null) {
@@ -148,4 +151,9 @@ export function assertDecisionCurrent(decision, options = {}) {
   const checked = inspectDecisionFreshness(decision, options);
   assert(checked.current, `${checked.reason}: ${checked.detail}`);
   return checked;
+}
+
+export function assertExecutableDeskReference(snapshot) {
+  assert(snapshot?.reference?.kind && snapshot.reference.kind !== 'benchmark',
+    'A mapped benchmark supports read-only decisions. Live execution needs a reference for the actual assets.');
 }

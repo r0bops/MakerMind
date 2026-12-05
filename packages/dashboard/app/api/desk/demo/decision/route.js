@@ -1,5 +1,6 @@
 import { buildLiveDecision, evaluateDecisionModels } from '../../../../../../decision/decision-models.mjs';
 import { createDecisionRouteController } from '../../../../../../decision/decision-route-guard.mjs';
+import { mergeRiskReview, reviewLiveDecision } from '../../../../../../decision/risk-officer-review.mjs';
 import hederaDecision from '../../../../../../decision/fixtures/hedera-live-decision.json' with { type: 'json' };
 import { readDemoPositionCached } from '../../../../../../decision/hedera-demo-position.mjs';
 import { readRobinhoodQuote, validateQuoteSize } from '../../../../../../decision/robinhood-quote.mjs';
@@ -19,12 +20,19 @@ async function build(size) {
   const cases = reference?.mark ? rwaPolicyCases({ reference, quote }) : [];
   const base = buildLiveDecision({ reference, quote, rwa, hedera });
   const models = await evaluateDecisionModels({ state: base.state, questions: base.questions });
-  const decision = buildLiveDecision({ reference, quote, rwa, hedera, models });
+  const provisional = buildLiveDecision({ reference, quote, rwa, hedera, models });
+  // The separately prompted Risk Officer reviews the Analyst's exact selected
+  // candidate and pinned inputs. A veto or escalation downgrades an actionable
+  // proposal; a deterministic veto always remains in force.
+  const riskReview = await reviewLiveDecision({ record: provisional.record });
+  const risk = mergeRiskReview(provisional.risk, riskReview, provisional.record.selected);
+  const decision = buildLiveDecision({ reference, quote, rwa, hedera, models, risk });
   return {
     status: rwa.status,
     rwa,
     cases,
     decision: decision.record,
+    riskReview,
     hedera,
     hederaDecision,
     evidence: {
@@ -37,7 +45,8 @@ async function build(size) {
       hederaTopic: 'https://hashscan.io/testnet/topic/0.0.11720113',
       hederaHcsProposal: 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12',
       hederaHcsVerdict: 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/13',
-      benchmark: 'https://github.com/r0bops/MakerMind/blob/main/docs/evidence/decision-model-benchmark.json',
+      benchmark: 'https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/decision-model-benchmark.json',
+      riskOfficerVeto: 'https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/risk-officer-veto-2026-12-05.json',
     },
   };
 }

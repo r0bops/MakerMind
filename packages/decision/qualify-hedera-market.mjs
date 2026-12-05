@@ -9,7 +9,8 @@
 // No private key is read. The command exits non-zero only when the market gate
 // fails; an inactive vault heartbeat is reported separately as an owner action.
 import { writeFileSync } from 'node:fs';
-import { Interface, formatUnits, parseUnits } from 'ethers';
+import { Interface, formatUnits } from 'ethers';
+import { readKrakenTrade } from './kraken-trade.mjs';
 import marketFixture from './fixtures/hedera-depeg-market-run.json' with { type: 'json' };
 import { formatRaw } from './uniswap-math.mjs';
 import { formatPrice, priceForSqrt } from './pool-price.mjs';
@@ -27,7 +28,6 @@ const POOL_ABI = new Interface([
   'function token1() view returns(address)',
   'function fee() view returns(uint24)',
 ]);
-const KRAKEN = 'https://api.kraken.com/0/public/Ticker';
 const TOKEN_ABI = new Interface([
   'function balanceOf(address) view returns(uint256)',
   'function decimals() view returns(uint8)',
@@ -41,37 +41,13 @@ const WBAR_DECIMALS = 8;
 const iso = (seconds) => new Date(Number(seconds) * 1000).toISOString();
 const must = (condition, message) => { if (!condition) throw new Error(message); };
 
-async function ticker(pair) {
-  const response = await fetch(`${KRAKEN}?pair=${pair}`, { signal: AbortSignal.timeout(8_000),
-    headers: { accept: 'application/json', 'user-agent': 'makermind/1.0' } });
-  const fetchedAt = Math.floor(Date.now() / 1000);
-  must(response.ok, `Kraken returned HTTP ${response.status}`);
-  const body = await response.json();
-  must(!body?.error?.length, `Kraken error: ${body.error?.join(', ')}`);
-  const row = body.result?.[pair] ?? Object.values(body.result ?? {})[0];
-  must(row?.a?.[0] && row?.b?.[0], `Kraken returned no ${pair} quote`);
-  const ask = parseUnits(row.a[0], 8);
-  const bid = parseUnits(row.b[0], 8);
-  must(ask >= bid, `Kraken ${pair} ask is below its bid`);
-  return { pair, ask, bid, mid: (ask + bid) / 2n, observedAt: fetchedAt, fetchedAt,
-    observationKind: 'fetch-time' };
-}
-
 function referenceFrom(quote) {
   return {
     source: VERIFIED_MARKET.reference.source,
     kind: VERIFIED_MARKET.reference.kind,
     mapping: VERIFIED_MARKET.reference.mapping,
-    url: VERIFIED_MARKET.reference.url,
     pair: 'USDC/USD',
-    priceBaseUnits: quote.mid.toString(),
-    price: formatPrice(quote.mid),
-    observedAt: quote.observedAt,
-    fetchedAt: quote.fetchedAt,
-    observationKind: quote.observationKind,
-    snapshot: `kraken:USDCUSD:${iso(quote.observedAt)}`,
-    bid: formatPrice(quote.bid),
-    ask: formatPrice(quote.ask),
+    ...quote,
   };
 }
 
@@ -81,7 +57,7 @@ async function rejectedWhbarEvidence(block) {
     call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'token0', [], {}, block.number),
     call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'token1', [], {}, block.number),
     call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'fee', [], {}, block.number),
-    ticker('HBARUSD'),
+    readKrakenTrade('HBARUSD'),
   ]);
   const base = token0[0].toLowerCase() === hexAddress(WBAR_USDC).toLowerCase() ? WBAR_USDC : WBAR;
   const quote = base === WBAR_USDC ? WBAR : WBAR_USDC;
@@ -97,8 +73,8 @@ async function rejectedWhbarEvidence(block) {
     observedAt: iso(block.timestamp),
     token0: token0[0], token1: token1[0], fee: Number(fee[0]),
     observedUsdcPerWhbar,
-    referenceUsdPerHbar: formatPrice(hbar.mid),
-    reference: { source: 'kraken:HBARUSD', observedAt: hbar.observedAt, priceBaseUnits: hbar.mid.toString(), pair: 'HBAR/USD' },
+    referenceUsdPerHbar: hbar.price,
+    reference: { source: 'kraken:HBARUSD', pair: 'HBAR/USD', ...hbar },
     verdict: 'REJECTED',
   };
 }
@@ -111,7 +87,7 @@ async function main() {
   const config = VERIFIED_MARKET;
 
   const [usdc, resolved, demo, gasPrice, balance] = await Promise.all([
-    ticker('USDCUSD'), resolveMarketConfig({ config, readCall: call, query: mirror, block }),
+    readKrakenTrade('USDCUSD'), resolveMarketConfig({ config, readCall: call, query: mirror, block }),
     readDemoPositionsAt({ ...head, timestamp: head.timestamp }, { poolSlot: null }),
     rpc('eth_gasPrice', []), rpc('eth_getBalance', [config.trader.wallet, 'latest']),
   ]);

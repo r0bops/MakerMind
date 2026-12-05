@@ -2,7 +2,7 @@
 // Derive the exact live decision before the Analyst and Risk Officer publish.
 //
 //   node packages/decision/prepare-desk-decision.mjs operator-plan.json \
-//     [--proposal-sequence=14] [--out=prepared.json]
+//     [--proposal-sequence=14 --verdict=APPROVE --reason=WITHIN_MANDATE] [--out=prepared.json]
 //
 // The command is read-only and needs no key. It writes the owner-scoped decision
 // ID, the v2 HCS-10 action binding, the Quant SHA-256 and Git commit, the exact
@@ -34,7 +34,9 @@ const prepared = prepareDeskDecision({
   coordination: plan.coordination,
   requestedExpiry: plan.expiresAt,
 });
-const verdict = proposalSequence == null ? prepared.verdictTemplate : prepared.verdict(proposalSequence);
+const status = process.argv.find((arg) => arg.startsWith('--verdict='))?.slice('--verdict='.length);
+const reason = process.argv.find((arg) => arg.startsWith('--reason='))?.slice('--reason='.length);
+const verdict = proposalSequence == null ? prepared.verdictTemplate : prepared.verdict(proposalSequence, { status, reason });
 const result = {
   schemaVersion: 1,
   preparedAt: new Date().toISOString(),

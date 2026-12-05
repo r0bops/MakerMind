@@ -311,6 +311,7 @@ export function buildDecisionSnapshot({
       throw new Error('An independent reference with a source, snapshot and observation time is required');
     }
     if (reference.source === verifiedQuote?.source) throw new Error('The reference must be independent of the executable quote');
+    if (reference.observationKind !== 'provider-timestamp') throw new Error('A provider reference observation timestamp is required');
     const observedAt = unixSeconds(reference.observedAt, 'reference.observedAt');
     let fetchedAt = null;
     if (reference.fetchedAt != null) {
@@ -323,7 +324,7 @@ export function buildDecisionSnapshot({
       priceBaseUnits: bigint(reference.priceBaseUnits, 'reference.priceBaseUnits').toString(),
       price: formatPrice(bigint(reference.priceBaseUnits, 'reference.priceBaseUnits')),
       observedAt, ...(fetchedAt == null ? {} : { fetchedAt }),
-      observationKind: reference.observationKind ?? 'provider-timestamp',
+      observationKind: reference.observationKind,
       snapshot: reference.snapshot, url: reference.url ?? null,
     };
     checks.push('REFERENCE');

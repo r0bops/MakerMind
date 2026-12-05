@@ -50,7 +50,7 @@ export function evidenceSnapshot({ decisionId = null, reference = {}, quote = {}
       minimumOut: '482517', tokenIn: base, tokenOut: quoteToken, fee: 3000, recipient: market.trader.wallet,
       deadline: decisionAt + 120, priceBaseUnits: '97478200', ...quote },
     reference: { source: market.reference.source, kind: 'benchmark', priceBaseUnits: '99985000',
-      observedAt: decisionAt, snapshot: 'kraken:USDCUSD:test', ...reference },
+      observedAt: decisionAt, observationKind: 'provider-timestamp', snapshot: 'kraken:USDCUSD:test', ...reference },
     decisionBlock, now,
   });
 }

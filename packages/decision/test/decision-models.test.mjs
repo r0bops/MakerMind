@@ -31,7 +31,7 @@ const candidates = scoreCandidates({ reference, quote, rwa });
 const models = (choices, failures = []) => ({
   status: failures.length ? 'partial' : 'ok', failures, quorum: choices.length === 3 && !failures.length,
   votes: choices.map((choice, index) => ({ id: DECISION_MODELS[index].id, label: DECISION_MODELS[index].label,
-    model: DECISION_MODELS[index].model, choice, confidence: 0.9, executeProbability: choice === 'HOLD' ? 0.05 : 0.8 })),
+    model: DECISION_MODELS[index].model, choice, confidence: 0.9, executeProbability: 0.9 })),
   majorityChoice: choices.filter((value) => value === choices[0]).length >= 2 ? choices[0] : null,
 });
 
@@ -57,14 +57,31 @@ test('an eligible action still requires agreement and an independent risk approv
   const allowedRwa = { ...rwa, allowed: true, status: 'eligible', reason: null, divergenceBps: '50',
     reference: { ...reference, status: 'live', session: { state: 'open' } }, gate: { valid: true, reason: null } };
   const execution = models(['SELL_TSLA_0.001', 'SELL_TSLA_0.001', 'SELL_TSLA_0.001']);
-  execution.votes.forEach((vote) => { vote.executeProbability = 0.2; });
+  execution.votes.forEach((vote) => { vote.executeProbability = 0.8; });
   const risk = independentRiskReview({ rwa: allowedRwa, candidate: eligible[1], models: execution });
   assert.equal(risk.verdict, 'APPROVE');
   assert.equal(resolveModelDecision({ votes: execution.votes,
     failures: [], candidates: eligible, risk }).outcome, 'SELL_TSLA_0.001');
   assert.equal(independentRiskReview({ rwa, candidate: eligible[1], models: execution }).verdict, 'VETO');
   const unsafe = models(['SELL_TSLA_0.001', 'SELL_TSLA_0.001', 'SELL_TSLA_0.001']);
+  unsafe.votes.forEach((vote) => { vote.executeProbability = 0.2; });
   assert.equal(resolveModelDecision({ votes: unsafe.votes, failures: [], candidates: eligible, risk }).outcome, 'ESCALATE');
+});
+
+test('a safe-execution probability is high when execution is safe and low when it is not', () => {
+  const eligible = candidates.map((candidate) => candidate.id === 'SELL_TSLA_0.001'
+    ? { ...candidate, eligible: true, reason: null } : candidate);
+  const allowed = models(['SELL_TSLA_0.001', 'SELL_TSLA_0.001', 'SELL_TSLA_0.001']);
+  const risk = { verdict: 'APPROVE', reason: 'policy checks pass' };
+  const safe = allowed.votes.map((vote) => ({ ...vote, executeProbability: 0.9 }));
+  assert.equal(resolveModelDecision({ votes: safe, failures: [], candidates: eligible, risk }).outcome,
+    'SELL_TSLA_0.001');
+  const unsafe = allowed.votes.map((vote) => ({ ...vote, executeProbability: 0.1 }));
+  const resolution = resolveModelDecision({ votes: unsafe, failures: [], candidates: eligible, risk });
+  assert.equal(resolution.outcome, 'ESCALATE');
+  assert.match(resolution.reason, /0\.10 safe probability/);
+  const missing = allowed.votes.map(({ executeProbability, ...vote }) => vote);
+  assert.equal(resolveModelDecision({ votes: missing, failures: [], candidates: eligible, risk }).outcome, 'ESCALATE');
 });
 
 test('the Quant menu shows the quote loss against the independent reference', () => {
@@ -109,4 +126,24 @@ test('a recorded decision contains the decision ID, inputs, model versions, scor
   assert.equal(decision.record.inputs.quote.minimumOut.formatted, '0.133013');
   assert.equal(decision.record.risk.independent, true);
   assert.match(decision.record.stateDigest, /^[a-f0-9]{64}$/);
+  assert.equal(decision.record.snapshotId, `state:${decision.record.stateDigest}`);
+  assert.equal(decision.record.guardrail.modelSelection, 'HOLD');
+  assert.equal(decision.record.guardrail.riskVerdict, decision.record.risk.verdict);
+  assert.equal(decision.record.guardrail.applied, false);
+});
+
+test('a model risk veto downgrades the exact candidate and is recorded as an applied guardrail', () => {
+  const eligible = candidates.map((candidate) => candidate.id === 'SELL_TSLA_0.001'
+    ? { ...candidate, eligible: true, reason: null } : candidate);
+  const allowedRwa = { ...rwa, allowed: true, status: 'eligible', reason: null, divergenceBps: '50',
+    reference: { ...reference, status: 'live', session: { state: 'open' } }, gate: { valid: true, reason: null } };
+  const votes = models(['SELL_TSLA_0.001', 'SELL_TSLA_0.001', 'SELL_TSLA_0.001']);
+  votes.votes.forEach((vote) => { vote.executeProbability = 0.9; });
+  const risk = { verdict: 'VETO', reason: 'RISK_OFFICER_VETO: near-limit divergence', checks: [],
+    officer: { status: 'VETO', reason: 'RISK_OFFICER_VETO: near-limit divergence', checks: [] } };
+  const decision = buildLiveDecision({ reference: allowedRwa.reference, quote, rwa: allowedRwa, models: votes, risk });
+  assert.equal(decision.record.outcome, 'HOLD');
+  assert.equal(decision.record.guardrail.applied, true);
+  assert.match(decision.record.reasonedOutcome, /vetoed/);
+  assert.equal(decision.record.risk.officer.status, 'VETO');
 });

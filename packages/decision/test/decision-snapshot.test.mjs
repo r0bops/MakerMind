@@ -68,7 +68,8 @@ function quote(overrides = {}) {
 
 function reference(overrides = {}) {
   return { source: market.reference.source, kind: 'benchmark', priceBaseUnits: '99985000',
-    observedAt: decisionAt, snapshot: 'kraken:USDCUSD:2026-12-05T13:35:42.000Z', ...overrides };
+    observedAt: decisionAt, observationKind: 'provider-timestamp',
+    snapshot: 'kraken:USDCUSD:2026-12-05T13:35:42.000Z', ...overrides };
 }
 
 function snapshot(overrides = {}) {
@@ -129,7 +130,7 @@ test('an inconsistent quote block, expired quote or old decision block holds', (
 test('provider observation time and fetch time are separate and bound', () => {
   const withTimes = snapshot({
     quote: quote({ fetchedAt: decisionAt + 2 }),
-    reference: reference({ fetchedAt: decisionAt + 3, observationKind: 'fetch-time' }),
+    reference: reference({ fetchedAt: decisionAt + 3 }),
   });
   assert.equal(withTimes.status, 'READY');
   assert.equal(withTimes.quote.observedAt, decisionAt);
@@ -137,8 +138,8 @@ test('provider observation time and fetch time are separate and bound', () => {
   assert.equal(withTimes.reference.observedAt, decisionAt);
   assert.equal(withTimes.reference.fetchedAt, decisionAt + 3);
   assert.equal(withTimes.provenance.quote.fetchedAt, decisionAt + 2);
-  assert.equal(withTimes.provenance.reference.observationKind, 'fetch-time');
-  assert.equal(withTimes.reference.observationKind, 'fetch-time');
+  assert.equal(withTimes.provenance.reference.observationKind, 'provider-timestamp');
+  assert.equal(withTimes.reference.observationKind, 'provider-timestamp');
   assert.equal(verifySnapshotDigest(withTimes), true);
   const backwards = snapshot({ quote: quote({ fetchedAt: decisionAt - 10 }) });
   assert.equal(backwards.status, 'HOLD');

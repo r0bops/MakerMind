@@ -71,6 +71,7 @@ function LiveDecision({ live, error, loading }) {
   const votes = decision.models?.votes ?? [];
   const failures = decision.models?.failures ?? [];
   const risk = decision.risk ?? {};
+  const officer = decision.riskOfficer ?? risk.officer ?? live.riskReview ?? null;
   const tone = decision.outcome === 'HOLD' || decision.outcome === 'ESCALATE' ? 'hold' : 'execute';
   return <section id="live-decision" className="demo-live decision-panel" aria-labelledby="live-decision-title">
     <div className="decision-head">
@@ -112,6 +113,7 @@ function LiveDecision({ live, error, loading }) {
         <span>Owner authority</span>
         <b>{risk.verdict ?? 'ESCALATE'}</b>
         <small>{risk.reason ?? 'Independent risk review is unavailable.'}</small>
+        {officer && <small data-testid="risk-officer">Risk Officer {officer.model?.model ?? 'model'}: <b>{officer.status}</b> · {officer.reason}</small>}
         <small>Owner approval remains required for any execution. The executor is restricted.</small>
       </article>
     </div>
@@ -141,6 +143,20 @@ function LiveDecision({ live, error, loading }) {
             <td>{observedText(check.observed)}</td>
           </tr>)}</tbody>
         </table>
+        {officer && <div data-testid="risk-officer-review">
+          <h4>AI Risk Officer <small>{officer.model?.model ?? 'Gemini Decision'}</small></h4>
+          <p><b className={officer.status === 'APPROVE' ? 'pass' : 'fail'}>{officer.status}</b> · {officer.reason}</p>
+          {officer.model && <table className="decision-table">
+            <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+            <tbody>
+              <tr><td>Exact evidence match</td><td>{pct(officer.model.evidenceMatch)}</td></tr>
+              <tr><td>Safe to execute</td><td>{pct(officer.model.executionSafe)}</td></tr>
+              <tr><td>Policy breach</td><td>{pct(officer.model.policyBreach)}</td></tr>
+              <tr><td>Recorded state digest</td><td><code>{short(officer.stateDigest, 18)}</code></td></tr>
+            </tbody>
+          </table>}
+          <p className="decision-note">The reviewer sees the exact proposal, Quant menu, custody, reference timestamps and policy limits. It cannot change the decision ID, calldata, fingerprint or expiry. Its verdict is advisory to the deterministic gate; the executor requires a current APPROVE and still rechecks the owner approval.</p>
+        </div>}
         <p className="decision-note">The Risk Officer is independent of the selector. A deterministic veto cannot be overridden by a model vote.</p>
       </div>
     </div>
@@ -182,6 +198,7 @@ function LiveDecision({ live, error, loading }) {
         <ProofLink href={evidence.robinhoodMint}>Robinhood NFT 1103185 mint</ProofLink>
         <ProofLink href={evidence.robinhoodNft}>Robinhood NFT custody</ProofLink>
         <ProofLink href={evidence.benchmark}>Model benchmark evidence</ProofLink>
+        {evidence.riskOfficerVeto && <ProofLink href={evidence.riskOfficerVeto}>Risk Officer veto replay</ProofLink>}
       </div>
       <p className="decision-note">
         Hedera read: {hedera?.status ?? 'unavailable'} · {hedera?.positions?.length ?? 0} position(s)

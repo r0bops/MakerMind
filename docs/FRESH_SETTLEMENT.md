@@ -45,7 +45,9 @@ Evidence: [qualification](evidence/hedera-qualification-2026-12-05-late.json) ·
    node packages/decision/qualify-hedera-market.mjs
    ```
 
-   Require `qualification.status = QUALIFIED`. If `executionReason` is
+   Require `qualification.status = QUALIFIED` and an independent timestamped
+   reference for the actual assets. The mapped benchmark for #530 supports the
+   read-only demo. If `executionReason` is
    `HEARTBEAT_INACTIVE`, the owner must call `startHeartbeat(600)` on
    `0.0.11721194` first. If the reason is `MANDATE_INACTIVE`, the deployed vault
    has a standing mandate that is not active; install it. This vault currently
@@ -66,11 +68,9 @@ Evidence: [qualification](evidence/hedera-qualification-2026-12-05-late.json) ·
 3. **Prepare the exact decision before publication.** The plan supplies owner,
    vault, market, snapshot, candidate, exact terms and the HCS-10 connection.
    Terms use `nonce = current reductionNonce + 1`, the exact removed liquidity,
-   99% token minima and a deadline no later than the snapshot expiry. The
-   candidate calldata is `executeReduction(nonce, terms)` and must be built from
-   those same clamped terms. The executor derives the decision expiry from the
-   snapshot, action and mandate deadlines and rejects a candidate whose calldata
-   does not match the exact reduction.
+   99% token minima and a requested deadline. Preparation and creation use
+   the earliest applicable deadline, including the snapshot expiry, and encode
+   the same exact `executeReduction(nonce, terms)` calldata.
 
    ```sh
    node packages/decision/prepare-desk-decision.mjs operator-plan.json \
@@ -82,9 +82,28 @@ Evidence: [qualification](evidence/hedera-qualification-2026-12-05-late.json) ·
    evidence digest and the shared expiry.
 
 4. **Publish the Analyst proposal and Risk Officer verdict** from their separate
-   HCS-10 identities. Publish the proposal first, then rerun preparation with
-   `--proposal-sequence=<sequence>` and publish the exact verdict. The executor
-   verifies the actor from the payer and the connection, not the message body.
+   HCS-10 identities. Set `MAKERMIND_HCS_ANALYST_KEY` and `MAKERMIND_HCS_RISK_KEY`
+   in the corresponding signer's environment. Use the sequence returned by the
+   Analyst publication, then ask the independent AI Risk Officer to review the
+   exact prepared decision.
+
+   ```sh
+   node packages/decision/publish-desk-hcs.mjs analyst /tmp/opencode/mm/prepared.json
+   OPENCODE_API_KEY=... node packages/decision/review-desk-proposal.mjs \
+     /tmp/opencode/mm/prepared.json --proposal-sequence="$proposal_sequence" \
+     --out=/tmp/opencode/mm/prepared-verdict.json
+   node packages/decision/publish-desk-hcs.mjs risk /tmp/opencode/mm/prepared-verdict.json
+   ```
+
+   The reviewer uses Gemini Decision through OpenCode Go and writes only the
+   exact `RISK_VERDICT` payload. It cannot change the decision ID, candidate,
+   calldata hash, Quant fingerprint, evidence digest or expiry. The
+   deterministic freshness, custody, reference and mandate checks run first and
+   cannot be overridden. A `VETO`, `ESCALATE`, timeout or invalid answer blocks
+   submission. The publisher requires the Analyst proposal to be indexed before
+   sending the verdict, and it refuses a different verdict already published for
+   the same proposal. The executor re-reads both actors and the whole binding
+   before signing and again before broadcast.
 
 5. **Create the ledger decision.** The operator plan now has the published
    connection and messages:

@@ -40,6 +40,9 @@ const live = {
     risk: { verdict: 'APPROVE', reason: 'HOLD needs no on-chain action.', checks: [
       { id: 'market-session', pass: false, observed: 'closed' }, { id: 'reference-age', pass: false, observed: 57_600 },
     ] },
+    riskOfficer: { status: 'VETO', reason: 'RISK_OFFICER_VETO: the reviewer rejected the exact action on the closed-market snapshot.',
+      stateDigest: 'c'.repeat(64), model: { id: 'risk-officer-gemini', model: 'gemini-decision-1', verdict: 'VETO',
+        confidence: 0.66, evidenceMatch: 0.92, executionSafe: 0.44, policyBreach: 0.35 } },
     candidates: [{ id: 'HOLD', description: 'Keep custody unchanged.', eligible: true, score: '0', reason: null },
       { id: 'SELL_TSLA_0.001', description: 'Sell the quoted size.', eligible: false, score: '-271648', reason: 'MARKET_CLOSED' }],
     selected: { id: 'HOLD' },
@@ -72,7 +75,8 @@ const live = {
     hederaVault: 'https://hashscan.io/testnet/contract/0.0.11721194',
     robinhoodMint: 'https://explorer.testnet.chain.robinhood.com/tx/mint',
     robinhoodNft: 'https://explorer.testnet.chain.robinhood.com/token/nft',
-    benchmark: 'https://github.com/r0bops/MakerMind/blob/main/docs/evidence/decision-model-benchmark.json' },
+    benchmark: 'https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/decision-model-benchmark.json',
+    riskOfficerVeto: 'https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/risk-officer-veto-2026-12-05.json' },
 };
 
 test('judges reach the receipt walkthrough and can verify a swap without signing', async ({ page }) => {
@@ -107,6 +111,11 @@ test('the judge sees the live reference, model votes, risk verdict and receipts 
   await expect(page.locator('#live-decision').getByText('Luna Decision')).toBeVisible();
   await expect(page.locator('#live-decision').getByText('Gemini Decision')).toBeVisible();
   await expect(page.getByText('Independent risk check')).toBeVisible();
+  await expect(page.getByTestId('risk-officer')).toContainText('gemini-decision-1');
+  await expect(page.getByTestId('risk-officer')).toContainText('VETO');
+  await expect(page.getByTestId('risk-officer-review')).toContainText('Exact evidence match');
+  await expect(page.getByRole('link', { name: 'Risk Officer veto replay' }))
+    .toHaveAttribute('href', 'https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/risk-officer-veto-2026-12-05.json');
   await expect(page.getByRole('link', { name: 'Hedera position #530 mint' }))
     .toHaveAttribute('href', `https://hashscan.io/testnet/transaction/${hash}`);
   await expect(page.getByRole('link', { name: 'Reduction receipt' })).toHaveAttribute('href', proof.settlement.url);

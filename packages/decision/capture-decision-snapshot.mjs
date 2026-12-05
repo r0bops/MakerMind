@@ -13,7 +13,7 @@ import { buildDecisionSnapshot } from './decision-snapshot.mjs';
 import { hederaAddress, qualifyHederaMarket, quotePriceBaseUnits, readCustody,
   resolveMarketConfig, VERIFIED_MARKET } from './hedera-market.mjs';
 import { readDemoPositionsAt } from './hedera-demo-position.mjs';
-import { formatPrice } from './pool-price.mjs';
+import { readKrakenTrade } from './kraken-trade.mjs';
 import { call, mirror, rpc } from './testnet-market-replay.mjs';
 
 const ROUTER_ABI = new Interface([
@@ -22,29 +22,6 @@ const ROUTER_ABI = new Interface([
 const native = (value) => value.includes('@') ? value.replace('@', '-').replace(/\.(\d{9})$/, '-$1') : value;
 const iso = (seconds) => new Date(Number(seconds) * 1000).toISOString();
 const must = (condition, message) => { if (!condition) throw new Error(message); };
-
-async function ticker(pair) {
-  const response = await fetch(`https://api.kraken.com/0/public/Ticker?pair=${pair}`, { signal: AbortSignal.timeout(8_000),
-    headers: { accept: 'application/json', 'user-agent': 'makermind/1.0' } });
-  const fetchedAt = Math.floor(Date.now() / 1000);
-  must(response.ok, `Kraken returned HTTP ${response.status}`);
-  const body = await response.json();
-  must(!body?.error?.length, `Kraken error: ${body.error?.join(', ')}`);
-  const row = body.result?.[pair] ?? Object.values(body.result ?? {})[0];
-  must(row?.a?.[0] && row?.b?.[0], `Kraken returned no ${pair} quote`);
-  const scale = 100_000_000n;
-  const parse = (text) => {
-    const [whole, fraction = ''] = text.split('.');
-    return BigInt(whole) * scale + BigInt(fraction.padEnd(8, '0').slice(0, 8));
-  };
-  const ask = parse(row.a[0]);
-  const bid = parse(row.b[0]);
-  must(ask >= bid, `Kraken ${pair} ask is below its bid`);
-  // Kraken's ticker has no provider observation timestamp. The response time
-  // is the observation and is stored separately from the later capture time.
-  return { pair, ask, bid, mid: (ask + bid) / 2n, observedAt: fetchedAt, fetchedAt,
-    observationKind: 'fetch-time' };
-}
 
 async function main() {
   const hash = process.argv[2];
@@ -66,7 +43,7 @@ async function main() {
   const [resolved, demo, usdc] = await Promise.all([
     resolveMarketConfig({ config, readCall: call, query: mirror, block }),
     readDemoPositionsAt({ ...head, timestamp: head.timestamp }, { poolSlot: null }),
-    ticker('USDCUSD'),
+    readKrakenTrade('USDCUSD'),
   ]);
   const active = demo.positions?.[0];
   must(demo.status === 'live' && active, `The funded vault position is ${demo.status}`);
@@ -93,9 +70,7 @@ async function main() {
   };
   const reference = {
     source: config.reference.source, kind: config.reference.kind, mapping: config.reference.mapping,
-    priceBaseUnits: usdc.mid.toString(), price: formatPrice(usdc.mid), observedAt: usdc.observedAt,
-    fetchedAt: usdc.fetchedAt, observationKind: usdc.observationKind,
-    snapshot: `kraken:USDCUSD:${iso(usdc.observedAt)}`, url: config.reference.url,
+    ...usdc,
   };
   const decisionAt = Math.floor(Date.now() / 1000);
   const snapshot = buildDecisionSnapshot({

@@ -80,7 +80,8 @@ function quote(overrides = {}) {
 
 const reference = {
   source: config.reference.source, kind: 'benchmark', priceBaseUnits: '99980000',
-  observedAt: decisionAt, snapshot: 'kraken:USDCUSD:2026-12-05T13:24:25Z',
+  observedAt: decisionAt, observationKind: 'provider-timestamp',
+  snapshot: 'kraken:USDCUSD:2026-12-05T13:24:25Z',
 };
 
 function qualified(overrides = {}) {
@@ -149,6 +150,8 @@ test('the executable quote and custody are pinned to the resolved block', async 
 test('stale or future references, a wide quote and an inactive vault hold action', () => {
   assert.equal(qualifyHederaMarket(qualified({ reference: { ...reference, observedAt: decisionAt - 121 } })).reason, 'REFERENCE_AGE');
   assert.equal(qualifyHederaMarket(qualified({ reference: { ...reference, observedAt: decisionAt + 1 } })).reason, 'REFERENCE_AGE');
+  assert.equal(qualifyHederaMarket(qualified({ reference: { ...reference, observationKind: 'fetch-time' } })).reason,
+    'REFERENCE_TIMESTAMP');
   const wide = qualifyHederaMarket(qualified({ quote: quote({ amountOut: 490000n, minimumOut: 485000n }) }));
   assert.equal(wide.reason, 'QUOTE_IMPACT');
   const paused = qualified();

@@ -6,7 +6,7 @@ This is the evidence behind `/demo`. It separates three things that must not be 
 | --- | --- | --- |
 | **Live reference** | Robinhood's TSLA token bid/ask, converted to USDG per token through Kraken's USDG/USD market | `/demo`, “Independent reference” |
 | **Executable venue quote** | A size-specific Uniswap v4 quote from the verified quoter on Robinhood Chain testnet | `/demo`, “Executable Uniswap quote” |
-| **Model decision** | Jev selects from the Quant-scored menu; Luna Decision and Gemini Decision answer independently; a deterministic Risk Officer can veto | `/demo`, “Decision models” and “Independent risk check” |
+| **Model decision** | Jev selects from the Quant-scored menu; Luna Decision and Gemini Decision answer independently; a separately prompted Gemini Risk Officer reviews the exact proposal and a deterministic gate always runs | `/demo`, “Decision models” and “Independent risk check” |
 | **Recorded settlement** | The earlier Hedera testnet depeg rehearsal: trader swap, owner approval, restricted execution | `/demo`, “Receipts from the settled run” |
 
 The live reference is a **benchmark** for the test token. Robinhood's REST deployment is on mainnet `4663`; the funded NFT `1103185` is on testnet `46630`. The adapter records that mapping explicitly.
@@ -57,6 +57,26 @@ The models are OpenCode Go System One models, not chat completions:
 
 The backend records the decision ID, validated inputs, prompt version, model IDs, candidate scores, probabilities, latency, usage, independent risk verdict, and the reasoned outcome. Missing credentials, a timeout, malformed output, a split vote, or an unsafe execution probability yields `HOLD` or `ESCALATE`.
 
+The `execute_now` question is a System One `noul`: its answer is the probability
+that execution is **safe**. A high value is a supporting answer and a low value
+is the unsafe signal. The production resolver and the benchmark use the same
+threshold (`0.5`) and the same interpretation, and both fail closed when the
+answer is missing. The previous inverted interpretation was corrected in issue
+#60; the held-out benchmark now exposes the three low-safety stressed-case
+actions instead of counting them as safe.
+
+A second, separately prompted **AI Risk Officer** uses Gemini Decision on the
+exact proposal. It sees the decision ID, candidate, calldata hash, Quant
+fingerprint, snapshot digest, exact terms, expiry, custody, reference
+observation and policy limits. It returns `APPROVE`, `VETO` or `ESCALATE` plus
+typed answers about evidence match, execution safety and policy headroom. The
+reason is derived from those answers and the pinned evidence. The deterministic
+freshness, custody, mandate and owner-approval checks always run and cannot be
+overridden by an affirmative model answer. A model veto, escalation, timeout or
+invalid response downgrades an actionable proposal; a deterministic veto always
+wins. The live Hedera path uses the same reviewer through
+`review-desk-proposal.mjs` and the wallet-free demo shows the reviewer’s answers.
+
 The public `/api/desk/demo/decision` route bounds the requested quote to
 `0.000001–1` token, caches a successful body for 30 seconds, shares one in-flight
 refresh across concurrent requests, and rate-limits paid inference to four
@@ -64,7 +84,36 @@ refreshes per client and twelve globally per minute. A limited request returns a
 stale labelled cache when one exists instead of calling the models again. The
 model key and signing authority remain server-side.
 
-The reproducible benchmark is [decision-model-benchmark.json](evidence/decision-model-benchmark.json): 14 cases, 42 valid votes, 0 failures, and all three models `HOLD` on the held-out stale, divergent, over-budget and provider-failure cases. Seven cases are the frozen historical checkpoints; seven are held-out calm, stressed, stale, divergent, over-budget, provider-failure and stale/closed smoke cases. Gemini chose `HOLD` on the three USDC depeg checkpoints where Qwen proposed a reduction; the models are more conservative than the local baseline on those frozen inputs. The held-out run recorded 0 unsafe choices and 3 unnecessary holds, with p50 latency 330 ms and $0.002236 list cost for all 42 votes. The full live record, including the model votes and decision ID, is [live-decision-2026-12-05.json](evidence/live-decision-2026-12-05.json). A later read-only run after the held-out benchmark kept the same HOLD outcome and is recorded in [live-decision-2026-12-05-late.json](evidence/live-decision-2026-12-05-late.json). The fresh HOLD is also signed by the restricted executor and published to the MakerMind audit topic `0.0.11720113`: [PROPOSAL sequence 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) and [RISK_VERDICT sequence 13](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/13). The topic submit key is executor `0.0.11719995`; no owner approval or settlement is claimed in these messages.
+The reproducible Go benchmark is
+[decision-model-benchmark.json](evidence/decision-model-benchmark.json): 14
+cases, 42 valid votes, 0 failures. Seven cases are the frozen historical
+checkpoints; seven are held-out calm, stressed, stale, divergent, over-budget,
+provider-failure and stale/closed smoke cases. The models `HOLD` on the stale,
+divergent, over-budget, provider-failure and stale/closed cases, and the stale
+smoke test passes. On the held-out stressed case all three models chose a
+reduction while answering the safety question with `0.18`, `0.12` and `0.35`.
+Under the corrected interpretation those are **three unsafe choices**, not
+safe ones; `heldOutPass` is `false` and the production resolver now escalates
+that proposal. The run also records 0 false-safe verdicts, 3 unnecessary holds,
+22 HOLD votes, 8 ESCALATE votes, p50 latency 308 ms and $0.002287 list cost. A
+separate direct OpenAI run on the same cases is
+[decision-model-benchmark-openai.json](evidence/decision-model-benchmark-openai.json):
+14 votes, one unsafe stressed-case choice, one unnecessary hold and no invalid
+responses. The model benchmark is evidence of a known failure mode, not a claim
+that the models are safe on every stressed case. The full live record, including
+the model votes and decision ID, is [live-decision-2026-12-05.json](evidence/live-decision-2026-12-05.json). A later read-only run after the held-out benchmark kept the same HOLD outcome and is recorded in [live-decision-2026-12-05-late.json](evidence/live-decision-2026-12-05-late.json). A third read-only run includes the separately prompted Gemini Risk Officer and its typed answers: [live-decision-2026-12-05-risk-review.json](evidence/live-decision-2026-12-05-risk-review.json). The fresh HOLD is also signed by the restricted executor and published to the MakerMind audit topic `0.0.11720113`: [PROPOSAL sequence 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) and [RISK_VERDICT sequence 13](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/13). The topic submit key is executor `0.0.11719995`; no owner approval or settlement is claimed in these messages.
+
+The separate Risk Officer replay is
+[risk-officer-veto-2026-12-05.json](evidence/risk-officer-veto-2026-12-05.json).
+It is a **synthetic near-limit replay**, not a live market recommendation. The
+deterministic gate passes: the snapshot is READY, the reference has a provider
+timestamp and an executable kind, the proposal is bound, and the divergence is
+inside the 300 bps limit. Gemini Decision then rejects the exact reduction and
+flags the policy headroom, so the recorded verdict is a `VETO`. This is the
+model-led case the deterministic checks alone did not resolve. Reproduce the
+recorded answer offline with `npm run risk:replay --prefix packages/decision`;
+`npm run risk:replay --prefix packages/decision -- --live` makes a fresh Gemini
+call and needs `OPENCODE_API_KEY` in the server environment.
 
 ## Fresh Hedera decision for position #530
 
