@@ -99,7 +99,6 @@ async function main() {
   must(chain === '0x128', 'Hedera testnet (chain 296) is required');
   must(head?.number && head?.hash && head?.timestamp, 'Hedera testnet did not return a complete head block');
   const block = { number: head.number, hash: head.hash, timestamp: head.timestamp };
-  const decisionAt = Math.floor(Date.now() / 1000);
   const config = VERIFIED_MARKET;
 
   const [usdc, resolved, demo, gasPrice, balance] = await Promise.all([
@@ -152,6 +151,7 @@ async function main() {
     traderBalanceWei: BigInt(balance).toString(),
   };
   const reference = referenceFrom(usdc);
+  const decisionAt = Math.floor(Date.now() / 1000);
   const qualification = qualifyHederaMarket({ config, resolved, custody, quote, reference, decisionAt, now: decisionAt });
   const rejected = await rejectedWhbarEvidence(block);
   const report = {
