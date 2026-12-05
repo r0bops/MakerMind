@@ -423,10 +423,12 @@ function DemoVaultPosition({ snapshot }) {
 }
 
 export function FundedDesk({ desk, onOpenUniswap }) {
+  const walkthrough = <div className="position-links"><a href="/demo">Testnet walkthrough</a></div>;
   if (!desk) {
     return <figure className="chartcard positioncard" data-testid="funded-desk">
       <figcaption><b>Funded desk · live testnet only</b><Info>The desk total is built from the funded on-chain positions, separate from the simulation.</Info><em className="position-badge">READING</em></figcaption>
       <p className="position-wait">Reading the funded testnet positions…</p>
+      {walkthrough}
     </figure>;
   }
   const total = desk.total;
@@ -438,6 +440,7 @@ export function FundedDesk({ desk, onOpenUniswap }) {
       <Info>The combined total uses the Robinhood and reported SaucerSwap stable units at par. Sepolia and the Hedera demo vault show their balances in native pool token units.</Info>
       <DeskBadge status={desk.status} />
     </figcaption>
+    {walkthrough}
 
     <div className="position-meta">
       <span>Status <b data-testid="funded-desk-status">{desk.status}</b></span>

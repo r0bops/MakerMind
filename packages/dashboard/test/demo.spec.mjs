@@ -108,7 +108,8 @@ test('judges reach the receipt walkthrough and can verify a swap without signing
     json: { mode: 'testnet', trade: proof.trade, verdict: 'HOLD', reason: 'No independent reference price.' },
   }));
   await page.goto('/onboard');
-  await page.getByRole('link', { name: 'Open testnet demo' }).click();
+  await page.getByRole('link', { name: 'Use demo wallet' }).click();
+  await page.getByRole('link', { name: 'Testnet walkthrough' }).click();
   await expect(page.getByRole('heading', { name: 'Stress-test a liquidity position' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reduction receipt' })).toHaveAttribute('href', proof.settlement.url);
   await page.getByText('Verify another testnet swap', { exact: true }).click();

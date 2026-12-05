@@ -14,7 +14,7 @@ export default function Home() {
       <Logo size={40} />
       <p className="line">Plug-and-play Multi-agent market making desk with custom goals and controls for independent LPs and bootstrapped DeFi protocols.</p>
       <div className="reach"><Row label="Venues" items={VENUES} /><Row label="Chains" items={CHAINS} /></div>
-      <nav><a className="primary" href="/onboard">Open your desk</a><a href="/judge">Judge workspace</a><TemplateSetup /></nav>
+      <nav><a className="primary" href="/onboard">Open your desk</a><TemplateSetup /></nav>
     </section>
   </main>;
 }

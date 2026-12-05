@@ -100,9 +100,9 @@ test('funding entry shows the Sepolia LP alongside the other funded positions wi
     if (path.startsWith('/api/')) requests.push({ method: request.method(), path });
   });
   await page.goto('/onboard');
-  await expect(page.getByRole('heading', { name: 'Funded testnet desk' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose your wallet' })).toBeVisible();
   await expect(page.getByRole('slider')).toHaveCount(0);
-  await page.getByRole('link', { name: 'View funded positions' }).click();
+  await page.getByRole('link', { name: 'Use demo wallet' }).click();
   await expect(page.getByRole('tab', { name: 'Funded desk', selected: true })).toBeVisible();
   await expect(page.getByTestId('funded-desk')).toContainText('Robinhood Chain testnet');
   await expect(page.getByTestId('funded-desk')).toContainText('SaucerSwap');
@@ -183,7 +183,8 @@ test('the template walkthrough connects a demo wallet and launches the configure
 test('simulation customization and quick reset only save virtual capital', async ({ page }) => {
   await mockVerified(page);
   const readSetup = () => page.evaluate(() => JSON.parse(localStorage.getItem('makermind.setup.v1')));
-  await page.goto('/onboard');
+  await page.goto('/desk');
+  await page.getByRole('link', { name: 'Setup', exact: true }).click();
   await page.getByRole('button', { name: 'Customize setup' }).click();
   await page.getByRole('button', { name: '50,000', exact: true }).click();
   await page.getByRole('button', { name: 'Review' }).click();

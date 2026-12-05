@@ -65,7 +65,11 @@ function launchSimulation(config) {
   window.location.href = `/desk?scenario=quiet&asset=${config.asset}`;
 }
 
-export default function Onboard({ providedWallet = null, quantHash = null, quantCommit = null }) {
+export default function Onboard({ simulation = false, providedWallet = null, quantHash = null, quantCommit = null }) {
+  const [savedWallet, setSavedWallet] = useState(false);
+  useEffect(() => {
+    try { setSavedWallet(!!localStorage.getItem('makermind.judge.last')); } catch { /* Storage is optional for the demo. */ }
+  }, []);
   const [customizing, setCustomizing] = useState(false);
   const restartSimulation = () => launchSimulation({
     capital: DEFAULT_CAPITAL,
@@ -81,18 +85,8 @@ export default function Onboard({ providedWallet = null, quantHash = null, quant
     <header><Logo size={22} /><PoweredByHedera /></header>
     {customizing || providedWallet
       ? <SimulationSetup providedWallet={providedWallet} quantHash={quantHash} quantCommit={quantCommit} onBack={() => setCustomizing(false)} />
-      : <section className="desk-entry" aria-labelledby="desk-entry-title">
-        <h1 id="desk-entry-title">Choose how to start</h1>
-        <div className="entry-funded">
-          <div>
-            <h2>Funded testnet desk</h2>
-            <p>Inspect the team’s SaucerSwap position on Hedera and Uniswap positions on Robinhood Chain and Ethereum Sepolia. No wallet needed.</p>
-          </div>
-          <div className="entry-actions">
-            <a className="entry-primary" href="/demo">Open testnet demo</a>
-            <a className="entry-vault" href="/desk?view=funded">View funded positions</a>
-          </div>
-        </div>
+      : simulation ? <section className="desk-entry" aria-labelledby="simulation-title">
+        <h1 id="simulation-title">Simulation setup</h1>
         <div className="entry-simulation">
           <div>
             <h2>Simulation</h2>
@@ -103,7 +97,18 @@ export default function Onboard({ providedWallet = null, quantHash = null, quant
             <button type="button" className="entry-customize" onClick={() => setCustomizing(true)}>Customize setup</button>
           </div>
         </div>
-        <a className="entry-vault" href="/vault">Manage a testnet vault</a>
+        <a className="entry-vault" href="/onboard">Choose a wallet</a>
+      </section> : <section className="desk-entry" aria-labelledby="desk-entry-title">
+        <h1 id="desk-entry-title">Choose your wallet</h1>
+        <div className="entry-funded">
+          <div><h2>Demo wallet</h2><p>Explore the team’s funded testnet positions and agent activity.</p></div>
+          <a className="entry-primary" href="/desk?view=funded">Use demo wallet</a>
+        </div>
+        <div className="entry-simulation">
+          <div><h2>Personal wallet</h2><p>Use a funding invitation to create your own testnet wallet and set up your LP vault.</p></div>
+          <div className="entry-actions"><a className="entry-secondary" href="/desk/wallet?new=1">Create a new wallet</a>
+            {savedWallet && <a className="entry-vault" href="/desk/wallet">Open saved wallet</a>}</div>
+        </div>
       </section>}
   </main>;
 }

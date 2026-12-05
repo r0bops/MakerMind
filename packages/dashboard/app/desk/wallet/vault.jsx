@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { AbiCoder, BrowserProvider, Contract, ZeroAddress, formatEther, keccak256 } from 'ethers';
-import { MINT_TERMS } from '../../../decision/range-receipt.mjs';
-import { connectBrowserWallet } from '../../lib/wallet';
-import { executor, holdings, prepareOwnerAction, readRecord, reviewTransaction, sendReviewed, settlePending, testnet, vaultAbi } from '../../lib/judge-wallet';
+import { MINT_TERMS } from '../../../../decision/range-receipt.mjs';
+import { connectBrowserWallet } from '../../../lib/wallet';
+import { executor, holdings, prepareOwnerAction, readRecord, reviewTransaction, sendReviewed, settlePending, testnet, vaultAbi } from '../../../lib/judge-wallet';
 
 const actions = [
   ['fundFees', 'Deposit 1 HBAR for vault fees'], ['associate', 'Associate pool assets'],

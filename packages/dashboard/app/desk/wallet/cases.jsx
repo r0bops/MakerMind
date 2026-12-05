@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import WorkerLog from '../desk/worker-log';
-import ScenarioDesk from '../desk/scenario-desk';
-import { createDesk, GUARDRAILS } from '../../lib/desk-engine';
-import { MARKET_CASES, advanceMarketCase, startMarketCase } from '../../lib/market-scenarios';
+import WorkerLog from '../worker-log';
+import ScenarioDesk from '../scenario-desk';
+import { createDesk, GUARDRAILS } from '../../../lib/desk-engine';
+import { MARKET_CASES, advanceMarketCase, startMarketCase } from '../../../lib/market-scenarios';
 
 const workers = ['Analyst', 'Quant engine', 'Risk Officer', 'Executor'];
 export default function JudgeCases({ address }) {

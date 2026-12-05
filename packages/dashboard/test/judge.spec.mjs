@@ -50,13 +50,26 @@ test('each invitation opens its own funded owner wallet and saved case', async (
   const first = randomBytes(32).toString('hex');
   const second = randomBytes(32).toString('hex');
   async function create(code) {
-    await page.goto('/judge#invite=' + code);
+    if (code === first) {
+      await page.goto('/');
+      await expect(page.getByText('Judge workspace')).toHaveCount(0);
+      await page.getByRole('link', { name: 'Open your desk' }).click();
+      await expect(page.getByRole('link', { name: 'Manage a testnet vault' })).toHaveCount(0);
+      await page.getByRole('link', { name: 'Create a new wallet' }).click();
+      await page.getByLabel('Funding invitation').fill(code);
+    } else {
+      await page.goto('/judge#invite=' + code);
+      await expect(page).toHaveURL(new RegExp('/desk/wallet#invite=' + code + '$'));
+      await expect(page.getByLabel('Funding invitation')).toHaveValue(code);
+    }
     await page.getByLabel('Choose a wallet password').fill('test-password-for-this-browser');
     await page.getByRole('button', { name: 'Create and fund my testnet wallet' }).click();
     await expect(page.getByText('Starter funding confirmed.')).toBeVisible({ timeout: 20000 });
     await expect(page.getByText('25.0 HBAR · 5.0 mmrUSDC · 5.0 mmrUSD')).toBeVisible();
   }
   await create(first);
+  await expect(page.getByRole('button', { name: 'Manage vault' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Your cases' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Create my LP vault' }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();
   expect(deployment).toBeUndefined();
@@ -68,10 +81,12 @@ test('each invitation opens its own funded owner wallet and saved case', async (
   expect(deployment.chainId).toBe(296n);
   expect(deployment.to).toBeNull();
   await expect(page.getByRole('link', { name: vaultAddress })).toBeVisible();
+  await page.getByRole('button', { name: 'Cases and agents' }).click();
   await page.getByRole('button', { name: 'Price whipsaw' }).click();
   await expect(page.getByRole('heading', { name: 'Agent decisions' })).toBeVisible();
   await page.getByRole('button', { name: 'Lock wallet' }).click();
-  await page.reload();
+  await page.goto('/onboard');
+  await page.getByRole('link', { name: 'Open saved wallet' }).click();
   await page.getByLabel('Wallet password').fill('test-password-for-this-browser');
   await page.getByRole('button', { name: 'Unlock my wallet' }).click();
   await page.getByRole('button', { name: 'Price whipsaw' }).click();

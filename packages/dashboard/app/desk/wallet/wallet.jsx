@@ -1,25 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Logo, PoweredByHedera, fonts } from '../brand';
-import { digestInvite, readRecord, saveRecord, unlockAccount } from '../../lib/judge-wallet';
-import { judgeClaimMessage, starter } from '../../../decision/judge-invite.mjs';
+import { Logo, PoweredByHedera, fonts } from '../../brand';
+import { digestInvite, readRecord, saveRecord, unlockAccount } from '../../../lib/judge-wallet';
+import { judgeClaimMessage, starter } from '../../../../decision/judge-invite.mjs';
 import JudgeCases from './cases';
 import JudgeVault from './vault';
 
 const lastInvite = 'makermind.judge.last';
 const validCode = value => /^[\da-f]{64}$/.test(value);
-export default function JudgeWallet() {
+export default function JudgeWallet({ createNew }) {
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const change = () => setRevision(n => n + 1);
     window.addEventListener('hashchange', change);
     return () => window.removeEventListener('hashchange', change);
   }, []);
-  return <Workspace key={revision} />;
+  return <Workspace key={revision} createNew={createNew} />;
 }
 
-function Workspace() {
+function Workspace({ createNew }) {
   const [invite, setInvite] = useState('');
   const [id, setId] = useState('');
   const [file, setFile] = useState(null);
@@ -28,16 +28,17 @@ function Workspace() {
   const [record, setRecord] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [section, setSection] = useState('vault');
   const [ready, setReady] = useState(false);
   useEffect(() => {
     try {
       const code = new URLSearchParams(location.hash.slice(1)).get('invite') ?? '';
-      const stored = code ? digestInvite(code) : localStorage.getItem(lastInvite);
+      const stored = code ? digestInvite(code) : createNew ? null : localStorage.getItem(lastInvite);
       setInvite(code); setId(stored || '');
       if (stored) setRecord(readRecord(stored));
       setReady(true);
     } catch { setError('Allow local browser storage to create and reopen your encrypted wallet.'); }
-  }, []);
+  }, [createNew]);
   const reload = useCallback(() => setRecord(readRecord(id)), [id]);
   function changeInvite(code) {
     code = code.trim(); setInvite(code); setWallet(null); setError('');
@@ -63,7 +64,10 @@ function Workspace() {
       if (!window.isSecureContext || !navigator.locks) throw new Error('Open this invitation in a browser using HTTPS or localhost.');
       if (!id || (!record && !validCode(invite))) throw new Error('Enter the invitation code provided by the organizer.');
       const owner = await unlockAccount(id, password, file);
-      localStorage.setItem(lastInvite, id); setWallet(owner); setPassword(''); reload();
+      localStorage.setItem(lastInvite, id);
+      if (createNew) window.history.replaceState(window.history.state, '', '/desk/wallet' + location.hash);
+      setSection(readRecord(id).vault ? 'cases' : 'vault');
+      setWallet(owner); setPassword(''); reload();
       if (readRecord(id).grant?.status !== 'funded') await redeem(owner);
     } catch (e) { setError(e.code === 'INVALID_ARGUMENT' ? 'Could not unlock the wallet. Check your password.' : e.message); }
     finally { setBusy(false); }
@@ -84,12 +88,22 @@ function Workspace() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const funded = record?.grant?.status === 'funded';
+  const hasDesk = wallet && funded;
   return <main className={`onboard demo-page ${fonts}`}><header><Logo size={22} /><PoweredByHedera /></header>
-    <div className="demo-frame"><section className="demo-intro"><span className="demo-label">Hedera testnet</span><h1>Judge workspace</h1>
-      <p>Your invitation funds one owner wallet with {starter.hbar} test HBAR and {starter.tokens} each of mmrUSDC and mmrUSD. Use it to manage your LP vault and explore the agents.</p></section>
+    <div className="demo-frame"><section className="demo-intro"><a href="/onboard">Choose a wallet</a>
+      <span className="demo-label">Hedera testnet</span><h1>{hasDesk ? 'Your desk' : record ? 'Open your wallet' : 'Create a new wallet'}</h1>
+      {!hasDesk && <p>Your invitation provides {starter.hbar} test HBAR and {starter.tokens} each of mmrUSDC and mmrUSD for your LP vault.</p>}</section>
+      {hasDesk && <>
+        <nav className="wallet-sections" aria-label="Personal desk">
+          <button type="button" aria-pressed={section === 'vault'} onClick={() => setSection('vault')}>Manage vault</button>
+          <button type="button" aria-pressed={section === 'cases'} onClick={() => setSection('cases')}>Cases and agents</button>
+        </nav>
+        <div hidden={section !== 'vault'}><JudgeVault id={id} wallet={wallet} record={record} reload={reload} /></div>
+        {section === 'cases' && <JudgeCases address={wallet.address} />}
+      </>}
       <section className="demo-live"><h2>Funding wallet</h2>
         {!wallet ? <form onSubmit={open}>
-          {(!record || !funded) && <label>Judge invitation<input className="judge-field" type="password" autoComplete="off" value={invite} onChange={e => changeInvite(e.target.value)} required /></label>}
+          {(!record || !funded) && <label>Funding invitation<input className="judge-field" type="password" autoComplete="off" value={invite} onChange={e => changeInvite(e.target.value)} required /></label>}
           <label>{record ? 'Wallet password' : 'Choose a wallet password'}<input className="judge-field" type="password"
             autoComplete={record ? 'current-password' : 'new-password'} minLength={record ? 1 : 10} value={password} onChange={e => setPassword(e.target.value)} required /></label>
           <p>{record ? 'Unlock the owner wallet saved in this browser.' : 'Use at least 10 characters. Your password encrypts the signing key on this device.'}</p>
@@ -107,6 +121,5 @@ function Workspace() {
         </>}
         {error && <p role="alert">{error}</p>}
       </section>
-      {wallet && funded && <><JudgeVault id={id} wallet={wallet} record={record} reload={reload} /><JudgeCases address={wallet.address} /></>}
     </div></main>;
 }

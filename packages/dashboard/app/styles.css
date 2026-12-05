@@ -470,7 +470,7 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard .desk-entry p { margin: 6px 0 0; max-width: 49ch; color: #b4b4bc; }
 .onboard .entry-funded, .onboard .entry-simulation { display: grid; justify-items: start; gap: 18px; padding: clamp(18px, 4vw, 26px); border: 1px solid #282a31; border-radius: 14px; background: #0c0d11; }
 .onboard .entry-funded { border-color: #325447; background: #0e1714; }
-.onboard .desk-entry button, .onboard .entry-primary { padding: 10px 16px; border: 1px solid #43454e; border-radius: 8px; background: #171920; color: #f5f5f5; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.onboard .desk-entry button, .onboard .entry-primary, .onboard .entry-secondary { padding: 10px 16px; border: 1px solid #43454e; border-radius: 8px; background: #171920; color: #f5f5f5; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
 .onboard .entry-primary { border-color: #8fdcb0; background: #8fdcb0; color: #06070b; }
 .onboard .entry-primary:hover { background: #a9eac5; }
 .onboard .entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -1013,3 +1013,6 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .lp-details > p, .desk3 .lp-details > label { margin: 6px 0; color: #b3b3bd; font-size: 12px; line-height: 1.5; }
 .desk3 .lp-details select { padding: 5px 8px; border: 1px solid #54545e; border-radius: 5px; background: #16161b; color: #fafafa; font: inherit; }
 .desk3 .lp-details .fee-check { margin-bottom: 9px; }
+.wallet-sections { display: flex; flex-wrap: wrap; gap: 8px; }
+.wallet-sections button { padding: 9px 15px; border: 1px solid #43454e; border-radius: 8px; background: #171920; color: #f5f5f5; font: inherit; cursor: pointer; }
+.wallet-sections button[aria-pressed="true"] { background: #8fdcb0; border-color: #8fdcb0; color: #06070b; }

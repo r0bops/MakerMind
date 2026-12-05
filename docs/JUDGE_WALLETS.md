@@ -1,6 +1,6 @@
 # Judge funding wallets
 
-Open a private judge link, choose a password and select **Create and fund my testnet wallet**. The browser creates an ECDSA owner key and saves its encrypted ethers keystore before requesting funding. Each invitation reserves one transfer of 25 test HBAR, 5 mmrUSDC and 5 mmrUSD. The workspace opens when Hedera Mirror Node indexes the successful transfer. Follow the starter receipt to verify the grant. [Hedera account creation from an EVM alias](https://docs.hedera.com/learn/core-concepts/accounts/auto-account-creation)
+Select **Open your desk → Create a new wallet**, enter your invitation, or follow the private wallet link. Choose a password and select **Create and fund my testnet wallet**. The browser creates an ECDSA owner key and saves its encrypted ethers keystore before requesting funding. Each invitation reserves one transfer of 25 test HBAR, 5 mmrUSDC and 5 mmrUSD. The workspace opens when Hedera Mirror Node indexes the successful transfer. Follow the starter receipt to verify the grant. [Hedera account creation from an EVM alias](https://docs.hedera.com/learn/core-concepts/accounts/auto-account-creation)
 
 ## Enable grants
 

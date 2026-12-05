@@ -471,7 +471,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
           <option value="" disabled>Worker logs</option>
           {AGENTS.filter(agent => agent.id !== 'Owner').map(agent => <option key={agent.id} value={agent.id === 'Quant' ? 'Quant engine' : agent.id}>{agent.label}</option>)}
         </select>
-        <a className="setup" href="/onboard">Setup</a>
+        <a className="setup" href="/onboard?flow=simulation">Setup</a>
         <a className="setup" href="/vault">Vault</a>
         <PoweredByHedera />
       </header>

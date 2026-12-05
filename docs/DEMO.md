@@ -8,7 +8,7 @@ Facts below were checked on 4 December 2026. Anything marked *(verify)* has not 
 
 ## Verified testnet walkthrough
 
-Open `/onboard` and choose **Open testnet demo**. The walkthrough verifies the first trader swap and liquidity reduction of the public Hedera depeg rehearsal. It links the proposal and risk verdict to HCS and checks the owner approval and restricted execution against the same terms. Historical prices drove this run. The swap and reduction settled on Hedera testnet.
+Open `/onboard` and choose **Use demo wallet**, then **Testnet walkthrough**. The walkthrough verifies the first trader swap and liquidity reduction of the public Hedera depeg rehearsal. It links the proposal and risk verdict to HCS and checks the owner approval and restricted execution against the same terms. Historical prices drove this run. The swap and reduction settled on Hedera testnet.
 
 **Verify another testnet swap** accepts a hash from the allowlisted SaucerSwap test pool. It verifies the router, successful receipt and exchange amounts before showing a preview. An independent reference is required before a new swap can authorize a reduction. The demo pair uses mock tokens.
 
@@ -20,7 +20,7 @@ Select the Analyst, Quant, Risk Officer or Executor on the desk to see job start
 
 **Fund the Hedera demo vault** opens the live setup for vault `0.0.11721194`. The existing LP owner signs the heartbeat, exact allowances and one mint approval for up to 5 mmrUSDC and 5 mmrUSD. The page recovers the active owner approval from Hedera after a reload. The restricted executor, `0.0.11719995`, can review the exact payable mint in their wallet or run the displayed local command. The checks bind the mint to the owner approval, live heartbeat, caps, and allowances. The team's existing testnet funding account is `0.0.10434865`.
 
-**View funded positions** reads the demo vault's current SaucerSwap NFT custody, liquidity, and pool price at one Hedera block. The position uses native mock token balances alongside the desk's stable-unit total. If the Mirror Node index lags the chain, funding waits for custody confirmation before offering another mint.
+**Use demo wallet** reads the demo vault's current SaucerSwap NFT custody, liquidity, and pool price at one Hedera block. The position uses native mock token balances alongside the desk's stable-unit total. If the Mirror Node index lags the chain, funding waits for custody confirmation before offering another mint.
 
 **Live market check** is the first section of `/demo`. It reads the Robinhood TSLA/USDG reference, the Kraken USDG/USD conversion, and a size-specific Uniswap v4 quote for NFT `1103185`. The session, provider time, last actual market observation, quote block, price gap, and policy limit stay visible. Jev selects from the Quant menu, Luna Decision and Gemini Decision answer independently, and a separately prompted Gemini Risk Officer reviews the exact proposal. The panel shows the reviewer’s verdict, evidence-match, execution-safety and policy-headroom answers; the deterministic Risk Officer remains a separate, mandatory gate. On 5 December 2026 the result is a live **HOLD**: the equity market is closed, the reference is older than the policy, and the executable quote is 6701 bps away from the benchmark. The recorded trader swap and owner-approved #495 settlement follow below, labelled as historical testnet evidence. [Live decision evidence](LIVE_DECISION.md) · [Risk Officer veto replay](evidence/risk-officer-veto-2026-12-05.json)
 
