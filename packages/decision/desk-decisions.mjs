@@ -1,5 +1,6 @@
 import { Pool } from 'pg';
 import { verifySnapshotDigest } from './decision-snapshot.mjs';
+import { hederaAddress, validateMarketConfig } from './hedera-market.mjs';
 import { transaction } from './postgres.mjs';
 import { scoreFixture } from './quant-scoring.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
@@ -117,6 +118,7 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
   const exactTerms = validateTerms(terms);
   assert(scoreInput && typeof scoreInput === 'object', 'The deterministic score input is required');
   assert(expiresAt && Number.isFinite(Date.parse(expiresAt)), 'An expiry is required');
+  if (market) validateMarketConfig(market);
   checkSnapshot({ snapshot, owner, vault, network, market });
   if (snapshot) {
     assert(market && market.id, 'A verified market is required with a decision snapshot');
