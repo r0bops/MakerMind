@@ -1,0 +1,35 @@
+{
+  "name": "makermind",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MakerMind market-making desk for Hedera testnet, packaged as a Scaffold HBAR template.",
+  "engines": {
+    "node": ">=24 <25",
+    "npm": ">=10 <12"
+  },
+  "packageManager": "npm@11.13.0",
+  "scripts": {
+    "install:packages": "npm ci --prefix packages/decision && npm ci --prefix packages/dashboard",
+    "install": "npm run install:packages",
+    "replay": "npm run replay --prefix packages/decision",
+    "replay:depeg": "node packages/decision/depeg-replay.mjs",
+    "replay:risk": "node packages/decision/risk-officer-replay.mjs",
+    "test": "npm test --prefix packages/decision",
+    "test:decision": "npm test --prefix packages/decision",
+    "test:desk": "npm run test:desk --prefix packages/dashboard",
+    "test:activity": "npm run test:activity --prefix packages/dashboard",
+    "verify:scoring": "npm run verify:scoring --prefix packages/decision",
+    "foundry:build": "forge build --root packages/foundry",
+    "foundry:test": "forge test --root packages/foundry",
+    "next:dev": "npm run dev --prefix packages/dashboard",
+    "next:build": "npm run build --prefix packages/dashboard",
+    "next:start": "npm run start --prefix packages/dashboard",
+    "desk": "npm run next:dev",
+    "compose:up": "docker compose up --build --wait",
+    "compose:down": "docker compose down",
+    "format": "prettier --write package.json README.md"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  }
+}

@@ -7,6 +7,9 @@
 .env.*
 !.env.example
 
+# Root install and local tooling
+/node_modules/
+
 # Foundry output
 /packages/foundry/cache/
 /packages/foundry/out/

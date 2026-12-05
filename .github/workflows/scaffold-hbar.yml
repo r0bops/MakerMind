@@ -1,0 +1,174 @@
+name: Scaffold HBAR release smoke
+
+on:
+  pull_request:
+    paths:
+      - package.json
+      - package-lock.json
+      - template.json
+      - packages/**
+      - compose.yaml
+      - Dockerfile
+      - README.md
+      - .github/workflows/scaffold-hbar.yml
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      template_ref:
+        description: Published MakerMind branch, tag, or commit to generate from
+        required: true
+        default: main
+      scaffold_version:
+        description: Pinned Scaffold HBAR CLI version
+        required: true
+        default: 1.1.1
+      npm_version:
+        description: Pinned npm version used for the release check
+        required: true
+        default: 11.13.0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scaffold-hbar-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  generated-project:
+    name: Generate, replay, test, and load
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SCAFFOLD_VERSION: ${{ github.event.inputs.scaffold_version || '1.1.1' }}
+      NPM_VERSION: ${{ github.event.inputs.npm_version || '11.13.0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with:
+          version: v1.4.3
+          cache: false
+      - name: Pin npm
+        run: |
+          set -euo pipefail
+          [[ "$NPM_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SCAFFOLD_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          npm install --global "npm@${NPM_VERSION}"
+          node --version
+          npm --version
+          forge --version
+      - name: Configure Git for the generated project
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Resolve the published template ref
+        id: template
+        env:
+          REQUESTED_REF: ${{ inputs.template_ref }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            ref="$REQUESTED_REF"
+            source='published'
+          elif [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            ref="$PR_HEAD_SHA"
+            source='published'
+            if [ "$PR_HEAD_REPO" != "${GITHUB_REPOSITORY}" ]; then
+              # A fork's commit is not addressable through r0bops/MakerMind. Use the
+              # checked-out merge tree for the smoke test instead of reporting a
+              # published-ref pass that did not happen.
+              source='local'
+            fi
+          else
+            ref="${GITHUB_SHA}"
+            source='published'
+          fi
+          git check-ref-format --allow-onelevel "$ref"
+          printf 'ref=%s\nsource=%s\n' "$ref" "$source" >> "$GITHUB_OUTPUT"
+          printf 'Template ref: %s (%s)\n' "$ref" "$source"
+      - name: Generate the project with a pinned Scaffold HBAR
+        env:
+          TEMPLATE_SOURCE: ${{ steps.template.outputs.source }}
+          TEMPLATE_REF: ${{ steps.template.outputs.ref }}
+        run: |
+          set -euo pipefail
+          if [ "$TEMPLATE_SOURCE" = "local" ]; then
+            template_dir=$(mktemp -d "${RUNNER_TEMP}/makermind-template.XXXXXX")
+            tar -C "$GITHUB_WORKSPACE" \
+              --exclude=.git --exclude=makermind-smoke --exclude=node_modules --exclude=.next \
+              -cf - . | tar -C "$template_dir" -xf -
+            export SCAFFOLD_HBAR_TEMPLATE_DIR="$template_dir"
+            template='r0bops/MakerMind#main'
+          else
+            unset SCAFFOLD_HBAR_TEMPLATE_DIR
+            template="r0bops/MakerMind#${TEMPLATE_REF}"
+          fi
+          npx --yes "scaffold-hbar@${SCAFFOLD_VERSION}" makermind-smoke \
+            --template "$template" --yes \
+            --frontend nextjs-app --solidity-framework foundry \
+            --network testnet --package-manager npm --skip-hedera-skills
+      - name: Check the generated tree and installed packages
+        working-directory: makermind-smoke
+        run: |
+          set -euo pipefail
+          test -f packages/dashboard/package.json
+          test -f packages/dashboard/package-lock.json
+          test -f packages/decision/package.json
+          test -f packages/decision/package-lock.json
+          test -f packages/foundry/foundry.toml
+          test -f packages/foundry/test/MandateVault.t.sol
+          test -f compose.yaml
+          test -f packages/decision/fixtures/usdc-depeg-kraken-2023-03.json
+          test -d packages/dashboard/node_modules
+          test -d packages/decision/node_modules
+          test ! -e template.json
+          node -e 'const p=require("./package.json"); for (const s of ["next:dev","next:build","foundry:test","replay","compose:up"]) if (!p.scripts?.[s]) throw new Error(`Missing root script ${s}`);'
+      - name: Replay the recorded decisions
+        working-directory: makermind-smoke
+        run: npm run replay
+      - name: Run the Foundry tests
+        working-directory: makermind-smoke
+        run: npm run foundry:test
+      - name: Load the desk from the generated project
+        working-directory: makermind-smoke
+        run: |
+          set -euo pipefail
+          PORT=3107 npm run next:dev >"${RUNNER_TEMP}/makermind-next.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for _ in $(seq 1 90); do
+            if curl --fail --silent --show-error --max-time 5 --location \
+              'http://127.0.0.1:3107/desk?mode=live&source=verified' >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then
+            cat "${RUNNER_TEMP}/makermind-next.log"
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 5 --location \
+            'http://127.0.0.1:3107/desk?mode=depeg' >/dev/null
+      - name: Validate the Docker definitions
+        working-directory: makermind-smoke
+        run: docker compose config --quiet
+      - name: Record the smoke result
+        if: always()
+        env:
+          TEMPLATE_REF: ${{ steps.template.outputs.ref }}
+          TEMPLATE_SOURCE: ${{ steps.template.outputs.source }}
+          SMOKE_STATUS: ${{ job.status }}
+        run: |
+          echo "Scaffold HBAR ${SCAFFOLD_VERSION} · npm ${NPM_VERSION} · Node $(node --version) · ref ${TEMPLATE_REF} (${TEMPLATE_SOURCE}) · job ${SMOKE_STATUS}"
