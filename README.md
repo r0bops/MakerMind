@@ -87,8 +87,6 @@ The demo's main venue is SaucerSwap V2 on Hedera testnet. The V3 study uses publ
 
 The planned Scaffold HBAR template release is pending. This branch uses Foundry and the SaucerSwap contracts, the Hiero SDK, ethers, the x402 Hedera packages, PostgreSQL and node-postgres, plus Next.js, React, and WalletConnect for the owner dashboard. The price fixture cites recorded Kraken trades. [Technical stack](docs/TECH_STACK.md) · [Trade fixture](packages/decision/fixtures/usdc-depeg-kraken-2023-03.json)
 
-The repository includes Uniswap’s MIT-licensed liquidity-planner skill at `.agents/skills/liquidity-planner/`. [Upstream revision](https://github.com/Uniswap/uniswap-ai/tree/989dbafd07009769826f8692fe09b2cb2f686a24)
-
 ## Project references
 
 - [Demo flow and screens](docs/DEMO_FLOW.md), [demo spec](docs/DEMO.md) and [recorded market data](data/README.md)
