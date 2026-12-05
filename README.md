@@ -1,14 +1,16 @@
 # MakerMind
 
-MakerMind is a multi-agent market making desk with custom goals and controls for independent LPs and bootstrapped DeFi protocols.
+**MakerMind is a multi-agent market making desk with custom goals and controls for independent LPs and bootstrapped DeFi protocols.**
 
-You put your tokens in a vault and set your own goals and guardrails. Your agent desk then rebalances them autonomously on SaucerSwap and Uniswap, across Hedera, Robinhood Chain and Ethereum, always inside those guardrails. The desk gets ahead of risk using outside data it buys from data agents with x402 payments. Your dedicated agent team decides whether to keep a position, shrink it, move it to another venue, hedge it, or pull the liquidity before disaster strikes. You can chat with the team at any time to change your goals or tighten the limits.
+You put your tokens in a vault and set your own goals and guardrails. Your agent desk team then rebalances your liquidity autonomously on SaucerSwap and Uniswap, across Hedera, Robinhood Chain and Ethereum while always staying within your guardrails. The desk gets ahead of risk using data and advisory it buys from specialised data agents with x402 payments. 
 
-MakerMind is built for **stablecoins, forex and tokenised stocks**. These markets are calm most of the time and then move in sudden jumps, and the warning usually appears outside the pool before it appears inside it.
+Your dedicated agent team decides whether to keep a position, shrink it, move it to another venue, hedge it, or pull the liquidity before disaster strikes. You can chat with your multi-agent team at any time to change your goals or tighten the limits.
 
-- **Why a team of agents?** Separation of duties. Proposing, pricing, risk approval and execution are handled by different agents, so no single model's judgement is enough to move funds.
-- **Why store every decision?** Accountability. Each proposal, veto, approval and settlement is written to a public Hedera record, so you can review what the desk saw and why it acted, or chose not to.
-- **Why give agents an identity?** Attribution. Each agent signs with its own key and holds only the permissions its role needs, so anyone can verify which agent said what.
+MakerMind is especially built for **stablecoins, forex and tokenised stocks**. These markets are calm most of the time and then move in sudden jumps, and the warning usually appears outside the pool before it appears inside it.
+
+- **Why a team of agents?** Separation of duties - Proposing, pricing, risk approval and execution are handled by different agents, so no single model's judgement is enough to move funds and agents check eachother's decisions. MakerMind uses an agentic architecture similar to the real-world market making desks.
+- **Why store every decision?** Accountability - Each proposal, veto, approval and settlement is written to a public Hedera record, so you can review what the desk saw and why it acted, or chose not to. 
+- **Why give agents an identity?** Attribution - Each agent signs with its own key and holds only the permissions its role needs, so anyone can verify which agent said what.
 
 ![The MakerMind desk running on SaucerSwap and Uniswap across three chains](docs/images/desk-live.png)
 
@@ -18,7 +20,7 @@ Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** a
 
 ## The problem
 
-Providing liquidity is a lot like selling an option. You earn fees while the price stays put, and you lose against simply holding the tokens when it moves. Three markets share a pattern: long quiet stretches, then a sudden jump that a fixed range cannot survive.
+Providing liquidity is a lot like selling an option on volatility. You earn fees while the price stays put, and you lose against simply holding the tokens when it moves. Three markets share a pattern: long quiet stretches, then a sudden jump that a fixed range cannot survive.
 
 | Market               | What goes wrong for a liquidity provider                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -26,7 +28,7 @@ Providing liquidity is a lot like selling an option. You earn fees while the pri
 | **Forex**            | Rates jump on central bank news and at the weekend, while a fixed range sits still.                    |
 | **Tokenised stocks** | The stock market closes but the token keeps trading. Squeezes and gaps happen when nobody is watching. |
 
-A professional market-making desk handles this by adjusting all day. It widens a range, pulls capital before a shock, hedges, and moves money to wherever the trading is. Two groups cannot do that today:
+A professional market-making desk handles this by adjusting all day. It widens a range, pulls capital before a shock, hedges, and moves money to wherever the trading is. Two groups cannot do that efficiently today:
 
 - **Independent LPs** cannot watch several markets around the clock, so most pick one pool and a fixed range and hope.
 - **Bootstrapped DeFi protocols** need a healthy market for their own token and cannot afford to hire a market maker.
