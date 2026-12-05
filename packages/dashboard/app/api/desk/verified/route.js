@@ -1,11 +1,15 @@
 import { DEFAULT_HEDERA_OWNER, DEFAULT_VAULT, HEDERA_NETWORK, verifiedOwner, verifiedVault } from '../../../../lib/verified.js';
 
+import { GET as readChain } from '../chain/route.js';
+import { GET as readExposure } from '../exposure/route.js';
+import { GET as readScoring } from '../scoring/route.js';
+import { GET as readShifts } from '../shifts/route.js';
+import { GET as readVault } from '../../vault/route.js';
+
 export const dynamic = 'force-dynamic';
 
-async function get(request, path) {
-  const url = new URL(request.url);
-  url.pathname = path;
-  const response = await fetch(url, { cache: 'no-store' });
+async function readJson(handler, request) {
+  const response = await handler(request);
   const body = await response.json().catch(() => null);
   if (!response.ok) throw Object.assign(new Error(body?.reason ?? body?.error ?? `HTTP ${response.status}`), { body, status: response.status });
   return body;
@@ -20,15 +24,11 @@ export async function GET(request) {
   vaultRequest.pathname = '/api/vault';
   vaultRequest.searchParams.set('vault', vault);
   const [chain, exposure, shifts, scoring, vaultState] = await Promise.allSettled([
-    get(request, '/api/desk/chain'),
-    get(request, '/api/desk/exposure'),
-    get(request, '/api/desk/shifts'),
-    get(request, '/api/desk/scoring'),
-    fetch(vaultRequest, { cache: 'no-store' }).then(async (response) => {
-      const body = await response.json();
-      if (!response.ok) throw Object.assign(new Error(body?.error ?? `HTTP ${response.status}`), { body });
-      return body;
-    }),
+    readJson(readChain, request),
+    readJson(readExposure, request),
+    readJson(readShifts, request),
+    readJson(readScoring, request),
+    readJson(readVault, new Request(vaultRequest)),
   ]);
   const result = (item) => item.status === 'fulfilled' ? item.value : null;
   const failure = (item) => item.status === 'rejected' ? item.reason?.message ?? 'Unavailable' : null;
