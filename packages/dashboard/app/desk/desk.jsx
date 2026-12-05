@@ -5,6 +5,7 @@ import Scene, { VENUE_COLOR } from './scene';
 import { PriceChart } from './chart';
 import { FundedDesk, FundedPosition, SaucerswapPosition, fundedDeskSummary, fundedSummary, verifiedHoldings } from './position';
 import { ExposurePanel, ScoringPanel, ShiftPanel, SourceBadge, VaultPanel, VerifiedActivity } from './verified-panels';
+import { OwnerLink } from './owner-controls';
 import WorkerLog from './worker-log';
 import ScenarioPicker from './scenario-picker';
 import ScenarioDesk, { createScenarioSession, scenarioChart } from './scenario-desk';
@@ -214,7 +215,7 @@ function useVerified(enabled, assetId) {
     if (/^(pause|stop)\b/.test(text)) { setPaused(true); return reply('Visual playback paused. This does not revoke execution on the vault; use the Vault controls for that.'); }
     if (/^(resume|play)\b/.test(text)) { setPaused(false); return reply('Visual playback resumed.'); }
     if (/refresh|reload/.test(text)) { setRefreshKey((value) => value + 1); return reply('Refreshing the verified snapshot. Existing receipts keep their original timestamps.'); }
-    if (/revoke|withdraw|vault/.test(text)) return reply('Vault execution and withdrawal are owner-signed actions on the Vault page. Pausing this playback cannot move or revoke capital.');
+    if (/revoke|withdraw|vault/.test(text)) return reply('Vault execution and withdrawal are owner-signed actions in the Vault controls. Pausing this playback cannot move or revoke capital.');
     return reply('The verified view reads public testnet state. Try "pause" (playback), "resume", "refresh", or open the Vault controls.');
   };
 
@@ -339,7 +340,7 @@ function BalanceLines({ balances }) {
 export default function Desk({ initialMode, initialScenario, initialAsset, initialView }) {
   const [mode, setModeState] = useState(typeof initialMode === 'string' && Object.hasOwn(MODES, initialMode) ? initialMode : 'live');
   const [worker, setWorker] = useState(null);
-  const [vtab, setVtab] = useState(initialView === 'funded' ? 'desk' : initialMode === 'verified' || initialView === 'position' ? 'position' : 'price');
+  const [vtab, setVtab] = useState(initialView === 'funded' ? 'desk' : Object.hasOwn(VERIFIED_TABS, initialView) ? initialView : initialMode === 'verified' ? 'position' : 'price');
   const [focus, setFocus] = useState(null);     // null shows all three; 'chart', 'venues' or 'agents' fills the space
   useEffect(() => { const onKey = (event) => { if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setFocus(null); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
   const deskUrl = (nextMode = mode) => nextMode === 'live' ? '/desk' : '/desk?mode=' + nextMode;
@@ -432,7 +433,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
     setVtab(next);
     const url = new URL('/desk', window.location.origin);
     url.searchParams.set('asset', assetId);
-    if (next === 'desk' || next === 'position') url.searchParams.set('view', next === 'desk' ? 'funded' : next);
+    if (next !== 'price') url.searchParams.set('view', next === 'desk' ? 'funded' : next);
     window.history.replaceState(null, '', url);
   }
   const config = MODES[mode];
@@ -472,7 +473,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
           {AGENTS.filter(agent => agent.id !== 'Owner').map(agent => <option key={agent.id} value={agent.id === 'Quant' ? 'Quant engine' : agent.id}>{agent.label}</option>)}
         </select>
         <a className="setup" href="/onboard?flow=simulation">Setup</a>
-        <a className="setup" href="/vault">Vault</a>
+        <OwnerLink className="setup" vault={view.snapshot?.vault}>Vault</OwnerLink>
         <PoweredByHedera />
       </header>
 
@@ -524,7 +525,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
           <span className="stat live"><i className="livedot" aria-hidden="true" />Verified testnet <b>{view.position?.network?.name ?? 'Robinhood Chain'}</b> · {view.position?.asOf?.block ? `block ${view.position.asOf.block}` : 'position read unavailable'} · observed {view.observedAt ? stamp(view.observedAt) : 'unavailable'}</span>
           <span className={'stat ' + (view.status === 'verified position' ? '' : 'loss')}>Owner <b>{view.snapshot?.owner ?? 'not read'}</b> · vault <b>{view.snapshot?.vault ?? 'not read'}</b> · <SourceBadge descriptor={view.source?.chain} label={view.status} /></span>
           <button type="button" className="play" onClick={() => view.setPaused(!view.paused)} data-testid="playback-toggle">{view.paused ? 'Resume playback' : 'Pause playback'}</button>
-          <a className="stat" href="/vault">Vault controls · revoke execution ↗</a>
+          <OwnerLink className="stat" vault={view.snapshot?.vault}>Vault controls · revoke execution</OwnerLink>
         </> : <>
           <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>
           <input className="scrub" type="range" min="0" max={back.length - 1} value={back.index} onChange={(event) => back.setIndex(Number(event.target.value))} aria-label="Timeline" />

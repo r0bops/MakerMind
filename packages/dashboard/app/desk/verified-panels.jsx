@@ -1,5 +1,7 @@
 'use client';
 
+import { OwnerLink } from './owner-controls';
+
 import { useMemo } from 'react';
 import { Info } from '../brand';
 import { decisionTrace, eventLinks, eventText, paymentSpend } from '../../lib/activity';
@@ -112,7 +114,7 @@ export function VaultPanel({ vault, draft = null }) {
       <div><span>Executor</span><b>{vault.executor ? (vault.withdrawOnly ? 'withdraw-only' : 'enabled') : 'revoked'}</b><small>{vault.executor ?? 'no delegated signer'}</small></div>
     </div>
     {draft && draft.source !== 'simulation' && <p className="position-note" data-testid="onboarding-draft"><b>Onboarding draft:</b> {draft.capital?.toLocaleString?.('en-US') ?? draft.capital} mUSD · {draft.asset?.toUpperCase?.() ?? draft.asset} · {draft.guardrail?.label ?? draft.goal ?? 'custom limits'}. Saved in this browser; not yet written to the vault. A draft is not an active mandate.</p>}
-    <div className="position-links"><a href={`/vault${vault.vault ? `?vault=${encodeURIComponent(vault.vault)}` : ''}`} target="_blank" rel="noreferrer">Open vault pairing, deposit, pause and receipts ↗</a></div>
+    <div className="position-links"><OwnerLink vault={vault.vault}>Manage vault</OwnerLink></div>
   </figure>;
 }
 

@@ -285,6 +285,14 @@ test('the decision tab follows one owner-scoped decision through risk, approval,
   await expect(page.getByTestId('decision-pending-approval').getByRole('link', { name: /Owner approval/ }))
     .toHaveAttribute('href', /hashscan\.io\/testnet\/transaction\/0\.0\.1@1\.1/);
   await expect(page.getByTestId('decision-pending-approval')).toContainText('0.0.1@2.2');
+  const review = page.getByRole('link', { name: 'Review exact terms' });
+  await review.click();
+  await expect(page.getByRole('dialog', { name: 'Manage vault' })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/desk');
+  expect(new URL(page.url()).searchParams.get('decision')).toBe(decision.id);
+  await page.getByRole('button', { name: 'Back to desk' }).click();
+  await expect(page.getByRole('dialog', { name: 'Manage vault' })).toHaveCount(0);
+  await expect(page.getByTestId('decision-panel')).toBeVisible();
 });
 
 test('an unavailable source and a stale snapshot are labelled, not turned into zero', async ({ page }) => {
@@ -321,7 +329,7 @@ test('pausing playback does not revoke the vault and a stale block keeps its tim
   await expect(page.getByTestId('position-cache')).toContainText('originally read');
   await page.getByTestId('playback-toggle').click();
   await expect(page.getByTestId('playback-toggle')).toHaveText('Resume playback');
-  await expect(page.getByRole('link', { name: /Vault controls/ })).toHaveAttribute('href', '/vault');
+  await expect(page.getByRole('link', { name: /Vault controls/ })).toHaveAttribute('href', /\/desk\?.*manage=vault/);
   await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
 });
 

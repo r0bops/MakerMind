@@ -98,6 +98,10 @@ export async function submitOwnerAction(wallet, vault, action) {
     }])
       : contract.encodeFunctionData('transfer', [vault.address, units]);
   const contractAction = type === 'pause' || type === 'approveReduction';
+  if (wallet.kind === 'personal') {
+    if (!vault.supportedPair || !same(vault.address, wallet.vaultAddress)) throw new Error('Verify your personal vault before signing.');
+    return wallet.submit({ to: contractAction ? vault.address : asset.address, data, value: 0n }, action);
+  }
   if (wallet.kind === 'browser') {
     const [accounts, chain] = await Promise.all([
       wallet.provider.request({ method: 'eth_accounts' }), wallet.provider.request({ method: 'eth_chainId' }),
@@ -133,9 +137,13 @@ export async function submitOwnerAction(wallet, vault, action) {
 }
 
 export async function signDecisionRejection(wallet, vault, decision) {
-  if (wallet?.kind !== 'browser' || !matchesVaultOwner(wallet, vault) ||
+  if (!['browser', 'personal'].includes(wallet?.kind) || !matchesVaultOwner(wallet, vault) ||
       decision.owner !== vault.owner || decision.vault !== vault.vault || decision.network !== NATIVE_CHAIN) {
     throw new Error('Connect the owner’s Hedera testnet browser wallet to reject this decision.');
+  }
+  if (wallet.kind === 'personal') {
+    if (!same(vault.address, wallet.vaultAddress)) throw new Error('Verify your personal vault before signing.');
+    return wallet.signMessage(rejectionMessage(decision));
   }
   const [accounts, chain] = await Promise.all([
     wallet.provider.request({ method: 'eth_accounts' }), wallet.provider.request({ method: 'eth_chainId' }),

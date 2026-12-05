@@ -64,6 +64,8 @@ test('owner approves the exact decision terms and reload shows the confirmed sta
   await page.goto(`/vault?decision=desk:dec-1&owner=${owner}&vault=${vault}`);
   await expect(page.getByTestId('decision-approval')).toContainText('Reduce the recorded SaucerSwap position');
   await expect(page.getByTestId('approve-decision')).toBeDisabled();
+  expect(new URL(page.url()).pathname).toBe('/desk');
+  expect(new URL(page.url()).searchParams.get('manage')).toBe('vault');
   await connect(page);
   await page.getByTestId('approve-decision').click();
   await expect(page.getByText('Owner approval recorded for the exact decision terms.')).toBeVisible();

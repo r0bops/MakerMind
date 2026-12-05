@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatUnits } from 'ethers';
 import { confirmReceipt, connectBrowserWallet, connectHashPack, matchesVaultOwner, parseDeposit, signDecisionRejection, submitOwnerAction } from '../lib/wallet.js';
+import { preview as market, fallbackVault, previewTrail } from '../lib/data';
+import { DecisionPanel } from './desk/decision-panel';
 import EventStream from './event-stream.jsx';
 
 const presets = [
@@ -31,7 +33,7 @@ function useDialogFocus(open, dismiss) {
     const controls = () => Array.from(dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]'));
     controls()[0]?.focus();
     const onKey = (event) => {
-      if (event.key === 'Escape') onDismiss.current();
+      if (event.key === 'Escape') { event.preventDefault(); onDismiss.current(); }
       if (event.key !== 'Tab') return;
       const eligible = controls();
       const first = eligible[0];
@@ -171,10 +173,10 @@ function DecisionTrail({ timeline, expanded }) {
   </section>;
 }
 
-export default function Dashboard({ market, initialVault, initialTrail }) {
-  const [vault, setVault] = useState(initialVault);
-  const [timeline, setTimeline] = useState(initialTrail);
-  const [wallet, setWallet] = useState(null);
+export default function Dashboard({ selectedVault, decisionId, selectedOwner, personalWallet, connectedWallet, setWallet }) {
+  const [vault, setVault] = useState(() => fallbackVault(selectedVault));
+  const [timeline, setTimeline] = useState(previewTrail);
+  const wallet = personalWallet || connectedWallet;
   const [tab, setTab] = useState('overview');
   const [presetId, setPresetId] = useState('balanced');
   const [choice, setChoice] = useState(false);
@@ -201,7 +203,6 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
 
   const refresh = useCallback(async (signal, notify = false) => {
     try {
-      const selectedVault = new URLSearchParams(window.location.search).get('vault');
       const response = await fetch(`/api/vault${selectedVault ? `?vault=${encodeURIComponent(selectedVault)}` : ''}`, { signal, cache: 'no-store' });
       if (!response.ok) throw new Error('Vault data is unavailable.');
       const body = await response.json();
@@ -216,7 +217,7 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
       }
       return null;
     }
-  }, []);
+  }, [selectedVault]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -232,11 +233,10 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
   }, [refresh]);
 
   useEffect(() => {
-    const query = new URLSearchParams(window.location.search);
-    const id = query.get('decision');
+    const id = decisionId;
     if (!id) return undefined;
     let stop = false;
-    const owner = query.get('owner') || vault.owner;
+    const owner = selectedOwner || vault.owner;
     const load = async () => {
       if (!owner) return;
       try {
@@ -245,6 +245,7 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
         if (stop) return;
         if (!response.ok) throw new Error(body.error ?? `HTTP ${response.status}`);
         setDecision(body.decision);
+        if (!body.decision) setDecisionError('Decision unavailable for this owner.');
         if (body.decision?.status === 'pending-approval') {
           try {
             const pendingId = localStorage.getItem('makermind.decision-approval:' + id);
@@ -256,20 +257,7 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
     load();
     const timer = setInterval(load, 10_000);
     return () => { stop = true; clearInterval(timer); };
-  }, [vault.owner]);
-
-  useEffect(() => {
-    if (!wallet) return;
-    const reset = () => setWallet(null);
-    wallet.provider.on?.('accountsChanged', reset);
-    wallet.provider.on?.('chainChanged', reset);
-    wallet.provider.on?.('session_delete', reset);
-    return () => {
-      wallet.provider.removeListener?.('accountsChanged', reset);
-      wallet.provider.removeListener?.('chainChanged', reset);
-      wallet.provider.removeListener?.('session_delete', reset);
-    };
-  }, [wallet]);
+  }, [vault.owner, decisionId, selectedOwner]);
 
   async function connect(kind) {
     const attempt = ++connectAttempt.current;
@@ -403,7 +391,7 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
         if (!latest?.live || latest.vault !== decision.vault || latest.owner !== decision.owner || latest.withdrawOnly) {
           throw new Error('The selected vault must be active and match the decision before signing.');
         }
-        transactionId = await submitOwnerAction(wallet, latest, { type: 'approveReduction',
+        transactionId = await submitOwnerAction(wallet, latest, { type: 'approveReduction', decisionId: decision.id,
           nonce: decision.terms.nonce, terms: decision.terms });
         setPendingApproval(transactionId);
         try { localStorage.setItem('makermind.decision-approval:' + decision.id, transactionId); } catch { /* Browser storage may be unavailable. */ }
@@ -453,31 +441,30 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
   return <>
     <header className="topbar">
       <div className="shell topbar-inner">
-        <a href="/" className="brand" aria-label="MakerMind home"><span className="brand-mark" aria-hidden="true"><i /><i /><i /></span> MakerMind</a>
-        <nav className="navigation" aria-label="Dashboard">
+        <strong>{personalWallet ? 'Personal wallet' : 'Owner wallet'}</strong>
+        {!personalWallet && <nav className="navigation" aria-label="Dashboard">
           <button type="button" className={tab === 'overview' ? 'nav-active' : ''} onClick={() => setTab('overview')} aria-current={tab === 'overview' ? 'page' : undefined}>Overview</button>
           <button type="button" className={tab === 'trail' ? 'nav-active' : ''} onClick={() => setTab('trail')} aria-current={tab === 'trail' ? 'page' : undefined}>Decision trail</button>
           <button type="button" className={tab === 'activity' ? 'nav-active' : ''} onClick={() => setTab('activity')} aria-current={tab === 'activity' ? 'page' : undefined}>Agent activity</button>
-          <a href="/desk">Demo desk</a>
           <a href="/shadow-report">Shadow report</a>
-        </nav>
+        </nav>}
         <div className="top-actions">
           <span className="network"><i />Hedera testnet</span>
-          <button type="button" className="button wallet-button" onClick={wallet ? disconnect : () => setChoice(true)}>
+          {personalWallet ? <span className="network">{short(wallet.address)}</span> : <button type="button" className="button wallet-button" onClick={wallet ? disconnect : () => setChoice(true)}>
             {wallet ? short(wallet.accountId ?? wallet.address) + ' · Disconnect' : 'Connect wallet'}
-          </button>
+          </button>}
         </div>
       </div>
     </header>
     <main className="shell main">
       <div className="page-head">
         <div><div className="breadcrumb">Owner workspace <span>/</span> Vault {vault.vault}</div>
-          <h1>{tab === 'trail' ? 'Decision trail' : tab === 'activity' ? 'Agent activity' : 'Mandate overview'}</h1></div>
+          <h1>{personalWallet ? 'Decisions' : tab === 'trail' ? 'Decision trail' : tab === 'activity' ? 'Agent activity' : 'Mandate overview'}</h1></div>
         <div className="head-actions">
           <button type="button" className="button secondary" disabled={refreshing} onClick={async () => {
             setRefreshing(true); await refresh(undefined, true); setRefreshing(false);
           }}>{refreshing ? 'Refreshing…' : 'Refresh'}</button>
-          <button type="button" className="button primary" disabled={disabled} onClick={() => { setFeedback(null); setAction('deposit'); }}>Deposit</button>
+          {!personalWallet && <button type="button" className="button primary" disabled={disabled} onClick={() => { setFeedback(null); setAction('deposit'); }}>Deposit</button>}
         </div>
       </div>
       {wallet && !isOwner && <div className="notice notice-info">{vault.owner
@@ -488,6 +475,10 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
       </div>}
       {pending && <div className="notice notice-info"><span>Transaction pending · {short(pending.id)}</span>
         <button type="button" className="text-button" onClick={() => track(pending)} disabled={busy}>Check receipt</button></div>}
+      {decisionId && !decision && <p role="status">{decisionError || 'Loading decision…'}</p>}
+      {personalWallet && !decisionId && (isOwner
+        ? <DecisionPanel owner={vault.owner} vault={vault.vault} />
+        : <p role="status">Waiting for a verified read of your vault.</p>)}
       {decision && <section className="card decision-approval" aria-label="Owner decision approval" data-testid="decision-approval">
         <div className="section-head"><div><h2>Decision approval</h2><p>Exact terms, independent of the chat</p></div>
           <span className={'tag ' + (decision.status === 'settled' ? 'good' : '')}>{decision.status}</span></div>
@@ -505,7 +496,7 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
         {decision.status === 'pending-approval' && <div className="dialog-actions">
           <button type="button" className="button primary" disabled={!correctVault || decisionBusy || (!pendingApproval && (!isOwner || decision.expired || vault.withdrawOnly))}
             onClick={approveDecision} data-testid="approve-decision">{decisionBusy ? 'Checking approval…' : pendingApproval ? 'Check approval receipt' : 'Approve exact terms in wallet'}</button>
-          <button type="button" className="button secondary" disabled={!correctVault || !isOwner || wallet?.kind !== 'browser' || decisionBusy || !!pendingApproval} onClick={rejectDecision} data-testid="reject-decision">Reject decision</button>
+          <button type="button" className="button secondary" disabled={!correctVault || !isOwner || wallet?.kind === 'native' || decisionBusy || !!pendingApproval} onClick={rejectDecision} data-testid="reject-decision">Reject decision</button>
         </div>}
         {wallet?.kind === 'native' && decision.status === 'pending-approval' && <p>Recording a rejection requires the owner’s EVM browser wallet.</p>}
         {decision.status === 'approved' && <p className="notice notice-info" role="status">Owner approval is recorded. The restricted executor still rechecks the vault mandate and expiry; this page cannot sign for it.</p>}
@@ -514,7 +505,7 @@ export default function Dashboard({ market, initialVault, initialTrail }) {
           {decision.receipt?.transactionId && <a href={`https://hashscan.io/testnet/transaction/${decision.receipt.transactionId}`} target="_blank" rel="noreferrer"> View receipt ↗</a>}</p>}
         {['vetoed', 'rejected', 'expired', 'failed'].includes(decision.status) && <p className="notice notice-error" role="alert">No submission is allowed. Authoritative state: {decision.status}.</p>}
       </section>}
-      {tab === 'overview' ? <>
+      {personalWallet ? null : tab === 'overview' ? <>
         <section className="metrics" aria-label="Vault summary">
           <div className="card metric"><div className="metric-head"><span>Vault status</span><span className="metric-icon" aria-hidden="true">◇</span></div>
             <strong>{mode}</strong><p>{vaultNote}</p></div>

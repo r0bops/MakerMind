@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { OwnerLink } from './owner-controls';
 import { Info } from '../brand';
 
 const stamp = (value) => value ? new Date(value).toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : '—';
@@ -42,9 +43,9 @@ function DecisionRow({ decision, owner }) {
       </dd></div>}
     </dl>
     {decision.proposal?.source === 'verified-testnet-operator' && ['pending-approval', 'approved'].includes(decision.status) && <div className="position-links">
-      <a href={`/vault?decision=${encodeURIComponent(decision.id)}${owner ? `&owner=${encodeURIComponent(owner)}` : ''}${decision.vault ? `&vault=${encodeURIComponent(decision.vault)}` : ''}`} target="_blank" rel="noreferrer">
-        {decision.status === 'pending-approval' ? 'Approve exact terms in the owner wallet ↗' : 'Open the confirmed approval and restricted executor status ↗'}
-      </a>
+      <OwnerLink decision={decision.id} owner={owner} vault={decision.vault}>
+        {decision.status === 'pending-approval' ? 'Review exact terms' : 'View approval and executor status'}
+      </OwnerLink>
     </div>}
   </li>;
 }

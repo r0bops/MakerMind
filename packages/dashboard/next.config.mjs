@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 export default {
   devIndicators: false,
   async redirects() {
-    return [{ source: '/judge', destination: '/desk/wallet', permanent: false }];
+    return [{ source: '/judge', destination: '/desk/wallet', permanent: false },
+      { source: '/vault', destination: '/desk?manage=vault', permanent: false }];
   },
   outputFileTracingRoot: fileURLToPath(new URL('../../', import.meta.url)),
   webpack(config, { isServer }) {

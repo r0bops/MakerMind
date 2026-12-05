@@ -48,8 +48,8 @@ export const preview = {
 
 const configuredVault = () => process.env.MAKERMIND_DASHBOARD_VAULT_ID || preview.defaultVault;
 
-export function fallbackVault() {
-  const vault = configuredVault();
+export function fallbackVault(requested = null) {
+  const vault = requested || configuredVault();
   const recorded = vault === preview.defaultVault;
   return { vault, owner: recorded ? preview.owner : null, ownerAddress: null, live: false,
     assets: recorded ? preview.assets : preview.assets.map((asset) => ({ ...asset, balance: null })),
@@ -75,9 +75,11 @@ const call = async (contract, name, args, block) => ABI.decodeFunctionResult(nam
 }, block]));
 
 export async function readVault(requestedVault = null) {
-  const vault = requestedVault || configuredVault();
-  if (!accountPattern.test(vault)) throw new Error('Invalid testnet vault configuration');
-  const contract = await mirror('contracts/' + vault);
+  const requested = requestedVault || configuredVault();
+  if (!accountPattern.test(requested) && !addressPattern.test(requested)) throw new Error('Invalid testnet vault configuration');
+  const contract = await mirror('contracts/' + requested);
+  const vault = accountPattern.test(requested) ? requested : contract.contract_id;
+  if (!accountPattern.test(vault) || (addressPattern.test(requested) && contract.evm_address?.toLowerCase() !== requested.toLowerCase())) throw new Error('Unexpected testnet vault.');
   const to = contract.evm_address;
   if (!addressPattern.test(to)) throw new Error('Invalid testnet vault address');
   const [chain, block] = await Promise.all([rpc('eth_chainId'), rpc('eth_blockNumber')]);

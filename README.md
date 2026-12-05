@@ -341,7 +341,7 @@ Then open:
 | `http://localhost:3000/desk?mode=hims`                 | The HIMS squeeze backtest. Press Play.                                                |
 | `http://localhost:3000/desk?mode=depeg`                | The USDC depeg backtest.                                                              |
 | `http://localhost:3000/desk?mode=live&source=verified` | The live desk, reading the funded testnet positions.                                  |
-| `http://localhost:3000/vault`                          | The owner's vault page. Owner actions need the wallet that controls the vault.        |
+| `http://localhost:3000/desk?manage=vault`                          | Owner controls inside the desk. Signing requires the vault owner.        |
 
 Run the decision engine and the tests from the terminal:
 
@@ -421,7 +421,7 @@ npm run verify:hedera-scores --prefix packages/decision docs/evidence/hedera-fre
 packages/
   foundry/     MandateVault and the bridge vault (Solidity), with tests
   decision/    scoring, risk rules, backtests, executor and verification scripts
-  dashboard/   Next.js app: /demo, /desk, /vault
+  dashboard/   Next.js app: /demo, /desk, /desk/wallet
 data/          recorded market data for the two backtests
 docs/          design notes, testnet receipts and evidence
 ```

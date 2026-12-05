@@ -7,7 +7,7 @@ npm ci --prefix packages/dashboard
 npm run dev --prefix packages/dashboard
 ```
 
-Open the local address printed by Next.js. HashPack pairing uses WalletConnect. Set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` in `packages/dashboard/.env.local` and allow the dashboard origin in the WalletConnect project. The browser wallet option uses the injected EIP-1193 provider. The wallet keeps all signing keys. [HashPack WalletConnect guide](https://docs.hashpack.app/dapp-developers/walletconnect)
+Open **Vault** inside the desk, or select **Review exact terms** on a pending decision. Existing vault bookmarks open the same controls inside the desk. In the personal desk, **Decisions** uses the unlocked owner wallet for its deployed vault. HashPack pairing uses WalletConnect. Set `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` in `packages/dashboard/.env.local` and allow the dashboard origin in the WalletConnect project. The browser wallet option uses the injected EIP-1193 provider. The wallet keeps all signing keys. [HashPack WalletConnect guide](https://docs.hashpack.app/dapp-developers/walletconnect)
 
 ## Owner actions
 

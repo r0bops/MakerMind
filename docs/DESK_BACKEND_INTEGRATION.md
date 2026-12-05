@@ -15,7 +15,7 @@ This document describes the integration added on `feat/desk-backend-integration`
 | `/api/desk/shifts` | Reconciled shift rows with both receipts and the combined HCS record, plus the declined-recentre fixture. | live ledger / fixture |
 | `/api/desk/decisions` | Proposal, deterministic scores, risk verdict, exact-terms approval, submission and receipt state. | fixture rehearsal / pending public action |
 | `/api/desk/scoring` | Shared scoring fingerprint, commit, fixture and reproduce command. | verified |
-| `/vault?decision=…` | Reuses owner pairing and the numbered `approveReduction` wallet transaction. | simulated wallet in tests |
+| `/desk?manage=vault&decision=…` | Opens owner controls inside the desk for the numbered `approveReduction` wallet transaction. | simulated wallet in tests |
 
 ## Position report (#44)
 
@@ -59,7 +59,7 @@ It fails if the recorded code, commit or candidate score does not reproduce.
 The decision lifecycle is:
 
 1. The operator runs `node packages/decision/desk-executor.mjs create operator-plan.json` with the decision ledger configured. The plan contains `owner`, `vault`, `asset`, `terms` (serial, liquidity, token minima and deadline) and the scoring inputs from the decision worker. The CLI reads the owner, custody, live position size, mandate and next nonce from Hedera, and simulates the exact approval before storing the decision. Rehearsal rows and rows from before this change require a fresh operator proposal.
-2. The owner reviews `/vault?decision=…` and signs the exact numbered `approveReduction` transaction. The decision panel shows the decision ID, candidate, evidence digest, Quant SHA-256 and commit, exact terms, shared expiry, risk verdict, pending state and rejection/failure reason. The API verifies the vault, signer, calldata and receipt. After a reload, **Check approval receipt** resumes a pending approval using its saved transaction ID. An owner using an EVM browser wallet can explicitly reject a pending decision with a signature bound to that decision. HashPack can decline its approval prompt.
+2. The owner reviews `/desk?manage=vault&decision=…` and signs the exact numbered `approveReduction` transaction. The decision panel shows the decision ID, candidate, evidence digest, Quant SHA-256 and commit, exact terms, shared expiry, risk verdict, pending state and rejection/failure reason. The API verifies the vault, signer, calldata and receipt. After a reload, **Check approval receipt** resumes a pending approval using its saved transaction ID. An owner using an EVM browser wallet can explicitly reject a pending decision with a signature bound to that decision. HashPack can decline its approval prompt.
 3. The restricted executor uses the per-action approval path. It rechecks the live size cap and custody and matches the exact approval digest. It saves the signed transaction bytes and ID before broadcast. Retrying `submit` uses those same bytes while valid. If a saved transaction expires, reconcile its original ID before replacing the action. The dashboard receives only the submission reference.
 4. The contract enforces the exact numbered approval on chain. The standing-mandate automatic reduction method is a separate contract entry point. The desk requires an active size cap as an additional check for the numbered action.
 

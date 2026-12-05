@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Logo, PoweredByHedera, fonts } from '../../brand';
-import { savedWalletId, savedWallets, readRecord, saveRecord, unlockAccount } from '../../../lib/judge-wallet';
+import { savedWalletId, savedWallets, readRecord, saveRecord, unlockAccount, testnet, reviewTransaction, sendReviewed, settlePending } from '../../../lib/judge-wallet';
 import { judgeClaimMessage, starter } from '../../../../decision/starter-grant.mjs';
+import { OwnerControls, OwnerLink } from '../owner-controls';
 import JudgeCases from './cases';
 import JudgeVault from './vault';
 
@@ -71,6 +72,21 @@ export default function JudgeWallet({ createNew }) {
   }
   const funded = record?.grant?.status === 'funded';
   const hasDesk = wallet && funded;
+  const personalWallet = useMemo(() => wallet && record?.vault ? {
+    kind: 'personal', address: wallet.address, vaultAddress: record.vault,
+    signMessage: message => wallet.signMessage(message),
+    async submit(transaction, action) {
+      const provider = testnet();
+      try {
+        const review = await reviewTransaction(wallet, provider, transaction);
+        const pending = await sendReviewed(id, wallet, provider, review, { kind: action.type });
+        if (action.type === 'approveReduction') localStorage.setItem('makermind.decision-approval:' + action.decisionId, pending.hash);
+        // Keep the reserved hash available for receipt reconciliation even when the relay is slow.
+        await settlePending(id, provider).catch(() => {});
+        return pending.hash;
+      } finally { reload(); provider.destroy(); }
+    },
+  } : null, [id, wallet, record?.vault, reload]);
   return <main className={`onboard demo-page ${fonts}`}><header><Logo size={22} /><PoweredByHedera /></header>
     <div className="demo-frame"><section className="demo-intro"><a href="/onboard">Choose a wallet</a>
       <span className="demo-label">Hedera testnet</span><h1>{hasDesk ? 'Your desk' : record ? 'Open your wallet' : 'Create a new wallet'}</h1>
@@ -79,7 +95,9 @@ export default function JudgeWallet({ createNew }) {
         <nav className="wallet-sections" aria-label="Personal desk">
           <button type="button" aria-pressed={section === 'vault'} onClick={() => setSection('vault')}>Manage vault</button>
           <button type="button" aria-pressed={section === 'cases'} onClick={() => setSection('cases')}>Cases and agents</button>
+          {personalWallet && <OwnerLink vault={record.vault}>Decisions</OwnerLink>}
         </nav>
+        {personalWallet && <OwnerControls personalWallet={personalWallet} vaultAddress={record.vault} />}
         <div hidden={section !== 'vault'}><JudgeVault id={id} wallet={wallet} record={record} reload={reload} /></div>
         {section === 'cases' && <JudgeCases address={wallet.address} />}
       </>}
