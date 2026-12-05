@@ -1,28 +1,19 @@
-// The official Uniswap SDKs. The v4 SDK builds the mint calldata on the
-// execution path (see prepareUniswapMint), and the v3 SDK is the reference for
-// our position maths. The SDKs are loaded on first use, so importing this
-// module is free for code that only reads positions or quotes.
-//   @uniswap/v3-sdk: TickMath and SqrtPriceMath (the same maths v4 uses)
-//   @uniswap/v4-sdk: Pool, V4PositionPlanner and V4PositionManager
-// The SDKs ship CommonJS that Node's ES module loader cannot import directly.
+// Load the SDKs from their server-side CommonJS entry points.
 import { createRequire } from 'node:module';
 
 const load = createRequire(import.meta.url);
-let loaded;
-function sdk() {
-  loaded ??= { JSBI: load('jsbi'), Token: load('@uniswap/sdk-core').Token, ...pick(load('@uniswap/v3-sdk'), ['SqrtPriceMath', 'TickMath']),
-    ...pick(load('@uniswap/v4-sdk'), ['Pool', 'V4PositionManager', 'V4PositionPlanner']) };
-  return loaded;
-}
-const pick = (source, names) => Object.fromEntries(names.map((name) => [name, source[name]]));
-const big = (value) => sdk().JSBI.BigInt(value.toString());
+const sdk3 = () => load('@uniswap/v3-sdk');
+const sdk4 = () => load('@uniswap/v4-sdk');
+const token = (chainId, address, decimals) => new (load('@uniswap/sdk-core').Token)(Number(chainId), address, decimals);
+const big = value => load('jsbi').BigInt(value.toString());
 const native = (value) => BigInt(value.toString());
 
-export const sdkSqrtRatioAtTick = (tick) => native(sdk().TickMath.getSqrtRatioAtTick(tick));
+export const sdkSqrtRatioAtTick = (tick) => native(sdk3().TickMath.getSqrtRatioAtTick(tick));
 
 // Token amounts held by a position at a price, from the SDK's SqrtPriceMath.
 export function sdkPositionAmounts(liquidity, sqrtPriceX96, tickLower, tickUpper, { roundUp = false } = {}) {
-  const { JSBI, SqrtPriceMath, TickMath } = sdk();
+  const { SqrtPriceMath, TickMath } = sdk3();
+  const JSBI = load('jsbi');
   const bottom = TickMath.getSqrtRatioAtTick(tickLower);
   const top = TickMath.getSqrtRatioAtTick(tickUpper);
   const price = big(sqrtPriceX96);
@@ -36,14 +27,49 @@ export function sdkPositionAmounts(liquidity, sqrtPriceX96, tickLower, tickUpper
 // The v4 mint-and-settle call, built with the SDK's planner. `key` is the pool
 // key [currency0, currency1, fee, tickSpacing, hooks]; decimals are [d0, d1].
 export function sdkMintCalldata({ chainId, key, decimals, owner, tickLower, tickUpper, liquidity, caps, deadline }) {
-  const { Pool, TickMath, Token, V4PositionManager, V4PositionPlanner } = sdk();
+  const { Pool, V4PositionManager, V4PositionPlanner } = sdk4();
+  const { TickMath } = sdk3();
   const [currency0, currency1, fee, tickSpacing, hooks] = key;
-  const token0 = new Token(Number(chainId), currency0, decimals[0]);
-  const token1 = new Token(Number(chainId), currency1, decimals[1]);
+  const token0 = token(chainId, currency0, decimals[0]);
+  const token1 = token(chainId, currency1, decimals[1]);
   // The planner reads only the pool key. The price and liquidity are placeholders.
   const pool = new Pool(token0, token1, fee, tickSpacing, hooks, TickMath.getSqrtRatioAtTick(tickLower).toString(), '0', tickLower);
   const planner = new V4PositionPlanner();
   planner.addMint(pool, tickLower, tickUpper, String(liquidity), String(caps[0]), String(caps[1]), owner, '0x');
   planner.addSettlePair(token0, token1);
+  return V4PositionManager.encodeModifyLiquidities(planner.finalize(), String(deadline));
+}
+
+export function sdkV3Position({ chainId, currencies, fee, sqrtPrice, currentTick, poolLiquidity, liquidity, tickLower, tickUpper }) {
+  const { Pool, Position } = sdk3();
+  const [token0, token1] = currencies.map(([address, decimals]) => token(chainId, address, decimals));
+  const pool = new Pool(token0, token1, Number(fee), String(sqrtPrice), String(poolLiquidity), currentTick);
+  const position = new Position({ pool, liquidity: String(liquidity), tickLower, tickUpper });
+  return { amount0: native(position.amount0.quotient), amount1: native(position.amount1.quotient),
+    inRange: currentTick >= tickLower && currentTick < tickUpper };
+}
+
+export function sdkPositionFees({ liquidity, tick, tickLower, tickUpper, feeState: f }) {
+  const { TickLibrary, PositionLibrary } = sdk3();
+  const outside = (a, b) => ({ feeGrowthOutside0X128: big(a), feeGrowthOutside1X128: big(b) });
+  const inside = TickLibrary.getFeeGrowthInside(outside(f.lowerOutside0, f.lowerOutside1), outside(f.upperOutside0, f.upperOutside1),
+    tickLower, tickUpper, tick, big(f.global0), big(f.global1));
+  const [owed0, owed1] = PositionLibrary.getTokensOwed(big(f.positionLast0), big(f.positionLast1), big(liquidity), ...inside);
+  return { inside0: native(inside[0]), inside1: native(inside[1]), amount0: native(owed0), amount1: native(owed1) };
+}
+
+// The caller has verified the NFT owner and pool at a pinned block.
+export function sdkLiquidityCalldata({ chainId, key, decimals, action, tokenId, liquidity, limits, owner, deadline }) {
+  const { V4PositionManager, V4PositionPlanner } = sdk4();
+  const currencies = decimals.map((digits, i) => token(chainId, key[i], digits));
+  const planner = new V4PositionPlanner();
+  if (action === 'increase') {
+    planner.addIncrease(String(tokenId), String(liquidity), String(limits[0]), String(limits[1]));
+    // Accrued fees can make either currency payable to the owner during an increase.
+    for (const currency of currencies) planner.addCloseCurrency(currency);
+  } else if (action === 'decrease' || action === 'collect') {
+    planner.addDecrease(String(tokenId), String(liquidity), String(limits[0]), String(limits[1]));
+    planner.addTakePair(...currencies, owner);
+  } else throw new Error('Unsupported liquidity action');
   return V4PositionManager.encodeModifyLiquidities(planner.finalize(), String(deadline));
 }

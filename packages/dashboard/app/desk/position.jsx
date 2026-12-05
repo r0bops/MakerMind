@@ -1,6 +1,7 @@
 'use client';
 
 import { Info } from '../brand';
+import UniswapActionPreview, { LiquidityChangePreview } from './uniswap-action-preview';
 
 // The funded Robinhood position is deliberately separate from the asset selector. It is a
 // testnet position with its own NFT, pool and network, never an NVDA or ETH balance.
@@ -16,7 +17,7 @@ const STATUS = {
 };
 
 const RANGE = {
-  in: { label: 'In range · earning fees', tone: 'good' },
+  in: { label: 'In range · eligible to earn trading fees', tone: 'good' },
   below: { label: 'Below range · all USDG', tone: 'bad' },
   above: { label: 'Above range · all TSLA', tone: 'bad' },
   'lower-bound': { label: 'At lower bound', tone: 'warn' },
@@ -35,6 +36,13 @@ function decimal(raw, decimals, { minimum = 0, maximum = decimals } = {}) {
   fraction = fraction.replace(/0+$/, '');
   if (fraction.length < minimum) fraction = fraction.padEnd(minimum, '0');
   return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
+}
+
+function displayHolding(raw, decimals) {
+  if (raw == null) return '—';
+  const exact = decimal(raw, decimals);
+  const shown = Number(exact).toLocaleString('en-US', { maximumSignificantDigits: 5, useGrouping: false });
+  return shown === exact ? exact : `≈${shown}`;
 }
 
 const usdg = (raw) => `${decimal(raw, 6, { minimum: 6, maximum: 6 })} USDG`;
@@ -113,7 +121,7 @@ function RawAccounting({ position }) {
 export function FundedPosition({ position, error = null }) {
   if (!position) {
     return <figure className="chartcard positioncard" data-testid="funded-position">
-      <figcaption><b>USDG / TSLA · Robinhood Chain testnet</b><Info>The funded testnet position, independent of the asset selector.</Info>
+      <figcaption><b>Uniswap v4 · USDG / TSLA</b><Info>The funded testnet position, independent of the asset selector.</Info>
         <em className={`position-badge ${error ? 'bad' : ''}`}>{error ? 'UNAVAILABLE' : 'READING'}</em></figcaption>
       {error ? <div className="position-alert" data-testid="funded-source-unavailable"><b>The verified snapshot is unavailable.</b>
         <p>{error}</p><p>No amounts, fees, block or P&amp;L are asserted. This is not a zero position.</p></div>
@@ -124,7 +132,7 @@ export function FundedPosition({ position, error = null }) {
   const range = RANGE[position.position?.rangeStatus] ?? { label: 'Range unknown', tone: '' };
   const unavailable = position.status === 'unavailable' || !position.asOf;
   const empty = position.status === 'empty';
-  const feesUnavailable = position.fees?.status === 'unavailable';
+  const hasFeeAmounts = ['zero', 'live'].includes(position.fees?.status) && position.fees.usdg?.raw != null && position.fees.tsla?.raw != null;
   const gross = position.valuation?.differenceRaw;
   const costs = position.costs;
   const net = position.net;
@@ -132,18 +140,15 @@ export function FundedPosition({ position, error = null }) {
 
   return <figure className="chartcard positioncard" data-testid="funded-position">
     <figcaption>
-      <b>USDG / TSLA · Robinhood Chain testnet</b>
-      <Info>NFT 1103185 in the Uniswap v4 USDG/TSLA pool. This report is read-only and always separate from the selected asset.</Info>
+      <b>Uniswap v4 · USDG / TSLA</b>
       <Badge position={position} />
     </figcaption>
 
     <div className="position-meta">
-      <span>Network <b>{position.network?.name ?? 'Robinhood Chain testnet'}</b> · {position.network?.chainId ?? '46630'}</span>
+      <span>{position.network?.name ?? 'Robinhood Chain testnet'}</span>
       <span>NFT <b>#{position.tokenId}</b></span>
-      <span>As of block <b data-testid={position.asOf ? 'funded-block' : undefined}>{position.asOf?.block ?? '—'}</b></span>
-      <span>{position.asOf ? stamp(position.asOf.timestamp) : 'timestamp unavailable'}</span>
-      <span>Owner <b>{position.owner?.matches === true ? 'verified' : position.owner?.matches === false ? 'mismatch' : 'not read'}</b></span>
-      <span className={range.tone}>{range.label}</span>
+      {position.asOf && <span>Block <b data-testid="funded-block">{position.asOf.block}</b> · {stamp(position.asOf.timestamp)}</span>}
+      {position.owner?.matches === false && <span className="bad">Owner mismatch</span>}
     </div>
 
     {position.source === 'cache' || position.stale ? <p className="position-cache" data-testid="position-cache">
@@ -163,35 +168,53 @@ export function FundedPosition({ position, error = null }) {
     </div> : null}
 
     {!unavailable && !empty && <>
-      <div className="position-grid">
-        <div><span>LP principal</span><b data-testid="funded-principal">{position.valuation?.lpPrincipalRaw == null ? '—' : usdg(position.valuation.lpPrincipalRaw)}</b>
-          <small>{usdg(position.amounts?.usdg?.raw)} + {tsla(position.amounts?.tsla?.raw)}</small></div>
-        <div><span>Uncollected fees</span><b data-testid="funded-fees">{feesUnavailable ? 'Unavailable'
-          : position.fees.status === 'zero' ? '0.000000 USDG + 0 TSLA' : `${usdg(position.fees.usdg.raw)} + ${tsla(position.fees.tsla.raw)}`}</b>
-          <small>{feesUnavailable ? 'Fee growth read failed; not shown as zero.'
-            : position.fees.status === 'zero' ? 'Zero proved by the pool fee-growth state.' : 'Accrued but not collected.'}</small></div>
-        <div><span>Hold benchmark</span><b data-testid="funded-hold">{position.valuation?.holdRaw == null ? '—' : usdg(position.valuation.holdRaw)}</b>
-          <small data-testid="funded-hold-basis">Actual mint: {usdg(position.opening?.amounts?.usdg?.raw)} + {tsla(position.opening?.amounts?.tsla?.raw)}</small></div>
-        <div><span>Difference vs hold</span><b className={gross == null ? '' : BigInt(gross) < 0n ? 'loss' : 'gain'} data-testid="funded-difference">{position.valuation?.differenceRaw == null ? '—' : usdg(position.valuation.differenceRaw)}</b>
-          <small>{position.valuation?.differencePct == null ? 'Fees unavailable, so no total P&L.' : `${pct(position.valuation.differencePct)} · gross of gas`}</small></div>
+      <div className="lp-overview">
+        <div className="lp-balance">
+          <h3>Value in the pool</h3>
+          <strong data-testid="funded-principal">{position.valuation?.lpPrincipalRaw == null ? 'Unavailable' : usdg(position.valuation.lpPrincipalRaw)}</strong>
+          <p>{displayHolding(position.amounts?.usdg?.raw, 6)} USDG + {displayHolding(position.amounts?.tsla?.raw, 18)} TSLA</p>
+          <p className={range.tone}>{range.label}</p>
+        </div>
+        <div className="lp-fees">
+          <h3>Uncollected trading fees</h3>
+          <strong data-testid="funded-fees">{!hasFeeAmounts ? 'Amount unavailable' : position.fees.status === 'zero' ? 'No fees to collect'
+            : `${decimal(position.fees.usdg.raw, 6)} USDG + ${decimal(position.fees.tsla.raw, 18)} TSLA`}</strong>
+          <p>{position.owner?.matches === true ? 'Preview what the owner could collect. No wallet needed.' : 'A preview requires verified ownership.'}</p>
+          {position.owner?.matches === true && <UniswapActionPreview />}
+        </div>
       </div>
 
-      <dl className="position-amounts">
-        <div><dt>USDG · token0 · 6 decimals</dt><dd><span data-testid="funded-amount-usdg">{position.amounts?.usdg?.raw ?? '—'} raw</span><small>{usdg(position.amounts?.usdg?.raw)}</small></dd></div>
-        <div><dt>TSLA · token1 · 18 decimals</dt><dd><span data-testid="funded-amount-tsla">{position.amounts?.tsla?.raw ?? '—'} raw</span><small>{tsla(position.amounts?.tsla?.raw)}</small></dd></div>
-        <div><dt>Pool price</dt><dd><span>1 TSLA = {price(position.pair?.price?.usdgPerTsla)} USDG</span><small>1 USDG = {price(position.pair?.price?.tslaPerUsdg)} TSLA</small></dd></div>
-        <div><dt>Ticks and liquidity</dt><dd><span>{position.position?.tickLower} → {position.position?.tickUpper}</span><small>{position.position?.liquidity} liquidity units · pool {position.pool?.liquidity}</small></dd></div>
-      </dl>
+      {position.owner?.matches === true && <details className="lp-details">
+        <summary>Preview adding or removing liquidity</summary>
+        <p>Check a 10% change to this position with a 0.5% price tolerance. This preview moves no funds.</p>
+        <LiquidityChangePreview />
+      </details>}
 
-      <div className="position-costs" data-testid="funded-costs">
-        {costs?.native ? <p><b>Gas:</b> {costs.native.eth} ETH ({costs.native.wei} wei) across {costs.transactions.length} receipts.
-          {net?.status === 'converted' ? ` Net after gas: ${usdg(net.netRaw)} at ${net.conversion?.source ?? 'the configured conversion'}.`
-            : ' No time-aligned ETH→USDG conversion is configured, so the difference above is gross of gas.'}</p>
-          : <p><b>Gas:</b> receipts unavailable. The difference above is gross of costs.</p>}
-        <p className="position-note">{position.custody?.managedIdle?.note} {wallet ? `Owner wallet ${usdg(wallet.usdg.raw)} and ${tsla(wallet.tsla.raw)} is context only.` : ''}</p>
-      </div>
+      <details className="lp-details">
+        <summary>Performance and pool details</summary>
+        <div className="position-grid">
+          <div><span>Value if held instead</span><b data-testid="funded-hold">{position.valuation?.holdRaw == null ? '—' : usdg(position.valuation.holdRaw)}</b>
+            <small data-testid="funded-hold-basis">Opening deposit · {usdg(position.opening?.amounts?.usdg?.raw)} + {tsla(position.opening?.amounts?.tsla?.raw)}</small></div>
+          <div><span>Difference before gas</span><b className={gross == null ? '' : BigInt(gross) < 0n ? 'loss' : 'gain'} data-testid="funded-difference">{gross == null ? '—' : usdg(gross)}</b>
+            <small>{gross == null ? 'Comparison unavailable' : pct(position.valuation?.differencePct)}</small></div>
+        </div>
+        <dl className="position-amounts">
+          <div><dt>USDG · token0 · 6 decimals</dt><dd><span data-testid="funded-amount-usdg">{position.amounts?.usdg?.raw ?? '—'} raw</span><small>{usdg(position.amounts?.usdg?.raw)}</small></dd></div>
+          <div><dt>TSLA · token1 · 18 decimals</dt><dd><span data-testid="funded-amount-tsla">{position.amounts?.tsla?.raw ?? '—'} raw</span><small>{tsla(position.amounts?.tsla?.raw)}</small></dd></div>
+          <div><dt>Pool price</dt><dd><span>1 TSLA = {price(position.pair?.price?.usdgPerTsla)} USDG</span><small>1 USDG = {price(position.pair?.price?.tslaPerUsdg)} TSLA</small></dd></div>
+          <div><dt>Ticks and liquidity</dt><dd><span>{position.position?.tickLower} → {position.position?.tickUpper}</span><small>{position.position?.liquidity} liquidity units · pool {position.pool?.liquidity}</small></dd></div>
+        </dl>
 
-      <RawAccounting position={position} />
+        <div className="position-costs" data-testid="funded-costs">
+          {costs?.native ? <p><b>Gas:</b> {costs.native.eth} ETH ({costs.native.wei} wei) across {costs.transactions.length} receipts.
+            {net?.status === 'converted' ? ` Net after gas: ${usdg(net.netRaw)} at ${net.conversion?.source ?? 'the configured conversion'}.`
+              : ' No time-aligned ETH→USDG conversion is configured, so the difference above is gross of gas.'}</p>
+            : <p><b>Gas:</b> receipts unavailable. The difference above is gross of costs.</p>}
+          <p className="position-note">{position.custody?.managedIdle?.note} {wallet ? `Owner wallet ${usdg(wallet.usdg.raw)} and ${tsla(wallet.tsla.raw)} is context only.` : ''}</p>
+        </div>
+
+        <RawAccounting position={position} />
+      </details>
     </>}
 
     <div className="position-links">
@@ -340,7 +363,7 @@ export function SaucerswapPosition({ position }) {
   </figure>;
 }
 
-function VenueRow({ venue }) {
+function VenueRow({ venue, onOpenUniswap }) {
   if (venue.network?.chainId === '11155111') {
     return <div className="desk-venue" data-testid="desk-venue-ethereum">
       <div className="desk-venue-head"><b>{venue.label}</b><DeskBadge status={venue.status} /></div>
@@ -368,6 +391,7 @@ function VenueRow({ venue }) {
       <span>As of <b>{venue.asOf?.block ?? '—'}</b></span>
       {costs?.native ? <span>Gas <b>{costs.asset === 'HBAR' ? hbar(costs.native.tinybar) : `${costs.native.eth} ETH`}</b></span> : null}
     </div>
+    {venue.id === 'robinhood' && <button type="button" className="lp-open" onClick={onOpenUniswap}>View Uniswap position and fees →</button>}
     {venue.reason ? <p className="position-note">{venue.reason}</p> : null}
   </div>;
 }
@@ -398,7 +422,7 @@ function DemoVaultPosition({ snapshot }) {
   </div>;
 }
 
-export function FundedDesk({ desk }) {
+export function FundedDesk({ desk, onOpenUniswap }) {
   if (!desk) {
     return <figure className="chartcard positioncard" data-testid="funded-desk">
       <figcaption><b>Funded desk · live testnet only</b><Info>The desk total is built from the funded on-chain positions, separate from the simulation.</Info><em className="position-badge">READING</em></figcaption>
@@ -430,7 +454,7 @@ export function FundedDesk({ desk }) {
     </div>
 
     <div className="desk-venues">
-      {desk.venues.map((venue) => <VenueRow key={venue.id} venue={venue} />)}
+      {desk.venues.map((venue) => <VenueRow key={venue.id} venue={venue} onOpenUniswap={onOpenUniswap} />)}
       {desk.demoPosition && <DemoVaultPosition snapshot={desk.demoPosition} />}
     </div>
 

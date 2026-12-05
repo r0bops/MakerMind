@@ -50,9 +50,10 @@ test('the funded USDG/TSLA position stays separate from both selector assets', a
   await expect(report).toContainText('NFT #1103185');
   await expect(page.getByTestId('funded-status')).toHaveText('LIVE');
   await expect(page.getByTestId('funded-block')).toHaveText(position.asOf.block);
+  await expect(page.getByTestId('funded-fees')).toHaveText('No fees to collect');
+  await report.getByText('Performance and pool details').click();
   await expect(page.getByTestId('funded-amount-usdg')).toContainText('2339 raw');
   await expect(page.getByTestId('funded-amount-tsla')).toContainText('15999999998131 raw');
-  await expect(page.getByTestId('funded-fees')).toContainText('0.000000 USDG');
   await expect(page.getByTestId('funded-hold-basis')).toContainText('0.002339 USDG');
   await expect(page.getByTestId('funded-hold-basis')).toContainText('0.000015999999998131 TSLA');
   await expect(page.getByTestId('funded-difference')).toContainText('0.000000 USDG');
@@ -67,6 +68,32 @@ test('the funded USDG/TSLA position stays separate from both selector assets', a
   await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
   await expect(page.getByTestId('funded-position')).toContainText('Robinhood Chain testnet');
   await expect(page.getByTestId('funded-position')).not.toContainText('WETH');
+});
+
+test('the funded desk opens the Uniswap fee preview with separate snapshot and preview blocks', async ({ page }) => {
+  await mockDesk(page, position);
+  await page.route('**/api/desk/demo/uniswap', route => route.fulfill({ json: {
+    tokenId: position.tokenId, block: '161056962', at: '2026-12-04T21:36:38Z', fees: { usdg: '0.000007', tsla: '0' },
+  } }));
+  await page.goto('/desk?view=funded');
+  await page.getByRole('button', { name: 'View Uniswap position and fees' }).click();
+  await expect(page).toHaveURL(/view=position/);
+  await expect(page.getByRole('tab', { name: 'Uniswap position' })).toHaveAttribute('aria-selected', 'true');
+  const report = page.getByTestId('funded-position');
+  await expect(report.getByText('2339 raw')).toBeHidden();
+  await report.getByRole('button', { name: 'Check collectible fees' }).click();
+  await expect(report.getByRole('status')).toContainText('0.000007 USDG and 0 TSLA collectible');
+  await expect(report.getByRole('link', { name: 'Block 161056962' })).toHaveAttribute('href', /block\/161056962$/);
+  await expect(page.getByTestId('funded-block')).toHaveText(position.asOf.block);
+  await page.route('**/api/desk/demo/uniswap?action=increase', route => route.fulfill({ json: {
+    action: 'increase', simulated: false, limits: { usdg: '0.00024', tsla: '0.0000016' }, blockers: ['PERMIT2_APPROVALS_PENDING'],
+    block: '161056963', at: '2026-12-04T21:36:40Z',
+  } }));
+  await report.getByText('Preview adding or removing liquidity').click();
+  await report.getByLabel('Change to preview').selectOption('increase');
+  await report.getByRole('button', { name: 'Check liquidity change' }).click();
+  await expect(report.getByText(/Maximum deposit/)).toContainText('0.00024 USDG');
+  await expect(report.getByText('The owner needs to approve token spending for this deposit.')).toBeVisible();
 });
 
 test('an unavailable position read is not rendered as zero P&L or a fresh block', async ({ page }) => {

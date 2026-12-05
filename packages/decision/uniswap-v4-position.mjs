@@ -1,5 +1,5 @@
 import { AbiCoder, Interface, ZeroAddress, getAddress, keccak256, toQuantity } from 'ethers';
-import { sdkMintCalldata } from './uniswap-sdk.mjs';
+import { sdkLiquidityCalldata, sdkMintCalldata } from './uniswap-sdk.mjs';
 
 export const robinhoodPool = Object.freeze({
   chainId: 46630n,
@@ -52,6 +52,16 @@ function decodeEvents(receipt, address, iface, name) {
     .map((item) => iface.parseLog(item).args);
 }
 
+export function decodeSlot0(word) {
+  const packed = BigInt(word);
+  return {
+    sqrtPriceX96: BigInt.asUintN(160, packed),
+    tick: Number(BigInt.asIntN(24, packed >> 160n)),
+    protocolFee: Number((packed >> 184n) & 0xffffffn),
+    lpFee: Number((packed >> 208n) & 0xffffffn),
+  };
+}
+
 export async function inspectUniswapPool(rpc, block = 'latest') {
   const { chainId, manager, poolManager, permit2, id } = robinhoodPool;
   const stateSlot = keccak256(abi.encode(['bytes32', 'uint256'], [id, 6]));
@@ -61,15 +71,14 @@ export async function inspectUniswapPool(rpc, block = 'latest') {
   ]);
   assert(BigInt(actualChain) === chainId && comparable(actualManager) === poolManager && comparable(actualPermit) === permit2,
     'The RPC does not match the verified Uniswap deployment');
-  const packed = BigInt(slot0);
-  const sqrtPriceX96 = BigInt.asUintN(160, packed);
+  const { tick, sqrtPriceX96 } = decodeSlot0(slot0);
   assert(sqrtPriceX96 !== 0n, 'The configured pool is uninitialized');
-  return { tick: Number(BigInt.asIntN(24, packed >> 160n)), sqrtPriceX96 };
+  return { tick, sqrtPriceX96 };
 }
 
 export function prepareUniswapMint({ owner, tickLower, tickUpper, liquidity, caps, deadline }) {
   const account = comparable(owner);
-  const [currency0, currency1, , spacing] = robinhoodPool.key;
+  const spacing = robinhoodPool.key[3];
   const spend = caps.map(BigInt);
   const size = BigInt(liquidity);
   assert(BigInt(account) > 2n && Number.isSafeInteger(tickLower) && Number.isSafeInteger(tickUpper) && tickLower < tickUpper &&
@@ -79,11 +88,34 @@ export function prepareUniswapMint({ owner, tickLower, tickUpper, liquidity, cap
   // The mint-and-settle call is built by the Uniswap v4 SDK's position planner.
   const data = sdkMintCalldata({ chainId: robinhoodPool.chainId, key: robinhoodPool.key, decimals: robinhoodPool.decimals,
     owner: account, tickLower, tickUpper, liquidity: size, caps: spend, deadline });
-  const approvals = [currency0, currency1].flatMap((currency, i) => [
-    { to: currency, data: token.encodeFunctionData('approve', [robinhoodPool.permit2, spend[i]]) },
-    { to: robinhoodPool.permit2, data: permit.encodeFunctionData('approve', [currency, robinhoodPool.manager, spend[i], deadline]) },
-  ]);
+  const approvals = currenciesForSpend(spend, deadline).flatMap(asset => asset.approvals);
   return { approvals, mint: { to: robinhoodPool.manager, data, value: '0x0' } };
+}
+
+// ERC-20 and Permit2 onchain allowance calls are distinct from a signed Permit2 permit.
+function currenciesForSpend(caps, deadline) {
+  return robinhoodPool.key.slice(0, 2).map((address, i) => {
+    const cap = BigInt(caps[i]);
+    const approvals = [
+      { to: address, data: token.encodeFunctionData('approve', [robinhoodPool.permit2, cap]) },
+      { to: robinhoodPool.permit2, data: permit.encodeFunctionData('approve', [address, robinhoodPool.manager, cap, deadline]) },
+    ];
+    return { address, cap, approvals };
+  });
+}
+
+async function readSpend(rpc, owner, caps, deadline, block) {
+  const { permit2, manager } = robinhoodPool;
+  return Promise.all(currenciesForSpend(caps, deadline).map(async ({ address, cap, approvals: [erc20, permitApproval] }) => {
+    const [[balance], [allowance], [permitted, expiration]] = await Promise.all([
+      call(rpc, address, token, 'balanceOf', [owner], block), call(rpc, address, token, 'allowance', [owner, permit2], block),
+      call(rpc, permit2, permit, 'allowance', [owner, address, manager], block),
+    ]);
+    const approvals = [];
+    if (allowance < cap) approvals.push(erc20);
+    if (cap > 0n && (permitted < cap || expiration < BigInt(deadline))) approvals.push(permitApproval);
+    return { address, cap, balance, missing: balance >= cap ? 0n : cap - balance, approvals };
+  }));
 }
 
 export async function preflightUniswapMint(rpc, terms) {
@@ -91,22 +123,11 @@ export async function preflightUniswapMint(rpc, terms) {
   const owner = comparable(terms.owner);
   const block = await rpc('eth_getBlockByNumber', ['latest', false]);
   assert(block?.number && block.hash && block.timestamp, 'Robinhood testnet did not return a complete head block');
-  const { manager, permit2, key, chainId } = robinhoodPool;
+  const { chainId } = robinhoodPool;
   const state = block.number;
   const [network, gasBalance, assets] = await Promise.all([
     inspectUniswapPool(rpc, state), rpc('eth_getBalance', [owner, state]).then(BigInt),
-    Promise.all(key.slice(0, 2).map(async (address, index) => {
-      const cap = BigInt(terms.caps[index]);
-      const [[balance], [allowance], [permitted, expiration]] = await Promise.all([
-        call(rpc, address, token, 'balanceOf', [owner], state),
-        call(rpc, address, token, 'allowance', [owner, permit2], state),
-        call(rpc, permit2, permit, 'allowance', [owner, address, manager], state),
-      ]);
-      const approvals = [];
-      if (allowance < cap) approvals.push(prepared.approvals[index * 2]);
-      if (permitted < cap || expiration < BigInt(terms.deadline)) approvals.push(prepared.approvals[index * 2 + 1]);
-      return { address, cap, balance, missing: balance >= cap ? 0n : cap - balance, approvals };
-    })),
+    readSpend(rpc, owner, terms.caps, terms.deadline, state),
   ]);
   const approvals = assets.flatMap((asset) => asset.approvals);
   const blockers = [];
@@ -125,6 +146,52 @@ export async function preflightUniswapMint(rpc, terms) {
   if (approvals.length) blockers.push('PERMIT2_APPROVALS_PENDING');
   return { owner, chainId, block: state, blockHash: block.hash, tick: network.tick, gasBalance,
     assets: assets.map(({ approvals: _, ...asset }) => asset), blockers, gasEstimate, approvals, mint: prepared.mint };
+}
+
+// Prepare an owner-originated call for an existing NFT. The owner signs the returned
+// calldata after reviewing the pinned pool, limits and deadline. This function only reads.
+export async function preflightUniswapLiquidity(rpc, terms, blockTag = 'latest') {
+  const { action, deadline } = terms;
+  const owner = comparable(terms.owner);
+  assert(BigInt(owner) > 2n && (!('recipient' in terms) || comparable(terms.recipient) === owner), 'Recipient must be the NFT owner');
+  assert(['increase', 'decrease', 'collect'].includes(action), 'Unsupported liquidity action');
+  assert(Number.isSafeInteger(deadline) && deadline > 0 && deadline < 2 ** 48, 'Invalid deadline');
+  const uint = (value, max) => {
+    assert((typeof value === 'bigint' || typeof value === 'string' || Number.isSafeInteger(value)) &&
+      /^\d+$/.test(String(value)) && BigInt(value) <= max, 'Invalid unsigned integer');
+    return BigInt(value);
+  };
+  const tokenId = uint(terms.tokenId, (1n << 256n) - 1n);
+  const liquidity = uint(terms.liquidity, UINT128_MAX);
+  assert(Array.isArray(terms.limits) && terms.limits.length === 2, 'Supply two raw token limits in pool order');
+  const limits = terms.limits.map(value => uint(value, UINT128_MAX));
+  if (action === 'collect') assert(liquidity === 0n && limits.every(v => v === 0n), 'Fee collection requires zero liquidity and limits');
+  else assert(liquidity > 0n && limits.some(v => v > 0n), 'Liquidity and at least one token limit must be positive');
+
+  const head = await rpc('eth_getBlockByNumber', [blockTag, false]);
+  assert(head?.number && head.hash && BigInt(head.timestamp) < BigInt(deadline), 'Action deadline expired or block unavailable');
+  const { manager, chainId, key, decimals } = robinhoodPool;
+  const [[actualOwner], [currentLiquidity], [actualKey]] = await Promise.all([
+    call(rpc, manager, position, 'ownerOf', [tokenId], head.number),
+    call(rpc, manager, position, 'getPositionLiquidity', [tokenId], head.number),
+    call(rpc, manager, position, 'getPoolAndPositionInfo', [tokenId], head.number),
+    inspectUniswapPool(rpc, head.number),
+  ]);
+  assert(comparable(actualOwner) === owner, 'NFT owner mismatch');
+  assert(keccak256(abi.encode([poolKey], [actualKey])) === robinhoodPool.id, 'NFT pool mismatch');
+  if (action === 'decrease') assert(liquidity <= currentLiquidity, 'Decrease exceeds position liquidity');
+  const assets = action === 'increase' ? await readSpend(rpc, owner, limits, deadline, head.number) : [];
+  const approvals = assets.flatMap(asset => asset.approvals);
+  const blockers = [];
+  if (assets.some(asset => asset.missing > 0n)) blockers.push('INSUFFICIENT_TOKEN_BALANCE');
+  if (approvals.length) blockers.push('PERMIT2_APPROVALS_PENDING');
+  const data = sdkLiquidityCalldata({ chainId, key, decimals, action, tokenId, liquidity, limits, owner, deadline });
+  const transaction = { from: owner, to: manager, data, value: '0x0' };
+  if (!blockers.length) await rpc('eth_call', [transaction, head.number]);
+  const canonical = await rpc('eth_getBlockByNumber', [head.number, false]);
+  assert(canonical?.hash === head.hash, 'The canonical block changed during preflight');
+  return { chainId, block: head.number, blockHash: head.hash, poolId: robinhoodPool.id, tokenId, owner, action,
+    currentLiquidity, liquidity, limits, deadline, approvals, blockers, simulated: !blockers.length, transaction };
 }
 
 export async function reconcileUniswapMint(rpc, terms, hash, { localFork = false } = {}) {

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { positionAmountsAt, sqrtRatioAtTick } from '../uniswap-math.mjs';
-import { sdkMintCalldata, sdkPositionAmounts, sdkSqrtRatioAtTick } from '../uniswap-sdk.mjs';
+import { Q128, UINT256, feeGrowthInside, positionAmountsAt, sqrtRatioAtTick, wrapUint256 } from '../uniswap-math.mjs';
+import { sdkMintCalldata, sdkPositionAmounts, sdkPositionFees, sdkSqrtRatioAtTick, sdkV3Position } from '../uniswap-sdk.mjs';
 import { AbiCoder, Interface } from 'ethers';
-import { prepareUniswapMint, robinhoodPool } from '../uniswap-v4-position.mjs';
+import { buildRobinhoodSnapshot } from '../robinhood-position.mjs';
+import { preflightUniswapLiquidity, prepareUniswapMint, robinhoodPool } from '../uniswap-v4-position.mjs';
 
 const read = (name) => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));
 const { terms } = read('robinhood-uniswap-mint.json');
@@ -65,4 +66,47 @@ test('our position amounts match the v3 SDK below, inside and above the range', 
       }
     }
   }
+});
+
+test('both funded position reports use the observed tick at exact price boundaries', () => {
+  const tickLower = -60, tickUpper = 60, liquidity = 1000000n;
+  const currencies = [['0x0000000000000000000000000000000000000001', 6], ['0x0000000000000000000000000000000000000002', 18]];
+  for (const [boundary, currentTick, active] of [[-60, -61, false], [-60, -60, true], [60, 59, true], [60, 60, false]]) {
+    const sqrtPrice = sqrtRatioAtTick(boundary);
+    const v3 = sdkV3Position({ chainId: 11155111, currencies, fee: 500, sqrtPrice, currentTick, liquidity, poolLiquidity: 1000000n, tickLower, tickUpper });
+    const raw = positionAmountsAt(liquidity, sqrtPrice, tickLower, tickUpper);
+    assert.deepEqual(v3, { amount0: raw.amount0, amount1: raw.amount1, inRange: active });
+    const slot0 = sqrtPrice | (BigInt.asUintN(24, BigInt(currentTick)) << 160n);
+    const snapshot = buildRobinhoodSnapshot({ block: { number: 1n, hash: '0x1', timestamp: 1n }, slot0, tickLower, tickUpper, liquidity });
+    assert.equal(snapshot.position.inRange, active);
+  }
+});
+
+test('SDK fee accounting matches uint256 wrapping and integer rounding across the range', () => {
+  const state = { global0: Q128 * 14n, global1: 20n, lowerOutside0: Q128, lowerOutside1: 21n,
+    upperOutside0: Q128 * 2n, upperOutside1: 3n, positionLast0: UINT256 - Q128, positionLast1: UINT256 - 11n };
+  const liquidity = 10001n;
+  for (const tick of [-61, -60, 0, 59, 60, 61]) {
+    const args = { tick, tickLower: -60, tickUpper: 60 };
+    const inside = feeGrowthInside({ ...args, ...state });
+    const fees = sdkPositionFees({ ...args, liquidity, feeState: state });
+    assert.deepEqual(fees, { ...inside, amount0: wrapUint256(inside.inside0 - state.positionLast0) * liquidity / Q128,
+      amount1: wrapUint256(inside.inside1 - state.positionLast1) * liquidity / Q128 });
+  }
+});
+
+test('action preflight rejects invalid limits, liquidity and recipient before reading the network', async () => {
+  const action = { owner: terms.owner, action: 'increase', tokenId: '1103185', liquidity: '10', limits: ['3','4'], deadline: terms.deadline };
+  const unusedRpc = () => assert.fail('Invalid terms must be rejected before RPC');
+  for (const [change, reason] of [
+    [{ recipient: '0x0000000000000000000000000000000000000003' }, /Recipient must be the NFT owner/],
+    [{ tokenId: -1 }, /unsigned integer/],
+    [{ deadline: 0 }, /Invalid deadline/],
+    [{ action: 'burn' }, /Unsupported liquidity action/],
+    [{ action: 'collect' }, /Fee collection requires zero/],
+    [{ liquidity: '0' }, /must be positive/],
+    [{ limits: ['3'] }, /two raw token limits/],
+    [{ limits: ['0', '0'] }, /must be positive/],
+    [{ limits: [String(1n << 128n), '4'] }, /unsigned integer/],
+  ]) await assert.rejects(preflightUniswapLiquidity(unusedRpc, { ...action, ...change }), reason);
 });

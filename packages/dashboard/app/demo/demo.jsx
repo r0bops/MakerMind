@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Logo, PoweredByHedera, fonts } from '../brand';
+import UniswapActionPreview from '../desk/uniswap-action-preview';
 
 const hashPattern = /(?:^|\/)\b(0x[0-9a-f]{64})(?:$|[?#])/i;
 const short = (value, length = 10) => typeof value === 'string' && value.length > length ? `${value.slice(0, length)}…` : value ?? '—';
@@ -55,6 +56,16 @@ function Trade({ trade }) {
 
 function StateBadge({ tone = '', children }) {
   return <span className={`decision-badge ${tone}`}>{children}</span>;
+}
+
+function UniswapPreview() {
+  return <section id="uniswap" className="demo-live" aria-labelledby="uniswap-title">
+    <span className="demo-label">Uniswap v4 · Robinhood Chain testnet</span>
+    <h2 id="uniswap-title">Preview fee collection</h2>
+    <p>See what fees the owner of USDG/TSLA position #1103185 could collect. This read-only preview needs no wallet.</p>
+    <UniswapActionPreview />
+    <div className="demo-links"><a href="/desk?view=position">View the position on the desk</a></div>
+  </section>;
 }
 
 function LiveDecision({ live, error, loading }) {
@@ -390,6 +401,7 @@ export default function Demo({ initialSwap = '' }) {
       <nav className="demo-links" aria-label="Demo views">
         <a href="/judge">Judge workspace</a>
         <a href="#live-decision">Live decision</a>
+        <a href="#uniswap">Uniswap fees</a>
         <a href="#hedera-decision">Hedera decision</a>
         <a href="#receipts">Receipts</a>
         <a href="/desk?view=funded">Funded positions</a>
@@ -404,6 +416,7 @@ export default function Demo({ initialSwap = '' }) {
         <div className="demo-links"><a href="/desk?view=scenarios">Explore market scenarios</a></div>
       </section>
 
+      <UniswapPreview />
       <LiveDecision live={live} error={liveError} loading={liveLoading} />
       <HederaDecision decision={live?.hederaDecision} />
 
