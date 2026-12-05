@@ -8,7 +8,8 @@ import { openPayload, sha256, verifyDisclosure } from './trail.mjs';
 
 export const recordStorePath = () => process.env.MAKERMIND_RECORD_STORE ?? '.agent/sealed-records.jsonl';
 
-// Call after the message is submitted. Returns false for a public record.
+// Call before the message is broadcast, so a crash after submission cannot
+// lose the only copy. Returns false for a public record.
 export function saveSealedRecord(message, { topic, sequence } = {}, path = recordStorePath()) {
   if (message?.payload?.sealed !== true || !message.sealed) return false;
   mkdirSync(dirname(path), { recursive: true });

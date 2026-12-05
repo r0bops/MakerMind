@@ -259,7 +259,17 @@ A decision record has to be checkable, but a real LP's positions and strategy sh
 | **Testnet** | The full decision in clear text: options, scores, model votes, verdict and receipt. | So anyone can audit the desk, and so the decisions can be used to fine-tune the models. |
 | **Mainnet** | A signed commitment only. The decision itself is encrypted with the owner's key.    | The record still proves what was decided and when, without revealing it.                |
 
-On mainnet the owner can open any record with their key. If they choose to show a decision to an auditor or a counterparty, that person can check it against the commitment on Hedera without needing the key. The chain still shows that a decision was made, by which vault, and when. Publishing fails if no record key is set, so a mainnet decision is never written in clear text by mistake. [`trail.mjs` L27-L94](https://github.com/r0bops/MakerMind/blob/main/packages/decision/trail.mjs#L27-L94) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/trail.test.mjs)
+On mainnet the owner can open any record with their key. If they choose to show a decision to an auditor or a counterparty, that person can check it against the commitment on Hedera without needing the key. The chain still shows that a decision was made, by which vault, and when. Publishing fails if no record key is set, so a mainnet decision is never written in clear text by mistake. The encrypted record is saved to the owner's store before the message is sent. [`trail.mjs` L27-L94](https://github.com/r0bops/MakerMind/blob/main/packages/decision/trail.mjs#L27-L94) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/trail.test.mjs)
+
+```sh
+# Owner: read a record back in clear text (needs MAKERMIND_RECORD_KEY on mainnet)
+npm run record -- open 0.0.11720113 14
+
+# Anyone: check a decision the owner disclosed against the commitment on Hedera
+npm run record -- verify <topic> <sequence> disclosure.json
+```
+
+[`record-store.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/record-store.mjs) · [`record.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/record.mjs)
 
 ### How we use Hedera
 

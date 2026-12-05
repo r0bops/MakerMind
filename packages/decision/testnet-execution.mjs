@@ -126,11 +126,12 @@ async function publish(plan, context, key, client, path, type, payload) {
     .setMaxTransactionFee(new Hbar(1)).setMessage(canonical(signed)).freezeWith(client);
   const saved = journal(`${path}.${type}.json`, { body: { ...context, type, payload }, transactionId: tx.transactionId.toString() });
   bounded(canonical(saved.record.body) === canonical({ ...context, type, payload }), `Journal disagrees with ${type}`);
-  if (saved.created) await tx.execute(client);
+  if (saved.created) {
+    saveSealedRecord(signed, { topic: plan.topic });
+    await tx.execute(client);
+  }
   const receipt = await new TransactionReceiptQuery().setTransactionId(saved.record.transactionId).execute(client);
-  const sequence = receipt.topicSequenceNumber.toString();
-  saveSealedRecord(signed, { topic: plan.topic, sequence });
-  return sequence;
+  return receipt.topicSequenceNumber.toString();
 }
 
 async function evidenceFromMirror(topic, sequences) {
