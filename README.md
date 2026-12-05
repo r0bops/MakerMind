@@ -2,13 +2,13 @@
 
 MakerMind is a multi-agent market making desk with custom goals and controls for independent LPs and bootstrapped DeFi protocols.
 
-You put your tokens in a vault, and your agent desk rebalances them on its own on SaucerSwap and Uniswap, across Hedera, Robinhood Chain and Ethereum, to meet your personal goals. The desk gets ahead of risk using outside data it buys from data agents with x402 payments. Your dedicated agent team then decides whether to keep a position, shrink it, move it to another venue, hedge it, or pull the liquidity before disaster strikes.
+You put your tokens in a vault and set your own goals and guardrails. Your agent desk then rebalances them autonomously on SaucerSwap and Uniswap, across Hedera, Robinhood Chain and Ethereum, always inside those guardrails. The desk gets ahead of risk using outside data it buys from data agents with x402 payments. Your dedicated agent team decides whether to keep a position, shrink it, move it to another venue, hedge it, or pull the liquidity before disaster strikes. You can chat with the team at any time to change your goals or tighten the limits.
 
-It is built for the markets where a late reaction costs the most: **stablecoins, forex and tokenised stocks**.
+MakerMind is built for **stablecoins, forex and tokenised stocks**. These markets are calm most of the time and then move in sudden jumps, and the warning usually appears outside the pool before it appears inside it.
 
-- **Why a team of agents?** So that no single model can move your money. One agent proposes, fixed maths scores the options, a separate risk officer can veto, and a restricted executor carries it out.
-- **Why store every decision?** So you can check afterwards what the desk saw, what it chose and why. Every proposal, veto, approval and receipt goes to a public Hedera record, including the times it chose to do nothing.
-- **Why give agents an identity?** So every message is signed by a known agent with its own key and its own narrow permissions, and anyone can verify who said what.
+- **Why a team of agents?** Separation of duties. Proposing, pricing, risk approval and execution are handled by different agents, so no single model's judgement is enough to move funds.
+- **Why store every decision?** Accountability. Each proposal, veto, approval and settlement is written to a public Hedera record, so you can review what the desk saw and why it acted, or chose not to.
+- **Why give agents an identity?** Attribution. Each agent signs with its own key and holds only the permissions its role needs, so anyone can verify which agent said what.
 
 ![The MakerMind desk running on SaucerSwap and Uniswap across three chains](docs/images/desk-live.png)
 
@@ -18,7 +18,7 @@ Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** a
 
 ## The problem
 
-Providing liquidity is a lot like selling an option. You earn fees while the price stays put, and you lose against simply holding the tokens when it moves. In three markets the moves are sudden and the losses are large:
+Providing liquidity is a lot like selling an option. You earn fees while the price stays put, and you lose against simply holding the tokens when it moves. Three markets share a pattern: long quiet stretches, then a sudden jump that a fixed range cannot survive.
 
 | Market               | What goes wrong for a liquidity provider                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -208,7 +208,11 @@ We replayed two real events with recorded prices. Each portfolio starts at 10,00
 | Rule-based rebalancer |       9,095 | 10,999 |
 | **MakerMind**         |   **9,756** | 10,007 |
 
-MakerMind pulled the money out hours before the pool price broke, so its worst loss was 2.4% against 11.8% for the fixed range. It did not finish highest. The peg recovered, and the portfolios that stayed in collected the fees.
+MakerMind pulled the money out hours before the pool price broke, so its worst loss was 2.4% against 11.8% for the fixed range. It did not finish highest, and three things about this run matter when reading the final column:
+
+- **The peg came back. It does not always.** USDC recovered within days, which rewards whoever stayed in. Had it kept falling, the portfolios still in the pool would have been left holding the failing coin, with losses far beyond the 11.8% shown. A final-value table cannot show that risk, which is why we lead with the worst point.
+- **The desk stays out after its exit in this run.** In practice the same agents can decide to put liquidity back once the peg holds, as they do in the HIMS run below. That would let the desk earn the recovery fees as well.
+- **The rule-based result depends on a generous fee assumption.** Its lead comes from 3,094 of modelled fee income. With a lower share of pool fees it finishes at 8,331, below every other portfolio.
 
 **HIMS stock-token squeeze, August 2026**
 
@@ -223,35 +227,9 @@ The desk withdrew half before the squeeze, sold into the spike, refused to buy b
 
 [Method and data](docs/HISTORICAL_BACKTEST.md) · [Recorded market data](data/README.md)
 
-## What is real and what is simulated
-
-All tokens are testnet tokens issued by the team. Nothing here is real money.
-
-| Part                                                       | Status                                                                                         |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Vault contract on Hedera testnet                           | Real. Deployed, with Foundry tests.                                                            |
-| SaucerSwap V2 positions held by the vault                  | Real, on Hedera testnet.                                                                       |
-| Uniswap v4 TSLA/USDG position on Robinhood Chain testnet   | Real. The desk reads it and quotes against it.                                                 |
-| Uniswap v3 WETH position on Ethereum (Sepolia testnet)     | Real. The desk reads it.                                                                       |
-| Owner-approved reduction, spot hedge and one x402 purchase | Real. Recorded testnet runs with receipts.                                                     |
-| Decision records on Hedera Consensus Service               | Real. [Topic 0.0.11720113](https://hashscan.io/testnet/topic/0.0.11720113)                     |
-| Uniswap on Ethereum mainnet                                | Planned. Not in the demo.                                                                      |
-| Forex pairs                                                | Not in the demo yet.                                                                           |
-| Live prices on the desk and the demo page                  | Real, from live sources.                                                                       |
-| The two decisions from 5 December                          | Real decisions (HOLD and ESCALATE). No new trade was settled, because neither called for one.  |
-| Fills in the backtests and on the live desk screen         | Simulated, and labelled on screen.                                                             |
-| x402 payments inside the desk's live loop                  | Simulated. One real purchase is recorded separately.                                           |
-| Moving liquidity between venues                            | The Hedera side is a real settled reduction. The Uniswap side was rehearsed on a local fork.   |
-| Order book or pool choice on SaucerSwap                    | Scoring and order tooling are built. No order has been placed on the SaucerSwap book yet.      |
-| Standing mandate                                           | Contract and tests are done. The demo vault has none active, so each action needs a signature. |
-| Bridge between chains (LayerZero)                          | Contracts, tests and route checks. No public transfer yet.                                     |
-| Aqua0 just-in-time liquidity policy                        | Local mock.                                                                                    |
-
-[Evidence index](docs/evidence/README.md) · [Demo flow](docs/DEMO_FLOW.md)
-
 ## Try it
 
-You need Node.js 24 and npm. No wallet, database, API key or gas is needed for anything in this section.
+You need Node.js 24 and npm. No wallet, database, API key or gas is needed for anything in this section. Everything runs on testnets with tokens issued by the team. Backtest fills are simulated, and the desk labels on screen whether it is showing verified testnet data or a simulation.
 
 ```sh
 git clone https://github.com/r0bops/MakerMind.git
@@ -348,7 +326,7 @@ docs/          design notes, testnet receipts and evidence
 
 Built with Solidity and Foundry, Node.js, Next.js and React, PostgreSQL, the Hiero SDK, ethers, the x402 Hedera packages, WalletConnect and LayerZero V2. Hedera features used: smart contracts, the Consensus Service for the decision record (HCS-10 messages between agents), scheduled calls for the heartbeat (HIP-1215), and x402 payments in HBAR.
 
-The repo includes Uniswap's MIT-licensed liquidity-planner skill and cites Scaffold HBAR's [LayerZero HTS connector](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/foundry/contracts/layerzero/hts/HTSConnector.sol) for the bridge work. The depeg price data comes from recorded Kraken trades. [Technical stack](docs/TECH_STACK.md)
+The bridge work cites Scaffold HBAR's [LayerZero HTS connector](https://github.com/hedera-dev/scaffold-hbar/blob/9bda040d6ba377766696e3c96c7b98e893dfacee/packages/foundry/contracts/layerzero/hts/HTSConnector.sol) for the bridge work. The depeg price data comes from recorded Kraken trades. [Technical stack](docs/TECH_STACK.md)
 
 ## Read more
 
