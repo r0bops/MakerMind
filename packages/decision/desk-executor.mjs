@@ -158,14 +158,15 @@ async function buildDraft(plan) {
   assert(snapshot.decisionBlock?.number && snapshot.decisionBlock?.hash, 'The snapshot decision block is incomplete');
   const quant = scoringManifest();
   const exactCalldata = executeCalldata({ terms: exact });
+  const expiresAt = plan.expiresAt ?? new Date(Number(exact.deadline) * 1000).toISOString();
   const id = deskDecisionId({ owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction',
     terms: exact, verifiedOperator: true, marketId: market.id, candidateId: candidate.id,
-    calldataHash: sha256(candidate.calldata.toLowerCase()), snapshotDigest: snapshot.digest, quantSha: quant.sha256 });
+    calldataHash: sha256(candidate.calldata.toLowerCase()), snapshotDigest: snapshot.digest,
+    quantSha: quant.sha256, expiresAt });
   const boundSnapshot = { ...snapshot, decisionId: id };
   assert(verifySnapshotDigest(boundSnapshot), 'The snapshot digest does not reproduce');
   assert(candidate.calldata?.toLowerCase() === exactCalldata.toLowerCase(),
     'The candidate calldata does not match the exact reduction');
-  const expiresAt = plan.expiresAt ?? new Date(Number(exact.deadline) * 1000).toISOString();
   const draft = { id, owner: planOwner, vault, network: 'hedera:testnet', terms: exact, candidate,
     quant, snapshotDigest: snapshot.digest, snapshot: boundSnapshot, expiresAt, coordination,
     proposal: { expiresAt, quant, candidate, calldata: exactCalldata } };
@@ -191,6 +192,7 @@ async function run(database) {
   if (mode === 'inspect') return decision;
   if (decision.receipt) return decision;
 
+  assert(ACCOUNT.test(executor ?? ''), 'Set MAKERMIND_EXECUTOR_ID to verify the receipt caller');
   const executorAccount = await mirror(`accounts/${executor}`);
   const vaultRecord = await mirror(`contracts/${decision.vault}`);
   if (decision.submission || mode === 'reconcile') {

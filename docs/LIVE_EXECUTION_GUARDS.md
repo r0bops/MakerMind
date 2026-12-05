@@ -88,7 +88,7 @@ node packages/decision/capture-decision-snapshot.mjs \
   --out=docs/evidence/hedera-decision-snapshot-2026-12-05.json
 ```
 
-The example report binds trigger block `43899636` and decision block `43964890`,
+The example report binds trigger block `43899636` and decision block `43964965`,
 the funded position #530, the executable quote and the Kraken benchmark. Its
 snapshot digest is
 `0865fc08ad450211583cf70e2e3a57c1c015abaf934f8c30033d0cd78e41ef69`; the report is

@@ -15,6 +15,7 @@ const connectionString = process.env.MAKERMIND_TEST_DATABASE_URL;
 assert.ok(connectionString, 'Set MAKERMIND_TEST_DATABASE_URL to a disposable PostgreSQL database');
 const scoreInput = JSON.parse(readFileSync(new URL('../fixtures/quant-scoring.json', import.meta.url), 'utf8')).input;
 const { market, owner, vault, terms, coordination } = snapshotFixture;
+const expiresAt = new Date((decisionAt + 3600) * 1000).toISOString();
 
 function uniqueTerms() {
   return { ...terms, nonce: String(1_000_000 + Math.floor(Math.random() * 1_000_000_000)) };
@@ -25,15 +26,15 @@ function bindSnapshot(base, exactTerms) {
   const quant = scoringManifest();
   const id = deskDecisionId({ owner, vault, network: 'hedera:testnet', asset: 'saucerswap', action: 'reduction',
     terms: exactTerms, verifiedOperator: true, marketId: market.id, candidateId: candidate.id,
-    calldataHash: sha256(candidate.calldata.toLowerCase()), snapshotDigest: base.digest, quantSha: quant.sha256 });
+    calldataHash: sha256(candidate.calldata.toLowerCase()), snapshotDigest: base.digest,
+    quantSha: quant.sha256, expiresAt });
   return { id, candidate, quant, snapshot: { ...base, decisionId: id } };
 }
 
 function inputFor({ snapshot, candidate, exactTerms }) {
   return {
     owner, vault, network: 'hedera:testnet', asset: 'saucerswap', action: 'reduction', terms: exactTerms,
-    expiresAt: new Date((decisionAt + 3600) * 1000).toISOString(), scoreInput, market, snapshot, candidate,
-    coordination,
+    expiresAt, scoreInput, market, snapshot, candidate, coordination,
     mandate: { active: true, owner, vault, network: 'hedera:testnet', autoReduce: true,
       maxReductionBps: 6000, positionLiquidity: '5000000000', expiry: decisionAt + 7200 },
   };
@@ -61,6 +62,8 @@ test('two workers claim and journal one authorization into at most one chain act
     await prepareDeskDecisionStorage(pool);
     const exactTerms = uniqueTerms();
     const { id, snapshot, candidate } = bindSnapshot(evidenceSnapshot(), exactTerms);
+    await assert.rejects(createDeskDecision(pool, inputFor({ snapshot: null, candidate, exactTerms }), { verifiedOperator: true }),
+      /verified market and block-pinned snapshot/);
     const decision = await createDeskDecision(pool, inputFor({ snapshot, candidate, exactTerms }), { verifiedOperator: true });
     await approveDeskDecision(pool, { owner, id, termsHash: decision.termsHash,
       approval: { transactionId: '0.0.1@3.3', verified: true } });

@@ -129,6 +129,10 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
   assert(expiresAt && Number.isFinite(Date.parse(expiresAt)), 'An expiry is required');
   if (market) validateMarketConfig(market);
   checkSnapshot({ snapshot, owner, vault, network, market });
+  if (verifiedOperator) {
+    assert(snapshot && market?.id, 'A live operator decision requires the verified market and block-pinned snapshot');
+    assert(candidate && typeof candidate.id === 'string' && candidate.id, 'A live operator decision requires a scored candidate');
+  }
   if (snapshot) {
     assert(market && market.id, 'A verified market is required with a decision snapshot');
     assert(candidate && typeof candidate.id === 'string' && candidate.id, 'A scored candidate is required with a decision snapshot');
@@ -139,7 +143,7 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
   const id = deskDecisionId({ owner, vault, network, asset, action, terms: exactTerms, verifiedOperator,
     marketId: market?.id ?? null, candidateId: candidate?.id ?? null,
     calldataHash: candidate?.calldata ? sha256(candidate.calldata.toLowerCase()) : null,
-    snapshotDigest: snapshot?.digest ?? null, quantSha: quant.sha256 });
+    snapshotDigest: snapshot?.digest ?? null, quantSha: quant.sha256, expiresAt });
   if (snapshot) {
     assert(snapshot.decisionId === id, 'The snapshot decision ID does not match the exact decision');
   }
@@ -398,9 +402,11 @@ export function openDeskDecisionStore(connectionString) {
 }
 
 export const deskDecisionId = ({ owner, vault, network, asset, action, terms, verifiedOperator = false,
-  marketId = null, candidateId = null, calldataHash = null, snapshotDigest = null, quantSha = null }) =>
+  marketId = null, candidateId = null, calldataHash = null, snapshotDigest = null, quantSha = null,
+  expiresAt = null }) =>
   `desk:${sha256({ owner, vault, network, asset: asset ?? null, action, terms,
     ...(verifiedOperator ? { verifiedOperator } : {}),
     ...(marketId ? { marketId } : {}), ...(candidateId ? { candidateId } : {}),
     ...(calldataHash ? { calldataHash } : {}),
-    ...(snapshotDigest ? { snapshotDigest } : {}), ...(quantSha ? { quantSha } : {}) })}`;
+    ...(snapshotDigest ? { snapshotDigest } : {}), ...(quantSha ? { quantSha } : {}),
+    ...(expiresAt ? { expiresAt } : {}) })}`;

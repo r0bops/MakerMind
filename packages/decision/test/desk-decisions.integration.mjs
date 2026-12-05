@@ -110,6 +110,8 @@ test('a decision is idempotent for the same exact terms and cannot be re-bound',
     assert.equal(second.status, 'pending-approval');
     const changed = await createDeskDecision(pool, input(owner, { terms: { ...input(owner).terms, liquidity: '2999999999' } }));
     assert.notEqual(changed.id, first.id, 'Different exact terms create a different decision, not a re-bound approval');
+    const expired = await createDeskDecision(pool, input(owner, { expiresAt: new Date((now + 1800) * 1000).toISOString() }));
+    assert.notEqual(expired.id, first.id, 'A different expiry is a different decision ID');
   } finally {
     await pool.end();
   }
