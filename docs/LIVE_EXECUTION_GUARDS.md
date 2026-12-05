@@ -155,7 +155,9 @@ dashboard.
 
 Every success is checked against the vault, caller, exact calldata and one
 `PositionReduced` event, then reconciled to the serial, removed/remaining
-liquidity and collected amounts. A duplicate response, timeout or relay error
+liquidity and collected amounts. The decision panel shows those reconciled
+values only when the verified receipt contains them. A duplicate response,
+timeout or relay error
 after journaling is recorded as `submitted-unresolved`; the original
 transaction ID remains the only reconciliation key. A late success is accepted
 and never triggers a replacement.
@@ -185,8 +187,16 @@ offering a replacement.
 
 Playwright covers low HBAR, a changed quote, a relay rejection, a reload during
 Mirror lag and the exact fee fields passed to `eth_sendTransaction`. The trader
-wallet is separate from the LP owner. The live 0.5 mmrUSDC MetaMask receipt is
-still an owner/operator action; the browser test uses a simulated wallet.
+wallet is separate from the LP owner.
+
+The capped live trade is receipt
+[0xc3a43056…7ce0](https://hashscan.io/testnet/transaction/0xc3a43056a01819865bdb97b166feb0ac82e5b56019de5c747d3a3b74f7917ce0),
+block `43962483`: exactly `500000` mmrUSDC in, `487947` mmrUSD out, minimum
+`478188`. The detailed record is
+[hedera-trader-0.5-2026-12-05.json](evidence/hedera-trader-0.5-2026-12-05.json).
+The preview correctly returns `HOLD` for that receipt because it is older than
+the two-minute decision window; the receipt is the trader-flow proof, not a new
+actionable quote.
 
 ## Verification
 

@@ -23,6 +23,9 @@ function DecisionRow({ decision, owner }) {
       <div><dt>Approval</dt><dd>{decision.approval?.transactionId ? <a href={`https://hashscan.io/testnet/transaction/${decision.approval.transactionId}`} target="_blank" rel="noreferrer">Owner approval ↗</a> : 'not yet recorded'}</dd></div>
       <div><dt>Submission</dt><dd>{decision.submission?.transactionId ? short(decision.submission.transactionId) : decision.status === 'approved' ? 'waiting for the restricted executor' : '—'}</dd></div>
       <div><dt>Receipt</dt><dd>{decision.receipt?.transactionId ? <a href={`https://hashscan.io/testnet/transaction/${decision.receipt.transactionId}`} target="_blank" rel="noreferrer">{decision.receipt.status} ↗</a> : decision.expired ? 'expired' : 'not yet confirmed'}</dd></div>
+      {decision.receipt?.settlement && <div><dt>Settlement</dt><dd data-testid="decision-settlement">
+        serial {decision.receipt.settlement.serial} · removed {decision.receipt.settlement.removedLiquidity} liquidity · remaining {decision.receipt.settlement.remainingLiquidity} · collected {decision.receipt.settlement.collected.join(' / ')} base units
+      </dd></div>}
     </dl>
     {decision.proposal?.source === 'verified-testnet-operator' && ['pending-approval', 'approved'].includes(decision.status) && <div className="position-links">
       <a href={`/vault?decision=${encodeURIComponent(decision.id)}${owner ? `&owner=${encodeURIComponent(owner)}` : ''}${decision.vault ? `&vault=${encodeURIComponent(decision.vault)}` : ''}`} target="_blank" rel="noreferrer">
