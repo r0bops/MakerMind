@@ -15,17 +15,18 @@ const AGENT_AT = { Hub: HUB, Analyst: ring(126), Quant: ring(54), 'Risk Officer'
 const VENUE_AT = { saucerswap: [-9.6, 0, 3.2], robinhood: [-6.5, 0, 3.2], uniswap: [-3.4, 0, 3.2], vault: [-0.3, 0, 3.2] };
 const vec = (triple) => new THREE.Vector3(...triple);
 
-function build(container) {
+function build(container, operatorView) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x000000);
   container.prepend(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 200);
-  camera.position.set(-1.5, 6.3, 25.5);
+  const centerX = operatorView ? 1 : -1.5;
+  camera.position.set(centerX, 6.3, operatorView ? 32 : 25.5);
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(-1.5, 4.5, 0);
-  const VIEWS = { all: { from: new THREE.Vector3(-1.5, 6.3, 25.5), to: new THREE.Vector3(-1.5, 4.5, 0) },
+  controls.target.set(centerX, 4.5, 0);
+  const VIEWS = { all: { from: camera.position.clone(), to: controls.target.clone() },
     agents: { from: new THREE.Vector3(4.6, 6.6, 15.5), to: new THREE.Vector3(4.6, 6.2, 0) },
     venues: { from: new THREE.Vector3(-5, 4.6, 16), to: new THREE.Vector3(-5, 1.7, 3.2) } };
   let goal = VIEWS.all, settling = 0;
@@ -211,12 +212,12 @@ function build(container) {
   return api;
 }
 
-export default function Scene({ view, focus, children }) {
+export default function Scene({ view, focus, children, operatorView = false }) {
   const container = useRef(null);
   const api = useRef(null);
   useEffect(() => {
     try {
-      api.current = build(container.current);
+      api.current = build(container.current, operatorView);
     } catch (error) {
       if (!/WebGL/i.test(error.message)) throw error;
       container.current.classList.add('without-webgl');
@@ -225,7 +226,7 @@ export default function Scene({ view, focus, children }) {
     const observer = new ResizeObserver(() => api.current?.resize());
     observer.observe(container.current);
     return () => { observer.disconnect(); api.current?.dispose(); api.current = null; };
-  }, []);
+  }, [operatorView]);
   useEffect(() => { api.current?.update(view); });
   useEffect(() => { api.current?.focus(focus); }, [focus]);
   const flowKey = JSON.stringify(view.flow ?? null), capitalKey = JSON.stringify(view.capital ?? null);

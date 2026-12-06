@@ -1084,3 +1084,20 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .replay-agents { padding: 12px; max-height: 44vh; overflow-y: auto; font-size: .85rem; border-top: 1px solid #424946; }
 .replay-agents p { margin: 6px 0; }
 .replay-agents button { padding: 6px 10px; border-radius: 5px; border: 1px solid #59645e; color: inherit; background: #222924; cursor: pointer; }
+
+.operator-workspace .modes a { color: #adb4bb; padding: 6px 10px; text-decoration: none; white-space: nowrap; }
+.operator-workspace .modes a[aria-current] { color: #9ce4b9; background: #18261f; border-radius: 6px; }
+.operator-workspace .positioncard h1 { font-size: clamp(20px, 2.3vw, 32px); margin: 10px 0 16px; }
+.operator-workspace .positioncard a, .operator-workspace .hud a.setup { color: #9ce4b9; overflow-wrap: anywhere; }
+.operator-workspace .operator-worker { padding: 16px; display: grid; gap: 10px; border-top: 1px solid var(--line); }
+.operator-worker select { color: #eee; background: #16171a; border: 1px solid #34343c; border-radius: 6px; padding: 8px; }
+.operator-worker p { line-height: 1.5; }
+.operator-workspace .world { overflow: clip; }
+.operator-workspace .chartdock { justify-items: stretch; }
+.operator-workspace .chartdock nav { justify-self: start; }
+.operator-workspace .positioncard, .operator-workspace .operator-market { box-sizing: border-box; min-width: 0; padding: 16px; border: 1px solid #303039; border-radius: 12px; background: #0c0d10; }
+.operator-workspace .lp-overview { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; }
+.operator-workspace .operator-market label { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.operator-market select { color: inherit; background: #16171a; padding: 5px 8px; }
+.operator-workspace .operator-market p { color: #acadb5; line-height: 1.5; }
+.operator-fonts { --font-display: "Helvetica Neue", sans-serif; --font-text: Inter, sans-serif; --font-serif: Georgia, serif; --font-label: "Helvetica Neue", sans-serif; }

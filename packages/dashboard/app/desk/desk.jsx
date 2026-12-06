@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Scene, { VENUE_COLOR } from './scene';
+import { useMarketReading } from './market-reading';
 import { PriceChart } from './chart';
 import { FundedDesk, FundedPosition, SaucerswapPosition, fundedDeskSummary, fundedSummary, verifiedHoldings } from './position';
 import { ExposurePanel, ScoringPanel, ShiftPanel, SourceBadge, VaultPanel, VerifiedActivity } from './verified-panels';
@@ -65,40 +66,6 @@ function Chat({ title, sub, messages, chips, onSend, placeholder, children }) {
 }
 
 // ---------------------------------------------------------------- live
-
-function useMarketReading(enabled, assetId) {
-  const [market, setMarket] = useState(null);
-  const [error, setError] = useState(null);
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    let timer;
-    async function readMarket() {
-      try {
-        const response = await fetch('/api/desk/market?asset=' + assetId, { signal: controller.signal });
-        const body = await response.json();
-        if (!response.ok || body.asset !== assetId || !(body.price > 0) || !body.at || !body.closes?.length) {
-          throw new Error('Market reference unavailable');
-        }
-        if (!controller.signal.aborted) { setMarket(body); setError(null); }
-      } catch (reason) {
-        if (!controller.signal.aborted) setError('Market reference unavailable. Retrying in 30 seconds.');
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(readMarket, 30_000);
-      }
-    }
-    readMarket();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [enabled, assetId]);
-
-  if (market?.asset !== assetId) return { error };
-  const asset = assetOf(assetId);
-  const bucketMs = 180_000;
-  const end = (Math.floor(market.at / bucketMs) + 1) * bucketMs;
-  return { market, error, chart: { title: asset.chart, subtitle: market.source || asset.candles.source, points: market.closes,
-    domain: [end - 40 * bucketMs, end], bucketMs, digits: asset.digits, ranges: [], last: market.price,
-    timeLabel: time => new Date(time).toISOString().slice(11, 16) + ' UTC' } };
-}
 
 function useVerified(enabled, assetId) {
   const [snapshot, setSnapshot] = useState(null);
@@ -348,7 +315,7 @@ function BalanceLines({ balances }) {
   });
 }
 
-export default function Desk({ initialMode, initialScenario, initialAsset, initialView }) {
+export default function Desk({ initialMode, initialScenario, initialAsset, initialView, scaffoldReplay = false }) {
   const [mode, setModeState] = useState(typeof initialMode === 'string' && Object.hasOwn(MODES, initialMode) ? initialMode : 'live');
   const [worker, setWorker] = useState(null);
   const [vtab, setVtab] = useState(initialView === 'funded' ? 'desk' : Object.hasOwn(VERIFIED_TABS, initialView) ? initialView : initialMode === 'verified' ? 'position' : 'price');
@@ -457,8 +424,8 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
       {view.ready ? <Scene view={view} focus={focus === 'chart' ? null : focus}>
         {AGENTS.map((agent) => { const speaking = view.active === agent.id || (view.pending && agent.id === 'Owner'); const to = view.flow?.from === agent.id ? view.flow.to : null;
           const actor = agent.id === 'Quant' ? 'Quant engine' : agent.id;
-          const Tag = actor === 'Owner' ? 'div' : 'button';
-          return <Tag key={agent.id} {...(actor === 'Owner' ? {} : { type: 'button', 'aria-label': actor + ' worker log', 'aria-haspopup': 'dialog', onClick: () => setWorker(actor) })} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
+          const Tag = actor === 'Owner' || scaffoldReplay ? 'div' : 'button';
+          return <Tag key={agent.id} {...(Tag === 'div' ? {} : { type: 'button', 'aria-label': actor + ' worker log', 'aria-haspopup': 'dialog', onClick: () => setWorker(actor) })} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
             <b>{agent.label}</b><small>{agent.role}</small>
             {speaking && view.latest[agent.id] && <p>{to && <i>to {to === 'all' ? 'everyone' : to === 'Owner' ? 'you' : to}</i>}{view.latest[agent.id]}</p>}</Tag>; })}
         <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>{view.verified ? `${view.hubMessages ?? 0} verified events` : 'message record'}</small></div>
@@ -477,13 +444,13 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
 
       <header ref={headerRef} className="hud top">
         <Logo size={24} />
-        <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
+        <nav className="modes" aria-label="Mode">{scaffoldReplay && <a className="setup" href="/desk">My desk</a>}{Object.entries(MODES).filter(([id]) => !scaffoldReplay || id !== 'live').map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
         <div className="event"><span className={'flag ' + (mode === 'live' ? 'verified' : 'rec')}>{config.tag}</span>{mode === 'live' ? <select className="asset" value={assetId} onChange={(event) => chooseAsset(event.target.value)} aria-label="Asset">{Object.values(ASSETS).map((item) => <option key={item.id} value={item.id}>{item.pair}</option>)}</select> : <b>{config.title}</b>}<small>{config.sub}</small></div>
-        <select className="setup worker-picker" aria-label="Open worker log" value="" onChange={event => setWorker(event.target.value)}>
+        {!scaffoldReplay && <><select className="setup worker-picker" aria-label="Open worker log" value="" onChange={event => setWorker(event.target.value)}>
           <option value="" disabled>Worker logs</option>
           {AGENTS.filter(agent => agent.id !== 'Owner').map(agent => <option key={agent.id} value={agent.id === 'Quant' ? 'Quant engine' : agent.id}>{agent.label}</option>)}
         </select>
-        <OwnerLink className="setup" vault={view.snapshot?.vault}>Vault</OwnerLink>
+        <OwnerLink className="setup" vault={view.snapshot?.vault}>Vault</OwnerLink></>}
         <PoweredByHedera />
       </header>
 
@@ -523,8 +490,8 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
 
       <footer ref={footerRef} className="hud bottom">
         <div className="scenario-volatility">
-          <ScenarioPicker value={mode !== 'live' ? mode : marketCase ?? (pressureBps != null ? 'buy' : '')}
-            onChange={chooseScenario} autoFocus={initialView === 'scenarios'} />
+          {!scaffoldReplay && <ScenarioPicker value={mode !== 'live' ? mode : marketCase ?? (pressureBps != null ? 'buy' : '')}
+            onChange={chooseScenario} autoFocus={initialView === 'scenarios'} />}
           {mode === 'live' && <span className="dial">
             {marketCase ? 'Modeled hourly volatility' : 'Hourly volatility'} <b>{Number.isFinite(hourlyVol) ? pct(hourlyVol, 2) : '—'}</b>
           </span>}
@@ -555,7 +522,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
         <b>Agent decisions · recorded replay</b>
         {['Analyst', 'Quant', 'Risk Officer', 'Executor'].map(role => <p key={role}><strong>{role}</strong> · {back.latest[role] ?? 'No event yet at this time.'}</p>)}
         {back.nextIndex >= 0 && <button type="button" onClick={() => back.setIndex(back.nextIndex)}>Next agent decision</button>}
-        <ScenarioReview input={back.reviewInput} onReview={() => back.send('pause')} />
+        {!scaffoldReplay && <ScenarioReview input={back.reviewInput} onReview={() => back.send('pause')} />}
       </div>}
     </Chat>}
   </main>;

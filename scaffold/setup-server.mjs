@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { fork } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -70,7 +72,7 @@ async function agentSettings(profile, error = '', submitted = profile) {
   <small>The deterministic Quant replay deducts this fee for each simulated exit.</small>
   <p class="hint">Executor disabled. Live transactions require a separate vault mandate and owner authorization.</p>
   ${error ? '<p role="alert">' + escape(error) + '</p>' : ''}
-  <button type="submit">Save agents and open desk →</button><a href="/">Wallet setup</a></form></main></body></html>`;
+  <button type="submit">Save agents and open desk →</button>${profile.desk ? '<a href="/desk">Return to my desk</a>' : ''}<a href="/">Wallet setup</a></form></main></body></html>`;
 }
 
 function page(profile = {}, message = '', failed = false) {
@@ -81,7 +83,7 @@ ${sampleButton()}
 <img class="art" src="/depth.webp" alt="" width="1200" height="800">
 </section>
 <form method="post" action="/profile" aria-labelledby="settings">
-<h2 id="settings">Operator setup</h2>${profile.owner ? '<a href="/agents">Configure saved wallets →</a>' : ''}<p class="hint">Choose your accounts, then configure the agents for your desk.</p>
+<h2 id="settings">Operator setup</h2>${profile.desk ? '<a href="/desk">Open my desk →</a>' : profile.owner ? '<a href="/agents">Configure saved wallets →</a>' : ''}<p class="hint">Choose your accounts, then configure the agents for your desk.</p>
 <div class="row" role="group" aria-labelledby="network-label">
 <div><strong id="network-label">Network</strong><small>Where your agent reads market data.</small></div>
 <div class="networks">
@@ -197,26 +199,50 @@ ${testnet ? '<p role="status" id="funding-status">After funding, check the accou
 ${testnet ? '<p>If the faucet cannot verify eligibility, <a href="https://portal.hedera.com/register/" target="_blank" rel="noreferrer">create a separate testnet account on Hedera</a>, then select Edit setup and enter its public 0.0.… ID under Agent account.</p>' : ''}
 <a href="/">Edit setup</a></section></main></body></html>`;
   }
-  const personal = run === deskRun;
   const content = pending
     ? '<p role="status">' + (run.accountsOnly ? 'Checking your Hedera accounts…' : 'Reading the Hedera accounts and running your agent…') + '</p>'
     : result
       ? run.accountsOnly ? '<p>Wallet check complete. Choose your Analyst, Risk Officer and desk settings next.</p>' : '<h2>' + escape(result.proposal.action) + '</h2><p>' + escape(result.proposal.reason) + '</p>'
       : '<p role="alert">' + escape(run.error) + '</p>';
-  return documentStart(personal ? 'Operator desk' : run.accountsOnly ? 'Wallet check' : 'Agent recommendation', { refresh: pending }) + `<main class="result-page">
+  return documentStart(run.accountsOnly ? 'Wallet check' : 'Agent recommendation', { refresh: pending }) + `<main class="result-page">
 <section aria-labelledby="run-title"><p class="notice">${run.sample ? 'Public read-only example' : 'Setup saved'} · Hedera ${escape(profile.network)}</p>
-<h1 id="run-title">${personal ? 'Operator desk' : run.accountsOnly ? 'Wallet check' : pending ? 'Running your agent' : result ? 'Agent recommendation' : 'Agent run stopped'}</h1>
-<div class="run-result">${personal ? '<strong>Analyst</strong>' : ''}${content}</div>
-${personal && result?.risk ? '<h2>Risk Officer · ' + escape(result.risk.verdict) + '</h2><p>' + escape(result.risk.reason) + '</p>' : ''}
+<h1 id="run-title">${run.accountsOnly ? 'Wallet check' : pending ? 'Running your agent' : result ? 'Agent recommendation' : 'Agent run stopped'}</h1>
+<div class="run-result">${content}</div>
 <dl><dt>${run.sample ? 'Public example account' : 'Owner'}</dt><dd>${escape(result?.owner ?? profile.owner)}</dd>
 ${result ? '<dt>Owner balance</dt><dd>' + escape(formatHbar(result.ownerBalanceTinybar)) + ' ℏ</dd>' : ''}
 <dt>Agent account</dt><dd>${escape(result?.agent ?? (profile.agentAccount ? profile.agentAccount + (result ? ' · awaiting activation' : '') : 'Read-only · no account needed'))}</dd>
 ${result?.agentBalanceTinybar != null ? '<dt>Agent balance</dt><dd>' + escape(formatHbar(result.agentBalanceTinybar)) + ' ℏ · <a href="https://hashscan.io/' + escape(profile.network) + '/account/' + escape(result.agent) + '" target="_blank" rel="noreferrer">Verify account ↗</a></dd>' : ''}</dl>
 ${result && !result.agent && profile.agentAccount ? '<details><summary>Optional testnet funding</summary><a href="https://portal.hedera.com/faucet?address=' + encodeURIComponent(profile.agentAccount) + '" target="_blank" rel="noreferrer">Open Hedera faucet with agent address ↗</a></details>' : ''}
 ${run.accountsOnly && result ? '<p><a class="next-example" href="/agents">Configure agents →</a></p>' : ''}
-${personal ? '<dl><dt>Analyst</dt><dd>' + escape(profile.module === modelModule ? findModel(profile.desk.analystModel ?? 'jev')?.label : profile.module) + '</dd><dt>Risk policy</dt><dd>' + escape(profile.desk.riskModule === modelModule ? findModel(profile.desk.riskModel ?? 'gemini')?.label : profile.desk.riskModule || 'Built-in owner review') + '</dd><dt>HBAR reserve</dt><dd>' + escape(profile.desk.reserveHbar) + ' ℏ</dd><dt>Executor</dt><dd>Disabled · read-only desk</dd></dl><a href="/agents">Edit agents and settings</a>' : ''}
 ${result && !run.accountsOnly ? '<p><a class="next-example" href="/runs/' + run.id + '/replay">Run LP decision replay →</a></p><small>Explore the March 2023 USDC depeg with simulated liquidity.</small>' : ''}
 <a href="/">${run.error ? 'Review setup and retry' : 'Back to setup'}</a></section></main></body></html>`;
+}
+
+// Load the website only when a configured operator enters the desk.
+let dashboard;
+async function serveDesk(request, response) {
+  if (!dashboard) {
+    const project = new URL('../packages/dashboard/', import.meta.url);
+    const next = createRequire(new URL('package.json', project))('next');
+    process.env.MAKERMIND_SCAFFOLD_DESK = '1';
+    const app = next({ dev: true, webpack: true, dir: fileURLToPath(project), hostname: '127.0.0.1', port, httpServer: server });
+    dashboard = app.prepare().then(() => app.getRequestHandler()).catch(error => { dashboard = null; throw error; });
+  }
+  return (await dashboard)(request, response);
+}
+
+function operatorState(profile, run) {
+  const { desk } = profile;
+  return {
+    network: profile.network, owner: profile.owner, agent: profile.agentAccount,
+    analyst: profile.module === example ? 'Rule-based position check' : profile.module === modelModule ? findModel(desk.analystModel ?? 'jev')?.label : 'Custom Analyst',
+    reviewer: !desk.riskModule ? 'Rule-based reserve and owner review' : desk.riskModule === modelModule ? findModel(desk.riskModel ?? 'gemini')?.label : 'Custom Risk Officer',
+    reserve: desk.reserveHbar, custody: desk.custodyAccount, fee: desk.replayFeeUsd,
+    pending: Boolean(run?.pending), error: run?.error, result: run?.result,
+    funding: run?.needsFundingCheck ? '/runs/' + run.id : null,
+    replay: run?.result?.proposal ? '/runs/' + run.id + '/replay' : null,
+    revision: revision(profile),
+  };
 }
 
 const server = createServer(async (request, response) => {
@@ -228,12 +254,20 @@ const server = createServer(async (request, response) => {
   if (request.headers.host !== host) return send(403, 'text/plain', 'Open ' + origin);
   try {
     const redirect = location => { response.writeHead(303, { Location: location, 'Cache-Control': 'no-store' }); response.end(); };
-    if (request.method === 'GET' && ['/agents', '/desk'].includes(request.url)) {
+    const pathname = request.url.split('?')[0];
+    if (request.method === 'GET' && ['/agents', '/desk', '/operator-state'].includes(pathname)) {
       const profile = await readProfile();
       if (!profile) return redirect('/');
-      if (request.url === '/agents') return send(200, 'text/html; charset=utf-8', await agentSettings(profile));
-      if (!deskRun || revision(profile) !== revision(deskRun.profile)) return redirect('/agents');
-      return send(200, 'text/html; charset=utf-8', recommendationPage(deskRun));
+      if (pathname === '/agents') return send(200, 'text/html; charset=utf-8', await agentSettings(profile));
+      if (!profile.desk) return redirect('/agents');
+      if (pathname === '/desk') return await serveDesk(request, response);
+      const run = deskRun && revision(profile) === revision(deskRun.profile) ? deskRun : null;
+      return send(200, 'application/json', JSON.stringify(operatorState(profile, run)));
+    }
+    if (request.method === 'GET' && (pathname === '/api/desk/market' || /^\/_next\/static\/[\w./%~-]+$/.test(pathname) ||
+        /^\/logos\/[\w.-]+$/.test(pathname) || /^\/backtests\/(depeg|hims)\.json$/.test(pathname))) {
+      if (decodeURIComponent(pathname).split('/').includes('..')) return send(404, 'text/plain', 'Page not found.');
+      return await serveDesk(request, response);
     }
     if (request.method === 'GET' && request.url.startsWith('/runs/')) {
       const replay = [latestRun, deskRun].find(run => run?.result?.proposal && request.url === '/runs/' + run.id + '/replay');
@@ -241,6 +275,7 @@ const server = createServer(async (request, response) => {
         return send(200, 'text/html; charset=utf-8', await replayPage(replay));
       }
       if (latestRun && request.url === '/runs/' + latestRun.id) {
+        if (latestRun === deskRun && !deskRun.needsFundingCheck) return redirect('/desk');
         return send(200, 'text/html; charset=utf-8', recommendationPage(latestRun));
       }
       return send(404, 'text/html; charset=utf-8', page(await readProfile() ?? {}, 'This run is no longer available. Start a new run below.'));
@@ -261,7 +296,7 @@ const server = createServer(async (request, response) => {
     }
     const sample = request.url === '/example';
     const resume = latestRun && request.url === '/runs/' + latestRun.id + '/resume';
-    if (request.method !== 'POST' || (!['/agents','/profile'].includes(request.url) && !resume && !sample)) return send(404, 'text/plain', 'Page not found.');
+    if (request.method !== 'POST' || (!['/desk/refresh','/agents','/profile'].includes(request.url) && !resume && !sample)) return send(404, 'text/plain', 'Page not found.');
     if (request.headers.origin !== origin || request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
       return send(403, 'text/plain', 'Save the form from ' + origin);
     }
@@ -293,6 +328,12 @@ const server = createServer(async (request, response) => {
     saving = true;
     try {
       const previous = await readProfile();
+      if (request.url === '/desk/refresh') {
+        if (!previous?.desk) return redirect('/agents');
+        if (form.get('revision') !== revision(previous)) return redirect('/desk');
+        deskRun = startRecommendation(previous);
+        return redirect('/desk');
+      }
       if (request.url === '/agents') {
         if (!previous) return redirect('/');
         if (form.get('revision') !== revision(previous)) return send(409, 'text/html; charset=utf-8', await agentSettings(previous, 'Wallet or settings changed. Review this profile before saving.'));
