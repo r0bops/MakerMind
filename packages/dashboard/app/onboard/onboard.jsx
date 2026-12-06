@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { GUARDRAILS, VENUES } from '../../lib/desk-engine';
 import { EXAMPLE_RULES, applyRule, describeRules, saveSetup } from '../../lib/intent';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
+import DeskSetup from './setup';
 
 const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3' };
 const ASSETS = [
@@ -61,27 +62,12 @@ function launchSimulation(config) {
   window.location.href = `/desk?scenario=quiet&asset=${config.asset}`;
 }
 
+// The seven-step desk setup is the default. The Scaffold HBAR template keeps its own walkthrough with the team's demo wallet.
 export default function Onboard({ providedWallet = null, quantHash = null, quantCommit = null }) {
-  const [savedWallet, setSavedWallet] = useState(false);
-  useEffect(() => {
-    try { setSavedWallet(!!localStorage.getItem('makermind.judge.last')); } catch { /* Storage is optional for the demo. */ }
-  }, []);
+  if (!providedWallet) return <DeskSetup quantHash={quantHash} />;
   return <main className={`onboard ${fonts}`}>
     <header><Logo size={22} /><PoweredByHedera /></header>
-    {providedWallet
-      ? <TemplateWalkthrough providedWallet={providedWallet} quantHash={quantHash} quantCommit={quantCommit} />
-      : <section className="desk-entry" aria-labelledby="desk-entry-title">
-        <h1 id="desk-entry-title">Choose your wallet</h1>
-        <div className="entry-funded">
-          <div><h2>Demo wallet</h2><p>Explore the team’s funded testnet positions and agent activity.</p></div>
-          <a className="entry-primary" href="/desk?view=funded">Use demo wallet</a>
-        </div>
-        <div className="entry-simulation">
-          <div><h2>Personal wallet</h2><p>Create a funded testnet wallet and set up your own LP vault.</p></div>
-          <div className="entry-actions"><a className="entry-secondary" href="/desk/wallet?new=1">Create a new wallet</a>
-            {savedWallet && <a className="entry-vault" href="/desk/wallet">Open saved wallet</a>}</div>
-        </div>
-      </section>}
+    <TemplateWalkthrough providedWallet={providedWallet} quantHash={quantHash} quantCommit={quantCommit} />
   </main>;
 }
 

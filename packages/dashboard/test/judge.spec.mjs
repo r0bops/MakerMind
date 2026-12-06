@@ -57,9 +57,7 @@ test('anyone can create a funded wallet and reopen its saved case', async ({ pag
     await route.fulfill({ json: Array.isArray(body) ? body.map(respond) : respond(body) });
   });
   async function create() {
-    await page.goto('/');
-    await page.getByRole('link', { name: 'Open your desk' }).click();
-    await page.getByRole('link', { name: 'Create a new wallet' }).click();
+    await page.goto('/desk/wallet?new=1');
     await expect(page.getByLabel(/invitation/i)).toHaveCount(0);
     await page.getByLabel('Choose a wallet password').fill('test-password-for-this-browser');
     await page.getByRole('button', { name: 'Create and fund my testnet wallet' }).click();
@@ -131,8 +129,7 @@ test('anyone can create a funded wallet and reopen its saved case', async ({ pag
   await page.getByRole('button', { name: 'Price whipsaw' }).click();
   await expect(page.getByRole('heading', { name: 'Agent decisions' })).toBeVisible();
   await page.getByRole('button', { name: 'Lock wallet' }).click();
-  await page.goto('/onboard');
-  await page.getByRole('link', { name: 'Open saved wallet' }).click();
+  await page.goto('/desk/wallet');
   await page.getByLabel('Wallet password', { exact: true }).fill('test-password-for-this-browser');
   await page.getByRole('button', { name: 'Unlock my wallet' }).click();
   await page.getByRole('button', { name: 'Price whipsaw' }).click();

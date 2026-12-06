@@ -22,7 +22,7 @@ import { dedupeActivity, eventMessage, paymentSpend, validActivityEvent } from '
 import { VENUES } from '../../lib/desk-engine';
 
 const VERIFIED_TABS = { price: 'Market price', 'live-decision': 'Live decision', position: 'Uniswap position', saucerswap: 'SaucerSwap', desk: 'Funded desk', activity: 'Activity',
-  exposure: 'Exposure', shift: 'Venue shift', vault: 'Owner / vault', decision: 'Decision', code: 'Quant code' };
+  exposure: 'Exposure', shift: 'Venue shift', decision: 'Decision', code: 'Quant code' };
 
 const MODES = {
   live: { short: 'Live', sub: 'Funded testnet positions', tag: 'VERIFIED' },
@@ -215,11 +215,11 @@ function useVerified(enabled, assetId) {
     const text = raw.toLowerCase();
     const reply = (message) => setMessages((current) => [...current, { id: `${Date.now()}-${current.length}`, actor: 'Desk', time: clock(Date.now()), text: message }].slice(-200));
     setMessages((current) => [...current, { id: `${Date.now()}-${current.length}`, actor: 'Owner', time: clock(Date.now()), text: raw, mine: true }].slice(-200));
-    if (/^(pause|stop)\b/.test(text)) { setPaused(true); return reply('Visual playback paused. This does not revoke execution on the vault; use the Vault controls for that.'); }
+    if (/^(pause|stop)\b/.test(text)) { setPaused(true); return reply('Visual playback paused. The agents keep their permissions; pausing only stops the animation.'); }
     if (/^(resume|play)\b/.test(text)) { setPaused(false); return reply('Visual playback resumed.'); }
     if (/refresh|reload/.test(text)) { setRefreshKey((value) => value + 1); return reply('Refreshing the verified snapshot. Existing receipts keep their original timestamps.'); }
-    if (/revoke|withdraw|vault/.test(text)) return reply('Vault execution and withdrawal are owner-signed actions in the Vault controls. Pausing this playback cannot move or revoke capital.');
-    return reply('The verified view reads public testnet state. Try "pause" (playback), "resume", "refresh", or open the Vault controls.');
+    if (/revoke|withdraw/.test(text)) return reply('Revoking the executor and withdrawing are actions only the owner can sign. Pausing this playback cannot move or revoke capital.');
+    return reply('The verified view reads public testnet state. Try "pause" (playback), "resume" or "refresh".');
   };
 
   if (!enabled) return { ready: false, send, messages, events };
@@ -483,7 +483,6 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
           <option value="" disabled>Worker logs</option>
           {AGENTS.filter(agent => agent.id !== 'Owner').map(agent => <option key={agent.id} value={agent.id === 'Quant' ? 'Quant engine' : agent.id}>{agent.label}</option>)}
         </select>
-        <OwnerLink className="setup" vault={view.snapshot?.vault}>Vault</OwnerLink>
         <PoweredByHedera />
       </header>
 
@@ -536,7 +535,6 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
           <span className="stat live"><i className="livedot" aria-hidden="true" />Verified testnet <b>{view.position?.network?.name ?? 'Robinhood Chain'}</b> · {view.position?.asOf?.block ? `block ${view.position.asOf.block}` : 'position read unavailable'} · observed {view.observedAt ? stamp(view.observedAt) : 'unavailable'}</span>
           <span className={'stat ' + (view.status === 'verified position' ? '' : 'loss')}>Owner <b>{view.snapshot?.owner ?? 'not read'}</b> · vault <b>{view.snapshot?.vault ?? 'not read'}</b> · <SourceBadge descriptor={view.source?.chain} label={view.status} /></span>
           <button type="button" className="play" onClick={() => view.setPaused(!view.paused)} data-testid="playback-toggle">{view.paused ? 'Resume playback' : 'Pause playback'}</button>
-          <OwnerLink className="stat" vault={view.snapshot?.vault}>Vault controls · revoke execution</OwnerLink>
         </> : <>
           <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>
           <input className="scrub" type="range" min="0" max={back.length - 1} value={back.index} onChange={(event) => back.setIndex(Number(event.target.value))} aria-label="Timeline" />
@@ -548,9 +546,9 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
     {pressureBps != null ? <BuyPressure key={buySelection} initialBps={pressureBps} baseline={baseline} setBaseline={setBaseline}
       quote={pressureQuote} setQuote={setPressureQuote} onReset={resetShock} trade={pressureTrade} /> : marketCase ? (session ? <ScenarioDesk session={session} update={setSession} assetSymbol={assetOf(assetId).symbol} /> :
         <section className="scenario-workspace"><p role="status">{reference.error || 'Waiting for an opening price from the selected asset’s feed.'}</p></section>) :
-    <Chat title="MakerMind desk" sub={view.verified ? 'Verified testnet view: the position, activity, exposure and venue shift come from public reads. Playback can pause; only the owner can revoke execution on the vault.' : 'A recorded run. The agents replay the decisions they made on this event. Type play, pause or 2×.'}
+    <Chat title="MakerMind desk" sub={view.verified ? 'Verified testnet view: the position, activity, exposure and venue shift come from public reads. Playback can pause; only the owner can revoke execution.' : 'A recorded run. The agents replay the decisions they made on this event. Type play, pause or 2×.'}
       messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send ?? (() => {})}
-      placeholder={view.verified ? 'pause · resume · refresh · vault' : 'play · pause · 2×'}>
+      placeholder={view.verified ? 'pause · resume · refresh' : 'play · pause · 2×'}>
       {mode !== 'live' && back.ready && <div className="replay-agents">
         <b>Agent decisions · recorded replay</b>
         {['Analyst', 'Quant', 'Risk Officer', 'Executor'].map(role => <p key={role}><strong>{role}</strong> · {back.latest[role] ?? 'No event yet at this time.'}</p>)}

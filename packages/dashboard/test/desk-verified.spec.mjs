@@ -100,9 +100,9 @@ test('funding entry shows the Sepolia LP alongside the other funded positions wi
     if (path.startsWith('/api/')) requests.push({ method: request.method(), path });
   });
   await page.goto('/onboard');
-  await expect(page.getByRole('heading', { name: 'Choose your wallet' })).toBeVisible();
-  await expect(page.getByRole('slider')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Use demo wallet' }).click();
+  await expect(page.getByRole('heading', { name: 'How much capital?' })).toBeVisible();
+  await expect(page.getByRole('slider')).toHaveCount(1);
+  await page.goto('/desk?view=funded');
   await expect(page.getByRole('tab', { name: 'Funded desk', selected: true })).toBeVisible();
   await expect(page.getByTestId('funded-desk')).toContainText('Robinhood Chain testnet');
   await expect(page.getByTestId('funded-desk')).toContainText('SaucerSwap');
@@ -183,7 +183,7 @@ test('the template walkthrough connects a demo wallet and launches the configure
 test('the desk offers scenarios directly and old setup links open the scenario picker', async ({ page }) => {
   await mockVerified(page);
   await page.goto('/desk');
-  await expect(page.getByRole('link', { name: 'Vault', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Vault', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Setup', exact: true })).toHaveCount(0);
   await page.goto('/onboard?flow=simulation');
   await expect(page).toHaveURL(/\/desk\?view=scenarios$/);
@@ -321,7 +321,7 @@ test('pausing playback does not revoke the vault and a stale block keeps its tim
   await expect(page.getByTestId('position-cache')).toContainText('originally read');
   await page.getByTestId('playback-toggle').click();
   await expect(page.getByTestId('playback-toggle')).toHaveText('Resume playback');
-  await expect(page.getByRole('link', { name: /Vault controls/ })).toHaveAttribute('href', /\/desk\?.*manage=vault/);
+  await expect(page.getByRole('link', { name: /Vault controls/ })).toHaveCount(0);
   await expect(page.getByTestId('funded-position')).toContainText('NFT #1103185');
 });
 
