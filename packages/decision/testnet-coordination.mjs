@@ -1,3 +1,5 @@
+import { historicalProvisionReceipt } from './testnet-provision-receipt.mjs';
+import { provisionDeskProfiles } from './testnet-identity.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { AccountCreateTransaction, Client, Hbar, KeyList, PrivateKey, TopicCreateTransaction,
   TopicMessageSubmitTransaction, TransactionReceiptQuery } from '@hiero-ledger/sdk';
@@ -23,6 +25,10 @@ async function send(client, prefix, name, tx) {
     return tx.transactionId.toString();
   });
   if (fresh) await tx.execute(client);
+  else {
+    const receipt = await historicalProvisionReceipt(txId, client.operatorAccountId.toString(), tx);
+    if (receipt) return receipt;
+  }
   return new TransactionReceiptQuery().setTransactionId(txId).execute(client);
 }
 
@@ -51,17 +57,45 @@ async function submit(prefix, name, actor, topic, fields, memo) {
 async function main(prefix, args) {
   if (!prefix) throw new Error('Use testnet-coordination.mjs <local-journal-prefix>');
   let desk;
+  const withProfiles = args[0] === '--desk' && args.length === 4 && args[3] === '--with-profiles';
+  if (withProfiles) args = args.slice(0, 3);
+  async function finish(manifest) {
+    if (manifest.network !== desk.network || manifest.owner !== desk.owner || manifest.vault !== desk.vault) {
+      throw new Error('Connection manifest belongs to a different desk');
+    }
+    if (withProfiles) {
+      const report = await provisionDeskProfiles(prefix, manifest);
+      const saved = localRecord(prefix + '.profiles.json', () => report).value;
+      if (canonical(saved) !== canonical(report)) throw new Error('Saved role identities differ from the verified profiles');
+      console.log(canonical(report));
+    } else {
+      console.log(canonical(manifest));
+    }
+  }
   if (args.length) {
     const [mode, owner, vault] = args;
     if (args.length !== 3 || mode !== '--desk' || ![owner, vault].every(value => /^0\.0\.[1-9]\d*$/.test(value)) || owner === vault) {
       throw new Error('Use <new-journal-prefix> --desk <owner-account-id> <vault-contract-id>');
     }
-    if (!existsSync(prefix + '.desk.json') && ['analyst-secret', 'risk-secret', 'veto-plan'].some(name => existsSync(prefix + '.' + name + '.json'))) {
+    if (!existsSync(prefix + '.desk.json') && ['analyst-secret', 'risk-secret', 'veto-plan', 'connection', 'desk-connection', 'profiles'].some(name => existsSync(prefix + '.' + name + '.json'))) {
       throw new Error('Use a fresh journal prefix for a dedicated desk');
     }
     desk = { network: 'hedera:testnet', owner, vault };
     const scope = localRecord(prefix + '.desk.json', () => desk).value;
     if (canonical(desk) !== canonical(scope)) throw new Error('This journal already belongs to a different desk');
+  }
+  if (desk) {
+    // The older .connection.json usually holds the HCS creation transaction
+    // ID. Only an object is a previously exported public connection.
+    const manifestFile = [prefix + '.desk-connection.json', prefix + '.connection.json'].find(existsSync);
+    if (manifestFile) {
+      const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+      if (typeof manifest !== 'string' || manifestFile.endsWith('.desk-connection.json')) {
+        if (process.env.HEDERA_NETWORK !== 'testnet') throw new Error('Select HEDERA_NETWORK=testnet to resume a desk');
+        if (!withProfiles) await verifyConnection(manifest.coordination);
+        return finish(manifest);
+      }
+    }
   }
   if (!desk && existsSync(prefix + '.desk.json')) throw new Error('Resume the dedicated journal with its original --desk owner and vault');
   const id = process.env.HEDERA_TESTNET_OPERATOR_ID;
@@ -103,10 +137,9 @@ async function main(prefix, args) {
     if (desk) {
       await verifyConnection(coordination);
       const manifest = { ...desk, coordination };
-      const saved = localRecord(prefix + '.connection.json', () => manifest).value;
+      const saved = localRecord(prefix + '.desk-connection.json', () => manifest).value;
       if (canonical(saved) !== canonical(manifest)) throw new Error('Journal connection differs from the registered pair');
-      console.log(canonical(manifest));
-      return;
+      return await finish(saved);
     }
     const { value: plan } = localRecord(`${prefix}.veto-plan.json`, () => {
       const prior = JSON.parse(readFileSync(new URL('./fixtures/hedera-decision-run.json', import.meta.url), 'utf8'));

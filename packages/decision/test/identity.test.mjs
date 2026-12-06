@@ -1,7 +1,13 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PrivateKey } from '@hiero-ledger/sdk';
 import { topicMessages } from '../coordination.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { agentProfile, agentUaid, decodeProfile, executorUaid, profileChunk, resolveExecutorUaid } from '../testnet-identity.mjs';
+import { agentProfile, agentUaid, decodeProfile, executorUaid, profileChunk, provisionDeskProfiles, resolveExecutorUaid } from '../testnet-identity.mjs';
 
 const account = '0.0.11719995';
 const key = '03bd4badb1bbab14a7a845e9a227383ca373ff15be99ed16e956480ea800582d64';
@@ -51,4 +57,67 @@ test('profile history includes later topic pages and rejects a stalled cursor', 
   assert.equal((await topicMessages(connection, lookup)).at(-1).sequence_number, 101);
   assert.equal(pages.length, 2);
   await assert.rejects(topicMessages(connection, async () => ({ messages: [], links: { next: 'another page' } })), /did not advance/);
+});
+
+test('dedicated provisioning verifies both roles before spending and resumes only the missing profile', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mm-profiles-')), prefix = join(dir, 'desk');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const coordination = { topic: '0.0.10', analyst: '0.0.11', risk: '0.0.12' };
+  const manifest = { network: 'hedera:testnet', owner: '0.0.1', vault: '0.0.2', coordination };
+  const keys = {}, accounts = {}, reports = {}, published = [];
+  for (const [index, role] of ['analyst', 'risk'].entries()) {
+    const key = PrivateKey.generateECDSA();
+    keys[role] = key;
+    const account = coordination[role];
+    accounts['accounts/' + account] = { account, deleted: false, memo: '', key: { _type: 'ECDSA_SECP256K1', key: key.publicKey.toStringRaw() } };
+    reports[role] = { account, uaid: agentUaid(account, key.publicKey.toStringRaw()), profileTopic: '0.0.' + (20 + index) };
+    writeFileSync(prefix + '.' + role + '-secret.json', JSON.stringify(key.toStringRaw()));
+  }
+  const services = {
+    checkConnection: async value => assert.equal(value, coordination),
+    accountRead: async path => accounts[path],
+    publish: async (role, path, connection, key) => {
+      assert.equal(path, prefix + '.profile');
+      assert.equal(connection, coordination);
+      assert.equal(key.toStringRaw(), keys[role].toStringRaw());
+      published.push(role);
+      accounts['accounts/' + coordination[role]].memo = 'hcs-11:hcs://1/' + reports[role].profileTopic;
+      return reports[role];
+    },
+    verify: async (uaid, connection) => {
+      assert.equal(connection, coordination);
+      return Object.values(reports).find(report => report.uaid === uaid);
+    },
+  };
+  const riskSecret = prefix + '.risk-secret.json';
+  writeFileSync(riskSecret, JSON.stringify(keys.analyst.toStringRaw()));
+  await assert.rejects(provisionDeskProfiles(prefix, manifest, services), /differs from the registered risk/);
+  assert.deepEqual(published, []);
+  writeFileSync(riskSecret, JSON.stringify(keys.risk.toStringRaw()));
+  await assert.rejects(provisionDeskProfiles(prefix, manifest, { ...services, publish: async (...args) => {
+    if (args[0] === 'risk') throw new Error('interrupted');
+    return services.publish(...args);
+  } }), /interrupted/);
+  rmSync(prefix + '.analyst-secret.json');
+  const result = await provisionDeskProfiles(prefix, manifest, services);
+  assert.deepEqual(published, ['analyst', 'risk']);
+  assert.deepEqual(result, { network: manifest.network, owner: manifest.owner, vault: manifest.vault, connectionTopic: coordination.topic, profiles: reports });
+  rmSync(riskSecret);
+  assert.deepEqual(await provisionDeskProfiles(prefix, manifest, services), result);
+  assert.deepEqual(published, ['analyst', 'risk']);
+});
+
+test('a saved connection transaction ID is never consumed as the public desk manifest', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mm-connection-journal-')), prefix = join(dir, 'desk');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const scope = { owner: '0.0.11', vault: '0.0.22', network: 'hedera:testnet' };
+  const txId = '0.0.33@1796527941.848384458';
+  writeFileSync(prefix + '.desk.json', JSON.stringify(scope));
+  writeFileSync(prefix + '.connection.json', JSON.stringify(txId));
+  const args = [fileURLToPath(new URL('../testnet-coordination.mjs', import.meta.url)), prefix, '--desk', scope.owner, scope.vault, '--with-profiles'];
+  const options = { env: { HEDERA_NETWORK: 'testnet' }, stdio: 'pipe' };
+  assert.throws(() => execFileSync(process.execPath, args, options), /Funded Hedera testnet operator required/);
+  writeFileSync(prefix + '.desk-connection.json', JSON.stringify({ ...scope, owner: '0.0.12' }));
+  assert.throws(() => execFileSync(process.execPath, args, options), /different desk/);
+  assert.equal(JSON.parse(readFileSync(prefix + '.connection.json', 'utf8')), txId);
 });
