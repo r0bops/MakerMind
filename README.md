@@ -16,12 +16,6 @@ MakerMind is especially built for **stablecoins, forex and tokenised stocks**. T
 
 _The live desk in simulation mode. Left: the price and the liquidity in each of the three markets. Centre: the agents and the Hedera record. Right: one pass of the desk. The Analyst pays for a volatility forecast over x402, the Risk Officer vetoes a 100% withdrawal as too large, and a 60% withdrawal is approved inside the owner's guardrail._
 
-On the desk, **Market scenarios → Buy pressure** quotes a purchase of mmrUSDC at a specific Hedera testnet block. The dashed chart line shows the requested target. When the operator enables the funded trader, **Run scenario on Hedera testnet** submits the bounded swap. A verified swap receipt links to the observed pool price and inventory of position #530 at the confirmation block. Select an agent to see its owner-scoped worker journal.
-
-The wallet-free `/desk?view=live-decision` shows the TSLA reference, Uniswap quote, model votes and independent risk review. The recorded decision for position #530 escalated with a mapped benchmark. A new reduction requires an eligible market reference, an active owner heartbeat and exact approval. [Fresh settlement runbook](docs/FRESH_SETTLEMENT.md) · [Decision evidence](docs/evidence/README.md)
-
-Anyone can create a personal Hedera testnet funding wallet through **Open your desk → Create a new wallet**. The configured sponsor sends 25 test HBAR and five units each of mmrUSDC and mmrUSD once per wallet address. The dashboard uses ethers to encrypt the owner key in the browser, the Hiero SDK to send the starter transfer, and the existing MandateVault for owner controls. [Judge wallet setup and verification](docs/JUDGE_WALLETS.md)
-
 Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
 
 ## The problem
