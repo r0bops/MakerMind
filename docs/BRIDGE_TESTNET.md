@@ -118,7 +118,9 @@ node packages/decision/bridge-testnet.mjs reconcile reservation.json "$makermind
 
 Use the `sourceHash` returned by `submit`. If the RPC loses the response, repeat `submit` with the same reservation file. The ledger keeps the original signed transaction and checks its hash before any retry. A missing receipt retains the reservation. Delivery or a verified source revert releases it.
 
-`discover` verifies the finalized source receipt and queries LayerZero Scan testnet for the matching source hash, GUID and direction. While Scan is indexing or reports pending delivery, the command reports `in-transit` with `scanStatus`. When Scan supplies a delivery hash, `discover` verifies the finalized destination receipt and reports `destinationHash` and `elapsedSeconds`. Use that hash with `reconcile` to update the ledger. During a Scan outage, you can pass an independently located destination hash directly to `reconcile`. [LayerZero Scan API example](https://github.com/LayerZero-Labs/devtools/blob/main/examples/oft-solana/tasks/solana/endpoint/burn.ts)
+`reconcile` needs only the source hash. It records the finalized send, then queries LayerZero Scan testnet for a delivery matching the source hash, GUID and direction. While Scan is indexing, the command returns `in-transit` with `scanStatus`. Once a destination hash is available, the verifier checks both finalized receipts before releasing the reservation. Repeating the command after delivery reuses the destination hash in the ledger and verifies the receipts again. During a Scan outage, you can pass an independently located destination hash as the last argument.
+
+Use `discover` to check delivery without updating the ledger. It returns the verified `destinationHash` and `elapsedSeconds` when the transfer is complete. [LayerZero Scan API example](https://github.com/LayerZero-Labs/devtools/blob/main/examples/oft-solana/tasks/solana/endpoint/burn.ts)
 
 ## Settlement RPC preflight
 

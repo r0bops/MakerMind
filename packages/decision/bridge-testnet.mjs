@@ -67,7 +67,7 @@ if (mode === 'token-deployment') {
       if (typeof data.owner !== 'string' || !data.owner || typeof data.id !== 'string' || !data.id) {
         throw new Error('Provide the exposure reservation owner and ID');
       }
-      result = await withBridgeStorage((pool) => reconcileBridgeExposure(pool, { ...evidence, owner: data.owner, id: data.id }));
+      result = await withBridgeStorage((pool) => reconcileBridgeExposure(pool, { ...evidence, owner: data.owner, id: data.id, discoverDestination: findBridgeDestination }));
     } else {
       result = await verifyBridgeTransfer(evidence);
       if (mode === 'discover' && result.state === 'in-transit') {

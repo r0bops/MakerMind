@@ -122,7 +122,24 @@ test('in-transit assets consume headroom until the correct vault receives a fina
     assert.equal((await readExposureBudget(pool, owner)).used, '95000000');
     assert.deepEqual(await readActivity(pending[0].sequence), []);
     const delivery = { ...request, destinationHash, destinationRpc: reader(DESTINATION_EID) };
-    const settled = await reconcileBridgeExposure(pool, delivery);
+    const progressFromScan = await reconcileBridgeExposure(pool, { ...request, discoverDestination: async () =>
+      ({ scanStatus: 'NOT_INDEXED', destinationHash: null }) });
+    assert.equal(progressFromScan.state, 'in-transit');
+    assert.equal(progressFromScan.scanStatus, 'NOT_INDEXED');
+    await assert.rejects(reconcileBridgeExposure(pool, { ...request, discoverDestination: async () => {
+      throw new Error('index unavailable');
+    } }), /index unavailable/);
+    const candidate = async evidence => {
+      assert.deepEqual(evidence, { sourceEid: SOURCE_EID, destinationEid: DESTINATION_EID, sourceHash, guid });
+      return { scanStatus: 'DELIVERED', destinationHash };
+    };
+    await assert.rejects(reconcileBridgeExposure(pool, { ...request, discoverDestination: candidate,
+      destinationRpc: reader(DESTINATION_EID, { final: false }) }), /not finalized/);
+    assert.equal((await readExposureBudget(pool, owner)).used, '95000000');
+    const settled = await reconcileBridgeExposure(pool, { ...request, discoverDestination: candidate, destinationRpc: delivery.destinationRpc });
+    const resumed = await reconcileBridgeExposure(pool, { ...request, destinationRpc: delivery.destinationRpc,
+      discoverDestination: async () => assert.fail('saved destination should be used') });
+    assert.deepEqual(resumed, settled);
     assert.equal(settled.amount, bridgeAmount.toString());
     assert.equal(settled.elapsedSeconds, 30);
     assert.deepEqual(await reconcileBridgeExposure(pool, delivery), settled);
