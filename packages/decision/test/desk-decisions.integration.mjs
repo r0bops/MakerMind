@@ -24,6 +24,28 @@ function input(owner, overrides = {}) {
   };
 }
 
+test('each desk store initializes independently and retries a failed migration', async () => {
+  const admin = new Pool({ connectionString });
+  const schemas = [0, 1].map(() => 'desk_' + randomUUID().replaceAll('-', ''));
+  const [first, second] = schemas.map(schema => new Pool({ connectionString, options: '-csearch_path=' + schema }));
+  const owner = randomUUID();
+  try {
+    await admin.query('CREATE SCHEMA ' + schemas[0]);
+    const decision = await createDeskDecision(first, input(owner));
+    const lookup = { owner, id: decision.id };
+    await assert.rejects(readDeskDecision(second, lookup), { code: '3F000' });
+    assert.equal((await readDeskDecision(first, lookup)).id, decision.id);
+    await admin.query('CREATE SCHEMA ' + schemas[1]);
+    assert.deepEqual(await Promise.all([readDeskDecision(second, lookup), readDeskDecision(second, lookup)]), [null, null]);
+    assert.equal((await createDeskDecision(second, input(owner))).id, decision.id);
+  } finally {
+    await Promise.all([first.end(), second.end()]);
+    try {
+      for (const schema of schemas) await admin.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
+    } finally { await admin.end(); }
+  }
+});
+
 test('a veto, a wrong owner, exact-terms approval and a single submission stay authoritative', async () => {
   const pool = new Pool({ connectionString });
   const owner = randomUUID();

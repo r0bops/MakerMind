@@ -57,7 +57,18 @@ const ACTIONS = new Set(['reduction']);
 const NETWORKS = new Set(['hedera:testnet']);
 const HASH = /^[a-f0-9]{64}$/;
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
-let ready;
+const storageByPool = new WeakMap();
+
+function ensureDeskDecisionStorage(pool) {
+  if (!storageByPool.has(pool)) {
+    const initialization = prepareDeskDecisionStorage(pool).catch(error => {
+      storageByPool.delete(pool);
+      throw error;
+    });
+    storageByPool.set(pool, initialization);
+  }
+  return storageByPool.get(pool);
+}
 
 export function prepareDeskDecisionStorage(pool) {
   return transaction(pool, async (client) => {
@@ -124,7 +135,7 @@ function checkSnapshot({ snapshot, owner, vault, network, market }) {
 }
 
 export async function createDeskDecision(pool, input, { verifiedOperator = false, now = Math.floor(Date.now() / 1000) } = {}) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   const { owner, vault, network = 'hedera:testnet', asset, action, terms, mandate, scoreInput,
     market = null, snapshot = null, candidate = null, coordination = null, risk = null } = input;
   assert(typeof owner === 'string' && owner.length, 'The verified owner is required');
@@ -214,19 +225,19 @@ function serialize(row) {
 }
 
 export async function readDeskDecision(pool, { owner, id }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   const { rows: [row] } = await pool.query('SELECT * FROM desk_decision WHERE owner_id = $1 AND id = $2', [owner, id]);
   return serialize(row);
 }
 
 export async function readDeskDecisions(pool, owner, limit = 20) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   const { rows } = await pool.query('SELECT * FROM desk_decision WHERE owner_id = $1 ORDER BY created_at DESC LIMIT $2', [owner, limit]);
   return rows.map(serialize);
 }
 
 export async function attachDeskSnapshot(pool, { owner, id, snapshot, candidate = null }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   assert(snapshot && typeof snapshot.digest === 'string' && HASH.test(snapshot.digest), 'A reproducible snapshot is required');
   assert(verifySnapshotDigest(snapshot), 'The snapshot digest does not reproduce');
   return transaction(pool, async (client) => {
@@ -248,7 +259,7 @@ export async function attachDeskSnapshot(pool, { owner, id, snapshot, candidate 
 }
 
 export async function recordDeskRisk(pool, { owner, id, coordination = null, risk = null }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   return transaction(pool, async (client) => {
     const { rows: [row] } = await client.query('SELECT * FROM desk_decision WHERE owner_id = $1 AND id = $2 FOR UPDATE', [owner, id]);
     assert(row, 'Unknown owner decision');
@@ -266,7 +277,7 @@ export async function recordDeskRisk(pool, { owner, id, coordination = null, ris
 }
 
 export async function recordDeskReconciliation(pool, { owner, id, reconciliation }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   assert(reconciliation && typeof reconciliation === 'object', 'A reconciliation result is required');
   return transaction(pool, async (client) => {
     const { rows: [row] } = await client.query('SELECT * FROM desk_decision WHERE owner_id = $1 AND id = $2 FOR UPDATE', [owner, id]);
@@ -278,7 +289,7 @@ export async function recordDeskReconciliation(pool, { owner, id, reconciliation
 }
 
 export async function rejectDeskDecision(pool, { owner, id, reason = 'OWNER_REJECTED' }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   return transaction(pool, async (client) => {
     const { rows: [row] } = await client.query('SELECT * FROM desk_decision WHERE owner_id = $1 AND id = $2 FOR UPDATE', [owner, id]);
     assert(row, 'Unknown owner decision');
@@ -291,7 +302,7 @@ export async function rejectDeskDecision(pool, { owner, id, reason = 'OWNER_REJE
 }
 
 export async function approveDeskDecision(pool, { owner, id, termsHash, approval, now = Math.floor(Date.now() / 1000) }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   assert(HASH.test(termsHash), 'The exact terms hash is required');
   assert(approval && typeof approval === 'object' && typeof approval.transactionId === 'string' && approval.transactionId.length,
     'A verified owner approval transaction is required');
@@ -316,7 +327,7 @@ export async function approveDeskDecision(pool, { owner, id, termsHash, approval
 }
 
 export async function claimDeskSubmission(pool, { owner, id, termsHash, now = Math.floor(Date.now() / 1000) }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   return transaction(pool, async (client) => {
     const { rows: [row] } = await client.query('SELECT * FROM desk_decision WHERE owner_id=$1 AND id=$2 FOR UPDATE', [owner, id]);
     assert(row, 'Unknown owner decision');
@@ -340,7 +351,7 @@ export async function claimDeskSubmission(pool, { owner, id, termsHash, now = Ma
 }
 
 export async function recordDeskSubmission(pool, { owner, id, transactionId, signedBytes }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   assert(typeof transactionId === 'string' && transactionId.length, 'The signed transaction reference is required');
   return transaction(pool, async (client) => {
     const { rows: [row] } = await client.query('SELECT * FROM desk_decision WHERE owner_id=$1 AND id=$2 FOR UPDATE', [owner, id]);
@@ -364,7 +375,7 @@ export async function readSignedDeskSubmission(pool, { owner, id }) {
 }
 
 export async function recoverDeskClaim(pool, { owner, id, staleBefore }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   return transaction(pool, async (client) => {
     const { rows: [row] } = await client.query('SELECT * FROM desk_decision WHERE owner_id=$1 AND id=$2 FOR UPDATE', [owner, id]);
     assert(row, 'Unknown owner decision');
@@ -380,7 +391,7 @@ export async function recoverDeskClaim(pool, { owner, id, staleBefore }) {
 }
 
 export async function reconcileDeskDecision(pool, { owner, id, receipt }) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   assert(receipt && ['SUCCESS', 'FAILED'].includes(receipt.status) && typeof receipt.transactionId === 'string',
     'A terminal receipt is required');
   return transaction(pool, async (client) => {
@@ -404,7 +415,7 @@ export async function reconcileDeskDecision(pool, { owner, id, receipt }) {
 }
 
 export async function expireDeskDecisions(pool, owner) {
-  await (ready ??= prepareDeskDecisionStorage(pool));
+  await ensureDeskDecisionStorage(pool);
   const { rows } = await pool.query(`UPDATE desk_decision SET status='expired', updated_at=clock_timestamp()
     WHERE owner_id=$1 AND status IN ('pending-approval','approved') AND expires_at <= clock_timestamp() RETURNING *`, [owner]);
   return rows.map(serialize);
