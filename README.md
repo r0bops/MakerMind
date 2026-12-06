@@ -18,7 +18,6 @@
 
 <p align="center">
   <a href="https://makermind.fullmetal.finance/"><b>Live desk</b></a> ·
-  <a href="https://makermind.fullmetal.finance/demo">Wallet-free walkthrough</a> ·
   <a href="https://ethglobal.com/showcase/makermind-j5orp">Demo video</a> ·
   <a href="docs/JUDGE_GUIDE.md">Verify in five public records</a>
 </p>
@@ -499,7 +498,7 @@ The repo includes Uniswap's MIT-licensed [`swap-integration` skill](.agents/skil
 
 ## Read more
 
-- **Demo:** [demo flow and screens](docs/DEMO_FLOW.md) · [demo spec](docs/DEMO.md) · [submission checklist](docs/SUBMISSION.md)
+- **Demo:** [wallet-free walkthrough](https://makermind.fullmetal.finance/demo) · [demo flow and screens](docs/DEMO_FLOW.md) · [demo spec](docs/DEMO.md) · [submission checklist](docs/SUBMISSION.md)
 - **Decisions:** [live decision evidence](docs/LIVE_DECISION.md) · [market checks and execution guards](docs/LIVE_EXECUTION_GUARDS.md) · [price policy](docs/PRICE_MARK_POLICY.md) · [Risk Officer method](docs/RISK_OFFICER_REPLAY.md)
 - **Testnet receipts:** [decision replay and settlement](docs/DECISION_REPLAY.md) · [x402 purchase](docs/X402_SIGNAL.md) · [funded desk report](docs/FUNDED_DESK_REPORT.md) · [evidence index](docs/evidence/README.md)
 - **Design:** [technical stack](docs/TECH_STACK.md) · [design decisions](docs/DECISIONS.md) · [vault and heartbeat](docs/TESTNET_FIXTURE.md) · [shared exposure budget](docs/EXPOSURE_BUDGET.md) · [bridge](docs/BRIDGE_TESTNET.md)
