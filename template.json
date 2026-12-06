@@ -27,6 +27,14 @@
               "command": "npm install"
             },
             {
+              "label": "Configure your owner wallet, agent account and local module",
+              "command": "npm run setup:operator"
+            },
+            {
+              "label": "Run your agent against the selected Hedera accounts",
+              "command": "npm run agent:run"
+            },
+            {
               "label": "Replay the recorded decision path",
               "command": "npm run replay"
             },

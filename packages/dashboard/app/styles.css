@@ -1084,8 +1084,3 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .replay-agents { padding: 12px; max-height: 44vh; overflow-y: auto; font-size: .85rem; border-top: 1px solid #424946; }
 .replay-agents p { margin: 6px 0; }
 .replay-agents button { padding: 6px 10px; border-radius: 5px; border: 1px solid #59645e; color: inherit; background: #222924; cursor: pointer; }
-
-.template-access { display: grid; gap: .75rem; min-width: 0; border: 1px solid #325447; border-radius: 12px; padding: 16px; }
-.template-access input { accent-color: #8fdcb0; }
-.template-position .entry-funded { margin: 12px 0; }
-.template-position .entry-funded p { margin: 6px 0; }

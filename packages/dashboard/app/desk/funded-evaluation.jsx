@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 const endpoint = '/api/desk/evaluations';
 const running = phase => ['queued', 'publishing', 'tracking'].includes(phase);
 
-export function FundedEvaluation({ linkedRequestId, readOnly = false, positionSerial } = {}) {
+export function FundedEvaluation({ linkedRequestId } = {}) {
   const [evaluation, setEvaluation] = useState(null);
   const [requestId, setRequestId] = useState(null);
   const [error, setError] = useState(null);
@@ -20,7 +20,7 @@ export function FundedEvaluation({ linkedRequestId, readOnly = false, positionSe
         const response = await fetch(endpoint + (id ? '?request=' + encodeURIComponent(id) : ''), { cache: 'no-store', signal: controller.signal });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
-        setEvaluation(positionSerial && body.evaluation?.serial !== positionSerial && (body.evaluation?.serial || body.evaluation?.decision) ? null : body.evaluation);
+        setEvaluation(body.evaluation);
         const waiting = running(body.evaluation?.phase) || (linkedRequestId && !body.evaluation);
         setError(body.online === false && waiting ? 'The evaluation worker is offline. The request is saved.' : null);
         if (waiting) timer = setTimeout(refresh, 2500);
@@ -32,7 +32,7 @@ export function FundedEvaluation({ linkedRequestId, readOnly = false, positionSe
     }
     refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [requestId, linkedRequestId, positionSerial]);
+  }, [requestId, linkedRequestId]);
   async function run() {
     setSending(true);
     try {
@@ -64,11 +64,10 @@ export function FundedEvaluation({ linkedRequestId, readOnly = false, positionSe
   const review = decision && '/desk?' + new URLSearchParams({ manage: 'vault', owner: decision.owner,
     vault: decision.vault, decision: id, evaluation: evaluation.requestId });
   return <section id="funded-evaluation" className="demo-live decision-panel" aria-label="Funded Hedera evaluation">
-    <h3>{readOnly ? 'Latest LP decision' : linkedRequestId ? 'LP decision after this buy' : 'Evaluate the funded Hedera position'}</h3>
+    <h3>{linkedRequestId ? 'LP decision after this buy' : 'Evaluate the funded Hedera position'}</h3>
     <p>SaucerSwap V2 · Hedera testnet vault 0.0.11721194</p>
     {linkedRequestId && !evaluation && !error && <p role="status">Waiting for the worker to evaluate this confirmed swap.</p>}
-    {readOnly && ready && !evaluation && !error && <p>No decision is available for this position.</p>}
-    {!readOnly && !linkedRequestId && <button type="button" className="demo-button" disabled={!ready || sending || running(evaluation?.phase)} onClick={run}>Run evaluation</button>}
+    {!linkedRequestId && <button type="button" className="demo-button" disabled={!ready || sending || running(evaluation?.phase)} onClick={run}>Run evaluation</button>}
     {error && <p role="alert">{error}</p>}
     {evaluation && !sending && <div data-request={evaluation.requestId} aria-live="polite">
       <p><b>{status}</b> · {reason ?? 'Waiting for the evaluation worker.'}</p>
@@ -84,7 +83,7 @@ export function FundedEvaluation({ linkedRequestId, readOnly = false, positionSe
       {evaluation.risk && <p>Risk Officer · {evaluation.risk.status} · {evaluation.risk.reason}</p>}
       {evaluation.hcs && <p><a href={'https://testnet.mirrornode.hedera.com/api/v1/topics/' + evaluation.hcs.topic + '/messages/' + evaluation.hcs.verdictSequence}>Published risk verdict ↗</a></p>}
       {evaluation.note && <p>{evaluation.note}</p>}
-      {!readOnly && decision?.status === 'pending-approval' && !decision.expired && <a href={review} target="_blank" rel="noreferrer">Review and sign exact terms</a>}
+      {decision?.status === 'pending-approval' && !decision.expired && <a href={review} target="_blank" rel="noreferrer">Review and sign exact terms</a>}
       {decision?.approval?.transactionId && <p><a href={'https://hashscan.io/testnet/transaction/' + decision.approval.transactionId}>Owner approval ↗</a></p>}
       {decision?.submission?.transactionId && <p>Executor transaction · {decision.submission.transactionId}</p>}
       {decision?.receipt?.transactionId && <p><a href={'https://hashscan.io/testnet/transaction/' + decision.receipt.transactionId}>Settlement receipt · {decision.receipt.status} ↗</a></p>}

@@ -364,10 +364,16 @@ npx --yes scaffold-hbar@1.1.1 makermind \
   --frontend nextjs-app --solidity-framework foundry \
   --network testnet --package-manager npm --skip-hedera-skills
 cd makermind
+npm run setup:operator
+npm run agent:run
 npm run replay
 npm run foundry:test
 npm run next:dev
 ```
+
+The local setup prompts for a network (testnet by default), your public owner wallet, your agent’s public Hedera account, and a JavaScript module. You can enter a Hedera account ID or EVM address. Re-run setup to change the choices stored in the ignored `.makermind/operator.json`. Your module exports `propose({ network, owner, agent })` and returns `{ action, reason }`. Each account includes its ID, EVM address, tinybar balance, observation time and Mirror Node source. Use `.env` for any API credentials your module needs.
+
+`npm run agent:run` reads the two accounts and prints your agent’s recommendation. The included example returns HOLD. Vault deployment, delegation and transaction submission are separate operator actions. The hosted judge desk continues to use the team’s demo configuration.
 
 If you generated it with `--skip-install`, run `npm install` at the project root first. [Release notes](docs/SCAFFOLD_HBAR_RELEASE.md)
 
