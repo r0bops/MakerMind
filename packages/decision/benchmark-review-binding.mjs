@@ -27,6 +27,7 @@ const { decisionAt, snapshotFixture, evidenceSnapshot } = await loadFixture(firs
 const { market, owner, vault, terms, coordination } = snapshotFixture;
 const direct = structuredClone(market);
 direct.reference.kind = 'direct';
+direct.reference.source = 'test:exact-pair';
 direct.reference.mapping = 'Synthetic direct quote for this fixture pair.';
 const snapshot = evidenceSnapshot({ config: direct, reference: { kind: 'direct' } });
 const candidate = { ...snapshotFixture.candidate, score: '460', versusHold: '460', eligible: true };

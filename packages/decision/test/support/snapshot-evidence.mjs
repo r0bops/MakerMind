@@ -49,7 +49,7 @@ export function evidenceSnapshot({ config = market, decisionId = null, reference
       snapshot: `${blockHash}:500000`, sizeBaseUnits: '500000', amountIn: '500000', amountOut: '487391',
       minimumOut: '482517', tokenIn: base, tokenOut: quoteToken, fee: 3000, recipient: market.trader.wallet,
       deadline: decisionAt + 120, priceBaseUnits: '97478200', ...quote },
-    reference: { source: market.reference.source, kind: 'benchmark', priceBaseUnits: '99985000',
+    reference: { source: config.reference.source, kind: config.reference.kind, priceBaseUnits: '99985000',
       observedAt: decisionAt, observationKind: 'provider-timestamp', snapshot: 'kraken:USDCUSD:test', ...reference },
     decisionBlock, now, feeExchangeRate,
   });

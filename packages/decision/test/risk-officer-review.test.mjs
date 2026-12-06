@@ -9,14 +9,15 @@ import { decisionAt, evidenceSnapshot, snapshotFixture } from './support/snapsho
 const { market, owner, vault, terms, coordination } = snapshotFixture;
 
 function prepared({ reference = {}, proposalSequence = 14 } = {}) {
-  const snapshot = evidenceSnapshot({ reference: {
-    kind: 'provider-feed', source: market.reference.source, observationKind: 'provider-timestamp', ...reference,
+  const config = { ...market, reference: { source: 'test:exact-pair', kind: reference.kind ?? 'provider-feed', mapping: 'Synthetic fixture pair' } };
+  const snapshot = evidenceSnapshot({ config, reference: {
+    kind: 'provider-feed', source: config.reference.source, observationKind: 'provider-timestamp', ...reference,
   } });
   const candidate = { ...snapshotFixture.candidate, calldata: executionCalldata({ terms }),
     score: '-12345', versusHold: '-12345', eligible: true, reason: null };
   const result = prepareDeskDecision({
     owner, vault, network: 'hedera:testnet', asset: 'saucerswap', action: 'reduction', terms,
-    mandate: { expiry: decisionAt + 7200 }, market, snapshot, candidate, coordination,
+    mandate: { expiry: decisionAt + 7200 }, market: config, snapshot, candidate, coordination,
     candidates: [{ id: 'HOLD', label: 'Hold', score: '0', versusHold: '0', eligible: true, reason: null },
       candidate],
     requestedExpiry: decisionAt + 3600, now: decisionAt,

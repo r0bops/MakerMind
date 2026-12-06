@@ -26,9 +26,10 @@ const out = args.find((arg) => arg.startsWith('--out='))?.slice('--out='.length)
 
 function syntheticDecision() {
   const { market, owner, vault, terms, coordination } = snapshotFixture;
-  const snapshot = evidenceSnapshot({
+  const config = { ...market, reference: { source: 'test:exact-pair', kind: 'provider-feed', mapping: 'Synthetic fixture pair' } };
+  const snapshot = evidenceSnapshot({ config,
     reference: {
-      source: market.reference.source,
+      source: config.reference.source,
       kind: 'provider-feed',
       priceBaseUnits: '100480000',
       observedAt: decisionAt,
@@ -39,7 +40,7 @@ function syntheticDecision() {
   if (snapshot.status !== 'READY') throw new Error(`The synthetic near-limit snapshot is ${snapshot.reason}`);
   const prepared = prepareDeskDecision({
     owner, vault, network: 'hedera:testnet', asset: 'saucerswap', action: 'reduction', terms,
-    mandate: { expiry: decisionAt + 7200 }, market, snapshot,
+    mandate: { expiry: decisionAt + 7200 }, market: config, snapshot,
     candidate: { ...snapshotFixture.candidate, score: '-12345', versusHold: '-12345', eligible: true, reason: null },
     candidates: [{ id: 'HOLD', label: 'Hold', score: '0', versusHold: '0', eligible: true, reason: null },
       { ...snapshotFixture.candidate, score: '-12345', versusHold: '-12345', eligible: true, reason: null }],

@@ -11,7 +11,7 @@ import { deskDecisionId } from './desk-decisions.mjs';
 import { executionCalldata } from './desk-recovery.mjs';
 import { deskExpiryIso } from './desk-expiry.mjs';
 import { decisionExpiry, inspectDecisionFreshness } from './desk-freshness.mjs';
-import { validateMarketConfig } from './hedera-market.mjs';
+import { marketDigest, validateMarketConfig } from './hedera-market.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
 import { canonical, sha256 } from './trail.mjs';
 
@@ -42,6 +42,9 @@ export function prepareDeskDecision({
   assert(snapshot.vault === vault, 'The snapshot vault differs from the prepared vault');
   assert(snapshot.network === network, 'The snapshot network differs from the prepared network');
   assert(snapshot.marketId === market.id, 'The snapshot market differs from the prepared market');
+  assert(snapshot.marketDigest === marketDigest(market), 'The snapshot configuration differs from the prepared market');
+  assert(snapshot.reference?.source === market.reference.source && snapshot.reference?.kind === market.reference.kind,
+    'The snapshot reference differs from the prepared market');
   assert(String(terms.serial) === String(snapshot.custody?.serial), 'The reduction must use the snapshotted position serial');
   assert(typeof candidate?.id === 'string' && candidate.id.length > 0, 'A scored candidate is required');
   assert(coordination?.topic && coordination?.analyst && coordination?.risk,

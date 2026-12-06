@@ -34,7 +34,7 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
     const auto = verdict === 'AUTO';
     let evaluations = 0;
     const config = structuredClone(snapshotFixture.market);
-    if (!hold) config.reference.kind = 'direct';
+    if (!hold) config.reference = { source: 'test:exact-pair', kind: 'direct', mapping: 'Fixture pair' };
     const snapshot = evidenceSnapshot({ config, feeExchangeRate: { cent_equivalent: 1, hbar_equivalent: 1000000, expiration_time: Math.floor(Date.now() / 1000) + 120 }, reference: { kind: config.reference.kind, priceBaseUnits: '96000000' } });
     const { coordination } = snapshotFixture;
     const records = {};

@@ -1,4 +1,5 @@
 // Evaluate the position actually held by the configured vault at the decision block.
+import { isExecutableReferenceKind } from './hedera-market.mjs';
 import { STANDING_REDUCTION, checkStandingReduction } from './desk-mandate.mjs';
 import { decisionQuestions, evaluateDecisionModels, resolveModelProposal } from './decision-models.mjs';
 import { reductionFeeBudget, scoreFundedReduction } from './hedera-decision-score.mjs';
@@ -13,15 +14,15 @@ export async function evaluateFundedPosition(report, { readNonce, coordination, 
     const result = { ...base, outcome, reason, ...evidence };
     return { result: { ...result, decisionId: 'desk:' + sha256(result) } };
   };
-  if (!snapshot.eligible || !qualification.eligible || !qualification.executionReady || snapshot.reference?.kind === 'benchmark') {
+  if (!snapshot.eligible || !qualification.eligible || !qualification.executionReady || !isExecutableReferenceKind(snapshot.reference?.kind)) {
     const reasons = [!snapshot.eligible && snapshot.reason, !qualification.eligible && qualification.reason,
       ...(qualification.executionBlockers?.map(blocker => blocker.detail || blocker.code) ?? [qualification.executionReason]),
-      !qualification.executionBlockers?.length && snapshot.reference?.kind === 'benchmark' && 'The mapped benchmark cannot authorize a reduction.'];
+      !qualification.executionBlockers?.length && !isExecutableReferenceKind(snapshot.reference?.kind) && 'The mapped benchmark cannot authorize a reduction.'];
     const blockers = [...(snapshot.blockers ?? []), ...(qualification.blockers ?? []), ...(qualification.executionBlockers ?? [])].map(b => b.code);
     if (snapshot.reason) blockers.push(snapshot.reason);
     if (qualification.reason) blockers.push(qualification.reason);
     if (qualification.executionReason) blockers.push(qualification.executionReason);
-    if (snapshot.reference?.kind === 'benchmark') blockers.push('REFERENCE_READ_ONLY');
+    if (!isExecutableReferenceKind(snapshot.reference?.kind)) blockers.push('REFERENCE_READ_ONLY');
     return finish('HOLD', [...new Set(reasons.filter(Boolean))].join(' · ') || 'The execution gate is closed.',
       { modelUsage: 'skipped-policy', blockers: [...new Set(blockers)] });
   }

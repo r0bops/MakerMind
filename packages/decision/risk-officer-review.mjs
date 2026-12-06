@@ -9,6 +9,7 @@
 //
 // The deterministic checks remain mandatory. They run first, are returned with
 // the model answer, and cannot be overridden by an affirmative model vote.
+import { isExecutableReferenceKind } from './hedera-market.mjs';
 import { deskProposalPayload } from './desk-preparation.mjs';
 import { inspectDecisionFreshness } from './desk-freshness.mjs';
 import { MODEL_PROMPT_VERSION, SYSTEM_ONE_ENDPOINT, loadOpenCodeKey } from './decision-models.mjs';
@@ -258,7 +259,7 @@ export function deterministicDeskChecks({ decision, proposal, now = Math.floor(D
     { id: 'proposal-bound', pass: proposalMatches, observed: proposalMatches ? 'exact decision' : 'proposal differs from the decision' },
     { id: 'reference-timestamp', pass: reference?.observationKind === 'provider-timestamp',
       observed: reference?.observationKind ?? 'missing provider observation kind' },
-    { id: 'reference-assets', pass: Boolean(reference?.kind) && reference.kind !== 'benchmark',
+    { id: 'reference-assets', pass: isExecutableReferenceKind(reference?.kind),
       observed: reference ? `kind ${reference.kind}` : 'missing reference kind' },
   ];
 }
