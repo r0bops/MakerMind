@@ -18,6 +18,7 @@
     "test:activity": "node --test test/activity.test.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@hiero-ledger/sdk": "2.91.0",
     "@walletconnect/universal-provider": "2.26.1",
     "ethers": "6.16.0",

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { GUARDRAILS, VENUES } from '../../lib/desk-engine';
-import { EXAMPLE_RULES, applyRule, describeRules, saveSetup } from '../../lib/intent';
+import { EXAMPLE_RULES, applyChange, applyRule, describeRules, saveSetup } from '../../lib/intent';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
 
 const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3' };
@@ -65,15 +65,32 @@ export default function DeskSetup({ quantHash = null }) {
   const [approval, setApproval] = useState({ mode: 'auto', ask: [] });
   const [rules, setRules] = useState([]);
   const [draft, setDraft] = useState('');
-  const [missed, setMissed] = useState(false);
+  const [missed, setMissed] = useState('');
+  const [reading, setReading] = useState(false);
+  const [understood, setUnderstood] = useState({});
 
   const all = picked.length === VENUES.length;
   const shares = Object.fromEntries(VENUES.filter(({ id }) => picked.includes(id)).map((venue) => [venue.id, all ? venue.share : 1 / picked.length]));
-  const chooseGoal = (id) => { setGoal(id); setGuardrail({ ...GUARDRAILS[id] }); setRules([]); };
-  const addRule = (text) => {
-    const result = applyRule(text, guardrail, approval);
-    if (!result) { setMissed(true); return; }
-    setMissed(false); setGuardrail(result.guardrail); setApproval(result.approval); setRules((current) => [...current.filter((rule) => rule !== text), text]); setDraft('');
+  const chooseGoal = (id) => { setGoal(id); setGuardrail({ ...GUARDRAILS[id] }); setRules([]); setUnderstood({}); setMissed(''); };
+  const accept = (text, result) => {
+    setMissed(''); setGuardrail(result.guardrail); setApproval(result.approval); setDraft('');
+    setRules((current) => [...current.filter((rule) => rule !== text), text]);
+    setUnderstood((current) => ({ ...current, [text]: result.reply }));
+  };
+  // Common phrasings are matched at once. Anything else is read by the model, which can only set the same limits.
+  const addRule = async (text) => {
+    const direct = applyRule(text, guardrail, approval);
+    if (direct) return accept(text, direct);
+    setReading(true); setMissed('');
+    try {
+      const response = await fetch('/api/desk/intent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, guardrail, approval }) });
+      const body = await response.json();
+      if (!response.ok) return setMissed(response.status === 503 ? 'I did not understand that one. Try one of the examples below.' : body.error);
+      const result = applyChange(body.change, guardrail, approval);
+      if (result) accept(text, result);
+      else setMissed(body.change?.note || 'That does not change any of the limits above. Try one of the examples below.');
+    } catch { setMissed('Could not read that rule just now. Try one of the examples below.'); }
+    finally { setReading(false); }
   };
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
@@ -125,12 +142,12 @@ export default function DeskSetup({ quantHash = null }) {
             </div>)}
           </div>
           <p className="or">Or say it in your own words</p>
-          <form className="rule" onSubmit={(event) => { event.preventDefault(); if (draft.trim()) addRule(draft.trim()); }}>
-            <input value={draft} onChange={(event) => { setDraft(event.target.value); setMissed(false); }} placeholder="For example: max 30% per action" aria-label="Type a rule" />
-            <button type="submit">Add rule</button>
+          <form className="rule" onSubmit={(event) => { event.preventDefault(); if (draft.trim() && !reading) addRule(draft.trim()); }}>
+            <input value={draft} onChange={(event) => { setDraft(event.target.value); setMissed(''); }} maxLength={300} placeholder="For example: never move more than a quarter at once" aria-label="Type a rule" />
+            <button type="submit" disabled={reading}>{reading ? 'Reading…' : 'Add rule'}</button>
           </form>
-          {rules.length > 0 && <ul className="added">{rules.map((rule) => <li key={rule}>{rule}</li>)}</ul>}
-          {missed && <p className="missed">I did not understand that one. Try one of the examples below.</p>}
+          {rules.length > 0 && <ul className="added" aria-live="polite">{rules.map((rule) => <li key={rule}>{rule}{understood[rule] && <small>{understood[rule]}</small>}</li>)}</ul>}
+          {missed && <p className="missed" role="alert">{missed}</p>}
           <div className="picks wrap">{EXAMPLE_RULES.map((rule) => <button type="button" key={rule} className={rules.includes(rule) ? 'on' : ''} onClick={() => addRule(rule)}>{rule}</button>)}</div>
           <div className="approve"><span>Approvals</span>{[['auto', 'Automatic inside the rules'], ['selected', 'Ask for some actions'], ['manual', 'Ask every time']].map(([id, text]) =>
             <button type="button" key={id} className={approval.mode === id ? 'on' : ''} onClick={() => id === 'selected' ? addRule('Ask me before hedges') : addRule(id === 'auto' ? 'auto-approve' : 'ask me every time')}>{text}</button>)}</div>
@@ -157,14 +174,14 @@ export default function DeskSetup({ quantHash = null }) {
         </footer>
       </section>
 
-      <aside className="summary" aria-label="Your desk so far">
+      {step >= STEPS.indexOf('Rules') && <aside className="summary" aria-label="Your desk so far">
         <h2>Your desk</h2>
         <p className="total">{money(capital)} <small>{asset === 'eth' ? 'USDC' : 'mUSD'} · {ASSETS.find(({ id }) => id === asset).pair}</small></p>
         <div className="split">{VENUES.map((venue) => { const share = shares[venue.id] ?? 0;
           return <div key={venue.id} className={share ? '' : 'off'} style={{ '--venue': VENUE_COLOR[venue.id] }}>
             <span><img src={venue.logo} alt="" />{venue.name}</span><div className="bar"><i style={{ width: `${share * 100}%` }} /></div><b>{share ? money(capital * share) : '—'}</b></div>; })}</div>
         <ul className="limits">{describeRules(guardrail, approval).map((line) => <li key={line}>{line}</li>)}</ul>
-      </aside>
+      </aside>}
     </div>
   </main>;
 }
