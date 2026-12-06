@@ -53,7 +53,7 @@ async function fundingContext() {
     && vaultState.token0.toLowerCase() === tokens[0] && vaultState.token1.toLowerCase() === tokens[1],
   'The selected vault no longer matches the demo owner, executor, or pool assets.');
   const { status: positionStatus, positions } = await readDemoPositionsAt(head, { poolSlot: poolState[0] });
-  return { timestamp: BigInt(head.timestamp), ...vaultState, poolState, allowances, balances, positionStatus, positions };
+  return { block: String(BigInt(head.number)), timestamp: BigInt(head.timestamp), ...vaultState, poolState, allowances, balances, positionStatus, positions };
 }
 
 export function getMintQuote({ poolState, timestamp, heartbeatDeadline }) {
@@ -115,7 +115,9 @@ export async function prepareDemoFunding() {
   const state = await fundingContext();
   const base = { owner, vault: desk.vault, executor: desk.executor, executorAddress, caps: caps.map((cap) => formatRaw(cap, 6)) };
   if (state.positionStatus === 'indexing') return { ...base, status: 'indexing' };
-  if (state.positions.length) return { ...base, status: 'funded', funded: state.positions.at(0) };
+  if (state.positions.length) return { ...base, status: 'funded', funded: state.positions.at(0),
+    asOf: { block: state.block }, withdrawOnly: state.withdrawOnly || state.heartbeatDeadline <= state.timestamp,
+    walletBalances: state.balances.map(balance => formatRaw(balance, 6)) };
   const approval = await readDemoMintApproval(state);
   if (approval?.status === 'approval-indexing') return { ...base, status: 'approval-indexing' };
   if (state.balances.some((balance, index) => balance < caps[index])) {

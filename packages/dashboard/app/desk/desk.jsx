@@ -13,6 +13,7 @@ import ScenarioDesk, { createScenarioSession, scenarioChart } from './scenario-d
 import { MARKET_CASES } from '../../lib/market-scenarios';
 import { usePressureTrade, PressureChart } from './pressure-trade';
 import { BuyPressure } from './market-pressure';
+import FundedLpSetup from '../funded-lp-setup';
 import LiveDecision from './live-decision';
 import { DecisionPanel } from './decision-panel';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
@@ -21,7 +22,7 @@ import { ASSETS, assetOf } from '../../lib/assets';
 import { dedupeActivity, eventMessage, paymentSpend, validActivityEvent } from '../../lib/activity';
 import { VENUES } from '../../lib/desk-engine';
 
-const VERIFIED_TABS = { price: 'Market price', 'live-decision': 'Live decision', position: 'Uniswap position', saucerswap: 'SaucerSwap', desk: 'Funded desk', activity: 'Activity',
+const VERIFIED_TABS = { price: 'Market price', 'live-decision': 'Live decision', position: 'Uniswap position', saucerswap: 'SaucerSwap', desk: 'Funded desk', 'demo-lp': 'Demo LP', activity: 'Activity',
   exposure: 'Exposure', shift: 'Venue shift', vault: 'Owner / vault', decision: 'Decision', code: 'Quant code' };
 
 const MODES = {
@@ -348,7 +349,7 @@ function BalanceLines({ balances }) {
   });
 }
 
-export default function Desk({ initialMode, initialScenario, initialAsset, initialView }) {
+export default function Desk({ initialMode, initialScenario, initialAsset, initialView, templateSerial, templateAccess }) {
   const [mode, setModeState] = useState(typeof initialMode === 'string' && Object.hasOwn(MODES, initialMode) ? initialMode : 'live');
   const [worker, setWorker] = useState(null);
   const [vtab, setVtab] = useState(initialView === 'funded' ? 'desk' : Object.hasOwn(VERIFIED_TABS, initialView) ? initialView : initialMode === 'verified' ? 'position' : 'price');
@@ -445,8 +446,13 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
     const url = new URL('/desk', window.location.origin);
     url.searchParams.set('asset', assetId);
     if (next !== 'price') url.searchParams.set('view', next === 'desk' ? 'funded' : next);
+    if (next === 'demo-lp') {
+      if (templateSerial) url.searchParams.set('serial', templateSerial);
+      if (templateAccess === 'owner-review') url.searchParams.set('access', templateAccess);
+    }
     window.history.replaceState(null, '', url);
   }
+  const demoLp = mode === 'live' && vtab === 'demo-lp' && !marketCase && pressureBps == null;
   const config = MODES[mode];
   const hourlyVol = marketCase ? session?.run.steps.at(-1)?.vol : reference.market?.hourlyVol;
   const paying = view.flow?.kind === 'pay' || view.flow?.kind === 'data';
@@ -478,7 +484,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
       <header ref={headerRef} className="hud top">
         <Logo size={24} />
         <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
-        <div className="event"><span className={'flag ' + (mode === 'live' ? 'verified' : 'rec')}>{config.tag}</span>{mode === 'live' ? <select className="asset" value={assetId} onChange={(event) => chooseAsset(event.target.value)} aria-label="Asset">{Object.values(ASSETS).map((item) => <option key={item.id} value={item.id}>{item.pair}</option>)}</select> : <b>{config.title}</b>}<small>{config.sub}</small></div>
+        <div className="event"><span className={'flag ' + (mode === 'live' ? 'verified' : 'rec')}>{config.tag}</span>{demoLp ? <b>mmrUSDC / mmrUSD · {templateAccess === 'owner-review' ? 'Owner review' : 'View decisions'}</b> : mode === 'live' ? <select className="asset" value={assetId} onChange={(event) => chooseAsset(event.target.value)} aria-label="Asset">{Object.values(ASSETS).map((item) => <option key={item.id} value={item.id}>{item.pair}</option>)}</select> : <b>{config.title}</b>}<small>{config.sub}</small></div>
         <select className="setup worker-picker" aria-label="Open worker log" value="" onChange={event => setWorker(event.target.value)}>
           <option value="" disabled>Worker logs</option>
           {AGENTS.filter(agent => agent.id !== 'Owner').map(agent => <option key={agent.id} value={agent.id === 'Quant' ? 'Quant engine' : agent.id}>{agent.label}</option>)}
@@ -493,7 +499,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
       </>}
       {view.ready && focus && <button type="button" className="backdrop" onClick={() => setFocus(null)} aria-label="Back to the full desk" />}
       {view.ready && focus && <button type="button" className="back" onClick={() => setFocus(null)}>← Back</button>}
-      {view.ready && <div className="chartdock" onClick={event => {
+      {(view.ready || demoLp) && <div className="chartdock" onClick={event => {
         if (!focus && window.matchMedia('(min-width: 901px)').matches && event.target.closest('figure.chartcard, .desk-live-decision')
           && !event.target.closest('button, a, input, select, label, summary, .mm-info')) setFocus('chart');
       }}>
@@ -504,7 +510,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
               onClick={() => selectTab(key)} data-testid={'verified-tab-' + key}>{label}</button>;
           })}
         </div>}
-        {pressureBps != null ? <PressureChart baseline={baseline} quote={pressureQuote} trade={pressureTrade} /> : marketCase && session ? <PriceChart {...scenarioChart(session)} />
+        {demoLp ? <FundedLpSetup desk selectedSerial={templateSerial} access={templateAccess} /> : pressureBps != null ? <PressureChart baseline={baseline} quote={pressureQuote} trade={pressureTrade} /> : marketCase && session ? <PriceChart {...scenarioChart(session)} />
           : view.verified && (marketCase || vtab === 'price') ? (reference.chart ? <div className="reference-chart"><PriceChart {...reference.chart} />
             <small>{reference.market.source || assetOf(assetId).candles.source} · {reference.market.stale || reference.error ? 'Cached' : 'Observed'} {stamp(reference.market.at)} UTC</small></div>
             : <p className="chartcard" role="status">{reference.error || 'Reading the market price…'}</p>)

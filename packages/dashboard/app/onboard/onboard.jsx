@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { GUARDRAILS, VENUES } from '../../lib/desk-engine';
 import { EXAMPLE_RULES, applyRule, describeRules, saveSetup } from '../../lib/intent';
+import FundedLpSetup from '../funded-lp-setup';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
 
 const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3' };
@@ -61,14 +62,14 @@ function launchSimulation(config) {
   window.location.href = `/desk?scenario=quiet&asset=${config.asset}`;
 }
 
-export default function Onboard({ providedWallet = null, quantHash = null, quantCommit = null }) {
+export default function Onboard({ fundedTemplate = false, providedWallet = null, quantHash = null, quantCommit = null }) {
   const [savedWallet, setSavedWallet] = useState(false);
   useEffect(() => {
     try { setSavedWallet(!!localStorage.getItem('makermind.judge.last')); } catch { /* Storage is optional for the demo. */ }
   }, []);
   return <main className={`onboard ${fonts}`}>
     <header><Logo size={22} /><PoweredByHedera /></header>
-    {providedWallet
+    {fundedTemplate ? <FundedLpSetup /> : providedWallet
       ? <TemplateWalkthrough providedWallet={providedWallet} quantHash={quantHash} quantCommit={quantCommit} />
       : <section className="desk-entry" aria-labelledby="desk-entry-title">
         <h1 id="desk-entry-title">Choose your wallet</h1>

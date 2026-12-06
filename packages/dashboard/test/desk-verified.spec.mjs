@@ -127,11 +127,35 @@ test('funding entry shows the Sepolia LP alongside the other funded positions wi
   expect(requests.every(({ method }) => method === 'GET')).toBe(true);
 });
 
-test('the template walkthrough connects a demo wallet and launches the configured simulation', async ({ page }) => {
+test('template opens the verified LP with the chosen access and rechecks custody', async ({ page }) => {
+  await mockVerified(page);
+  const position = { status: 'funded', vault: '0.0.11721194', owner: '0x8eed9b6fbe43e34a683fb467ffbb7e6f82dbc4cb',
+    funded: { serial: '530', amounts: ['4.2', '3.8'] }, walletBalances: ['12', '8'], asOf: { block: '44000000' }, withdrawOnly: true };
+  await page.route('**/api/desk/demo/funding', route => route.fulfill({ json: position }));
+  await page.route('**/api/desk/evaluations', route => route.fulfill({ json: { online: true,
+    evaluation: { phase: 'complete', outcome: 'HOLD', serial: '530', reason: 'Mapped reference.' } } }));
+  await page.goto('/onboard?flow=template');
+  await expect(page.getByText('LP inventory · 4.2 mmrUSDC + 3.8 mmrUSD')).toBeVisible();
+  await page.getByRole('link', { name: 'Open verified desk' }).click();
+  await expect(page.getByRole('heading', { name: 'Latest LP decision' })).toBeVisible();
+  await expect(page.getByText('Mapped reference.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run evaluation' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Change setup' }).click();
+  await page.getByRole('radio', { name: /Review exact approvals/ }).check();
+  await page.getByRole('link', { name: 'Open verified desk' }).click();
+  await expect(page.getByRole('button', { name: 'Run evaluation' })).toBeVisible();
+  position.funded.serial = '531';
+  await page.reload();
+  await expect(page.getByRole('alert').filter({ hasText: 'no longer the current funded position' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run evaluation' })).toHaveCount(0);
+});
+
+test('the optional simulation walkthrough connects a demo wallet and launches the configured simulation', async ({ page }) => {
   await mockVerified(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Scaffold HBAR template' }).click();
   await page.getByRole('link', { name: 'Try the wallet and setup walkthrough' }).click();
+  await page.getByRole('link', { name: 'Configure a simulation instead' }).click();
   const useWallet = page.getByRole('button', { name: 'Use provided wallet' });
   const accountUrl = 'https://testnet.mirrornode.hedera.com/api/v1/accounts/0.0.11720073';
   const tokenUrl = `${accountUrl}/tokens?token.id=0.0.429274`;
