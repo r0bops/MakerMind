@@ -1,8 +1,8 @@
-import { historicalProvisionReceipt } from './testnet-provision-receipt.mjs';
+import { sendProvisionTransaction } from './testnet-provision-transaction.mjs';
 import { provisionDeskProfiles } from './testnet-identity.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { AccountCreateTransaction, Client, Hbar, KeyList, PrivateKey, TopicCreateTransaction,
-  TopicMessageSubmitTransaction, TransactionReceiptQuery } from '@hiero-ledger/sdk';
+  TopicMessageSubmitTransaction } from '@hiero-ledger/sdk';
 import { actionReference, checkCoordinatedAction, readCoordination, verifyConnection } from './coordination.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
 import { canonical } from './trail.mjs';
@@ -19,17 +19,8 @@ function localRecord(path, build) {
   return { value, fresh: true };
 }
 
-async function send(client, prefix, name, tx) {
-  const { value: txId, fresh } = localRecord(`${prefix}.${name}.json`, () => {
-    tx.setMaxTransactionFee(FEE).freezeWith(client);
-    return tx.transactionId.toString();
-  });
-  if (fresh) await tx.execute(client);
-  else {
-    const receipt = await historicalProvisionReceipt(txId, client.operatorAccountId.toString(), tx);
-    if (receipt) return receipt;
-  }
-  return new TransactionReceiptQuery().setTransactionId(txId).execute(client);
+function send(client, prefix, name, tx) {
+  return sendProvisionTransaction(client, prefix + '.' + name + '.json', tx.setMaxTransactionFee(FEE));
 }
 
 async function actor(prefix, name, payer) {
@@ -85,12 +76,11 @@ async function main(prefix, args) {
     if (canonical(desk) !== canonical(scope)) throw new Error('This journal already belongs to a different desk');
   }
   if (desk) {
-    // The older .connection.json usually holds the HCS creation transaction
-    // ID. Only an object is a previously exported public connection.
+    // Legacy public manifests share a filename with the topic creation journal.
     const manifestFile = [prefix + '.desk-connection.json', prefix + '.connection.json'].find(existsSync);
     if (manifestFile) {
       const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
-      if (typeof manifest !== 'string' || manifestFile.endsWith('.desk-connection.json')) {
+      if (manifest?.coordination || manifestFile.endsWith('.desk-connection.json')) {
         if (process.env.HEDERA_NETWORK !== 'testnet') throw new Error('Select HEDERA_NETWORK=testnet to resume a desk');
         if (!withProfiles) await verifyConnection(manifest.coordination);
         return finish(manifest);

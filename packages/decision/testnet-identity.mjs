@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
-import { AccountUpdateTransaction, Client, Hbar, PrivateKey, TopicCreateTransaction, TopicMessageSubmitTransaction,
-  TransactionReceiptQuery } from '@hiero-ledger/sdk';
+import { AccountUpdateTransaction, Client, Hbar, PrivateKey, TopicCreateTransaction, TopicMessageSubmitTransaction } from '@hiero-ledger/sdk';
 import { decodeBase58, encodeBase58, toBeArray } from 'ethers';
 import { readAgentMessage, topicMessages, verifyConnection } from './coordination.mjs';
 import { readProvisionedRoleKey } from './desk-agent-connection.mjs';
-import { historicalProvisionReceipt } from './testnet-provision-receipt.mjs';
+import { sendProvisionTransaction as send } from './testnet-provision-transaction.mjs';
 import { canonical, verifyTrail } from './trail.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
@@ -99,25 +98,6 @@ async function verify(uaid, report) {
   const decision = verifyTrail(records, report.context, resolved.key);
   if (decision.receipt !== report.txHash) throw new Error('Resolved signature points to a different receipt');
   return { account: resolved.account, uaid, did: resolved.did, profileTopic, profile, decision };
-}
-
-async function send(client, journalPath, transaction) {
-  transaction.freezeWith(client);
-  let txId = transaction.transactionId.toString();
-  let fresh = false;
-  try {
-    writeFileSync(journalPath, txId, { flag: 'wx', mode: 0o600, flush: true });
-    fresh = true;
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    txId = readFileSync(journalPath, 'utf8');
-  }
-  if (fresh) await transaction.execute(client);
-  else {
-    const receipt = await historicalProvisionReceipt(txId, client.operatorAccountId.toString(), transaction);
-    if (receipt) return receipt;
-  }
-  return new TransactionReceiptQuery().setTransactionId(txId).execute(client);
 }
 
 async function publish(path, report) {

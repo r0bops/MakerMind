@@ -124,7 +124,10 @@ test('a saved connection transaction ID is never consumed as the public desk man
   const args = [fileURLToPath(new URL('../testnet-coordination.mjs', import.meta.url)), prefix, '--desk', scope.owner, scope.vault, '--with-profiles'];
   const options = { env: { HEDERA_NETWORK: 'testnet' }, stdio: 'pipe' };
   assert.throws(() => execFileSync(process.execPath, args, options), /Funded Hedera testnet operator required/);
+  const newJournal = { kind: 'hedera-testnet-provision', txId, nodes: ['0.0.3'], digest: 'a'.repeat(64) };
+  writeFileSync(prefix + '.connection.json', JSON.stringify(newJournal));
+  assert.throws(() => execFileSync(process.execPath, args, options), /Funded Hedera testnet operator required/);
   writeFileSync(prefix + '.desk-connection.json', JSON.stringify({ ...scope, owner: '0.0.12' }));
   assert.throws(() => execFileSync(process.execPath, args, options), /different desk/);
-  assert.equal(JSON.parse(readFileSync(prefix + '.connection.json', 'utf8')), txId);
+  assert.deepEqual(JSON.parse(readFileSync(prefix + '.connection.json', 'utf8')), newJournal);
 });
