@@ -60,6 +60,10 @@ export function normalizeTradingQuote({ body, market, size, direction = 'SELL_BA
   const price = direction === 'SELL_BASE' ? amountOut * scale / amountIn : amountIn * scale / amountOut;
   return {
     status: 'live', source: TRADING_API_SOURCE, venue: 'Uniswap Trading API', network: market.network, pair: market.pair,
+    pairVerified: body.routing === 'CLASSIC' && String(body.quote.chainId) === market.network.chainId &&
+      body.quote.input?.token?.toLowerCase() === input.address.toLowerCase() &&
+      body.quote.output?.token?.toLowerCase() === output.address.toLowerCase() &&
+      body.quote.input?.amount === request.amount && positive(body.quote.output?.amount) === amountOut,
     direction, routing: body.routing ?? null, requestId: body.requestId ?? null, quoteId: body.quote?.quoteId ?? null,
     size: { input: `${size} ${input.symbol}`, amountIn: amountIn.toString(), decimals: input.decimals },
     output: { token: output.symbol, amountOut: amountOut.toString(), decimals: output.decimals,

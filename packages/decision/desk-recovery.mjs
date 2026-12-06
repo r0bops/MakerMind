@@ -8,8 +8,11 @@
 // verifies the original ID.
 import { Interface, getAddress } from 'ethers';
 
+import { STANDING_REDUCTION } from './desk-mandate.mjs';
+
 const TERMS = 'tuple(uint256 serial,uint128 liquidity,uint256 amount0Min,uint256 amount1Min,uint256 deadline)';
 export const REDUCTION_ABI = new Interface([
+  `function executeMandateReduction(${TERMS} terms) returns ((uint128 remainingLiquidity,uint256 amount0Decreased,uint256 amount1Decreased,uint256 amount0Collected,uint256 amount1Collected))`,
   `function executeReduction(uint256 nonce,${TERMS} terms)`,
   'event PositionReduced(uint256 indexed serial,uint256 indexed nonce,uint128 removedLiquidity,(uint128 remainingLiquidity,uint256 amount0Decreased,uint256 amount1Decreased,uint256 amount0Collected,uint256 amount1Collected) result)',
 ]);
@@ -26,11 +29,14 @@ export const nativeTransactionId = (id) => id.replace('@', '-').replace(/\.(\d{9
 const longZero = (account) => getAddress('0x' + BigInt(account.split('.')[2]).toString(16).padStart(40, '0'));
 
 export function executionCalldata(decision) {
-  return REDUCTION_ABI.encodeFunctionData('executeReduction', [BigInt(decision.terms.nonce), {
+  const terms = {
     serial: BigInt(decision.terms.serial), liquidity: BigInt(decision.terms.liquidity),
     amount0Min: BigInt(decision.terms.amount0Min), amount1Min: BigInt(decision.terms.amount1Min),
     deadline: BigInt(decision.terms.deadline),
-  }]);
+  };
+  return decision.proposal?.authorization === STANDING_REDUCTION
+    ? REDUCTION_ABI.encodeFunctionData('executeMandateReduction', [terms])
+    : REDUCTION_ABI.encodeFunctionData('executeReduction', [BigInt(decision.terms.nonce), terms]);
 }
 
 export function classifySubmission({ decision, receipt = null, now = Math.floor(Date.now() / 1000),

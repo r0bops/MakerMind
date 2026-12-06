@@ -46,6 +46,6 @@ The demo specification is in [DEMO.md](DEMO.md). It adds these parts to the stac
 | Bridge | LayerZero V2 omnichain tokens on Hedera testnet, Sepolia and Robinhood Chain testnet | Fallback: our own relayer from the scaffold-hbar `bridge` template |
 | Uniswap venues | Trading API and Liquidity API where supported; contracts directly on Robinhood Chain testnet | Build-time help from the `uniswap-ai` skills |
 | Helper bots | A price keeper and a flow bot, on accounts separate from the desk | Keep the test pools moving with the live reference price |
-| RWA reference | Robinhood TSLA/USDG REST quotes, Kraken USDG/USD, and a multiplier-adjusted price policy | Keeps the benchmark separate from the executable Uniswap quote; closed, halted, stale and divergent inputs fail closed |
+| RWA reference | Robinhood TSLA/USDG REST quotes, Kraken USDG/USD, and a multiplier-adjusted price policy | During the regular session the equity feed supplies the benchmark. After hours the desk compares the testnet swap with a same-size TSLA/USDG sell quote on Robinhood Chain mainnet, using its block timestamp. Halts, missing or stale data, and excessive price gaps block a swap. |
 | Decision models | OpenCode Go System One: Jev 1.14, Luna Decision, Gemini Decision, with Qwen3 as the frozen local baseline | Jev selects from the deterministic Quant menu; independent votes and a separate risk review can veto or escalate |
 

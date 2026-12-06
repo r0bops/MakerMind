@@ -8,7 +8,7 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 
 export function createDecisionRouteController({
   build, ttlMs = 30_000, maxInferencePerMinute = 12, maxPerClientPerMinute = 4,
-  now = Date.now,
+  now = Date.now, maxCacheEntries = 256,
 } = {}) {
   assert(typeof build === 'function', 'A decision builder is required');
   const cache = new Map();
@@ -51,6 +51,7 @@ export function createDecisionRouteController({
     }
     take(client);
     const promise = build(size).then((body) => {
+      if (!cache.has(size) && cache.size >= maxCacheEntries) cache.delete(cache.keys().next().value);
       cache.set(size, { body, expires: now() + ttlMs });
       return body;
     }).finally(() => inflight.delete(size));

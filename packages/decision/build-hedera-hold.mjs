@@ -5,9 +5,10 @@
 // execution. This command never signs or submits a vault transaction.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { evaluateDecisionModels } from './decision-models.mjs';
-import { scoreReduction, verifyReductionScores } from './hedera-decision-score.mjs';
+import { MODEL_PROMPT_VERSION, evaluateDecisionModels, resolveModelProposal } from './decision-models.mjs';
+import { reductionFeeBudget, scoreFundedReduction, verifyReductionScores } from './hedera-decision-score.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
+import { mirror } from './testnet-market-replay.mjs';
 import { sha256 } from './trail.mjs';
 import { formatRaw, positionAmountsAt } from './uniswap-math.mjs';
 
@@ -28,12 +29,13 @@ const quarterAmounts = at(removed);
 const halfAmounts = at(half);
 const referencePrice = BigInt(report.reference.priceBaseUnits);
 const poolPrice = BigInt(pool.priceBaseUnits);
-const score = (amounts) => scoreReduction({
-  amount0: amounts.amount0, amount1: amounts.amount1,
-  poolPriceBaseUnits: poolPrice, referencePriceBaseUnits: referencePrice, costs: 0n,
-});
-const quarterScore = score(quarterAmounts);
-const halfScore = score(halfAmounts);
+const rates = await mirror('network/exchangerate');
+const feeBudget = reductionFeeBudget(report.market.config, rates.current_rate, Date.now() / 1000);
+if (!feeBudget) throw new Error('A current Hedera fee valuation is required for this comparison.');
+const score = liquidity => scoreFundedReduction({ liquidity, pool, custody, reference: report.reference, feeBudget });
+const quarterScore = score(removed);
+const halfScore = score(half);
+const permitsReduction = report.qualification.executionReady && report.reference.kind !== 'benchmark';
 const quarter = { liquidity: removed.toString(), amount0: quarterAmounts.amount0.toString(),
   amount1: quarterAmounts.amount1.toString(), min0: (quarterAmounts.amount0 * 99n / 100n).toString(),
   min1: (quarterAmounts.amount1 * 99n / 100n).toString(),
@@ -42,17 +44,17 @@ const halfPosition = { liquidity: half.toString(), amount0: halfAmounts.amount0.
   amount1: halfAmounts.amount1.toString(), min0: (halfAmounts.amount0 * 99n / 100n).toString(),
   min1: (halfAmounts.amount1 * 99n / 100n).toString(),
   score: halfScore.output.versusHold, scoreInput: halfScore.input, scoreOutput: halfScore.output };
-const divergenceBps = Number((BigInt(report.reference.priceBaseUnits) - poolPrice) * 10_000n / BigInt(report.reference.priceBaseUnits));
+const divergenceBps = Number((referencePrice - poolPrice) * 10_000n / referencePrice);
 const candidates = [
   { id: 'HOLD', label: 'Hold position #530', description: `Keep all liquidity. The executable pool price is ${divergenceBps} bps below the labelled Kraken USDC/USD benchmark.`, eligible: true, score: '0', reason: null },
-  { id: 'REDUCE_25', label: 'Reduce #530 by 25%', description: `Remove ${quarter.liquidity} liquidity units and collect about ${formatRaw(quarterAmounts.amount0, 6)} mmrUSDC + ${formatRaw(quarterAmounts.amount1, 6)} mmrUSD. Score versus the benchmark: ${quarter.score}.`, eligible: true, score: quarter.score, reason: null, terms: quarter },
-  { id: 'REDUCE_50', label: 'Reduce #530 by 50%', description: `Remove ${halfPosition.liquidity} liquidity units and collect about ${formatRaw(halfAmounts.amount0, 6)} mmrUSDC + ${formatRaw(halfAmounts.amount1, 6)} mmrUSD. Score versus the benchmark: ${halfPosition.score}.`, eligible: true, score: halfPosition.score, reason: null, terms: halfPosition },
+  { id: 'REDUCE_25', label: 'Reduce #530 by 25%', description: `Remove ${quarter.liquidity} liquidity units and collect about ${formatRaw(quarterAmounts.amount0, 6)} mmrUSDC + ${formatRaw(quarterAmounts.amount1, 6)} mmrUSD. Net score versus keeping the LP at convergence: ${quarter.score}.`, eligible: permitsReduction && BigInt(quarter.score) > 0n, score: quarter.score, reason: permitsReduction ? (BigInt(quarter.score) > 0n ? null : 'No net benefit after fees') : 'Execution policy is closed', terms: quarter, scoreInput: quarter.scoreInput, scoreOutput: quarter.scoreOutput },
+  { id: 'REDUCE_50', label: 'Reduce #530 by 50%', description: `Remove ${halfPosition.liquidity} liquidity units and collect about ${formatRaw(halfAmounts.amount0, 6)} mmrUSDC + ${formatRaw(halfAmounts.amount1, 6)} mmrUSD. Net score versus keeping the LP at convergence: ${halfPosition.score}.`, eligible: permitsReduction && BigInt(halfPosition.score) > 0n, score: halfPosition.score, reason: permitsReduction ? (BigInt(halfPosition.score) > 0n ? null : 'No net benefit after fees') : 'Execution policy is closed', terms: halfPosition, scoreInput: halfPosition.scoreInput, scoreOutput: halfPosition.scoreOutput },
   { id: 'ESCALATE', label: 'Escalate to the owner', description: 'Ask the owner for a decision because the benchmark and executable price disagree.', eligible: true, score: null, reason: null },
 ];
 const questions = {
   decision: {
     type: 'choice',
-    instructions: 'Choose the action MakerMind should propose for funded Hedera position #530. The market is qualified against Kraken USDC/USD as a labelled benchmark. The executable pool price is inside the 300 bps policy but below the reference. The vault is withdraw-only until the owner re-arms the heartbeat. Prefer an action only when the snapshot supports it; HOLD or ESCALATE when the evidence is not compelling.',
+    instructions: 'Recommend an eligible candidate for the pinned Hedera position. Read the current custody and policy checks. Compare reductions with keeping the LP at the same terminal price, including fees. A benchmark-only mark cannot authorize a reduction.',
     criteria: Object.fromEntries(candidates.map(({ id, description }) => [id, description])),
   },
   execute_now: {
@@ -77,14 +79,11 @@ const state = JSON.stringify({
 });
 const models = await evaluateDecisionModels({ state, questions });
 if (models.failures.length) throw new Error(`A decision model failed: ${models.failures.map(({ id, error }) => `${id}: ${error}`).join('; ')}`);
-const outcome = models.votes.every(({ choice }) => choice === 'HOLD') ? 'HOLD'
-  : models.votes.every(({ choice }) => ['HOLD', 'ESCALATE'].includes(choice)) ? 'ESCALATE'
-    : models.majorityChoice ?? 'ESCALATE';
-const risk = { verdict: outcome === 'HOLD' ? 'APPROVE' : 'ESCALATE', independent: true,
-  reason: outcome === 'HOLD'
-    ? 'All three models HOLD. The market is qualified but the executable price is only 216 bps below the benchmark and the quant scores do not justify a reduction.'
-    : 'The models did not agree on a supported reduction, so no on-chain action is proposed.' };
-const quant = scoringManifest();
+const proposal = resolveModelProposal({ ...models, candidates });
+const outcome = proposal.outcome;
+const risk = { verdict: outcome === 'HOLD' ? 'APPROVE' : 'ESCALATE', independent: false,
+  reason: outcome === 'HOLD' ? 'Keeping the LP needs no transaction.' : 'Fresh independent risk review required before an owner approval.' };
+const quant = scoringManifest('quant-scoring-v2');
 const scoredCandidates = candidates.filter((candidate) => candidate.scoreInput);
 const scoringCheck = verifyReductionScores(scoredCandidates);
 if (!scoringCheck.verified) throw new Error(`The deterministic scores do not reproduce: ${scoringCheck.failures.join('; ')}`);
@@ -112,7 +111,7 @@ const record = {
     executionReason: report.qualification.executionReason, checks: report.qualification.checks,
     snapshot: report.qualification.snapshot, policy: report.market.config.policy },
   candidates,
-  models: { promptVersion: 'makermind-decision-v1', votes: models.votes, failures: models.failures,
+  models: { promptVersion: MODEL_PROMPT_VERSION, votes: models.votes, failures: models.failures,
     majorityChoice: models.majorityChoice, agreement: models.agreement, quorum: models.quorum },
   risk,
   quant,
@@ -120,9 +119,7 @@ const record = {
     candidates: scoredCandidates.map(({ id, score, scoreInput, scoreOutput }) => ({ id, score, scoreInput, scoreOutput })) },
   selected: candidates.find(({ id }) => id === outcome) ?? candidates[0],
   rejected: candidates.filter(({ id }) => !['HOLD', 'ESCALATE'].includes(id)).map(({ id, label, score }) => ({ id, label, score })),
-  reasonedOutcome: outcome === 'HOLD'
-    ? 'HOLD. The market is qualified, but the executable price is 216 bps below the benchmark and the model vote does not support a reduction.'
-    : 'ESCALATE. The models did not agree on a supported reduction.',
+  reasonedOutcome: proposal.reason,
   execution: { ownerApprovalRequired: false, settlement: 'NONE', note: 'Read-only decision; no vault action was signed.' },
 };
 writeFileSync(fixturePath, JSON.stringify(record, null, 2) + '\n');

@@ -540,6 +540,28 @@ contract MandateVaultTest {
         require(nft.ownerOf(terms.serial) == address(vault), "vault keeps the NFT");
     }
 
+    function testMandateBlocksWithdrawnPositionAndRevokedExecutor() public {
+        MandateVault.ReductionTerms memory terms = _openPositionForReduction();
+        _setMandate(true, false, 500, 1);
+        terms.liquidity = 5;
+        terms.amount0Min = 1;
+        terms.amount1Min = 1;
+
+        VM.prank(OWNER);
+        vault.withdrawPosition(terms.serial);
+        VM.expectRevert(MandateVault.PositionOutsideCustody.selector);
+        VM.prank(EXECUTOR);
+        vault.executeMandateReduction(terms);
+
+        VM.prank(OWNER);
+        vault.setExecutor(address(0));
+        VM.expectRevert(MandateVault.Unauthorized.selector);
+        VM.prank(EXECUTOR);
+        vault.executeMandateReduction(terms);
+        require(manager.positions(terms.serial).liquidity == 100);
+        require(vault.mandateActionsToday() == 0);
+    }
+
     function testMandateRejectsOversizedReductionAndDailyLimit() public {
         MandateVault.ReductionTerms memory terms = _openPositionForReduction();
         _setMandate(true, false, 3000, 1);

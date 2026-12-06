@@ -54,7 +54,7 @@ export default function WorkerLog({ actor, onClose }) {
         </div>
         <p className="worker-task">{job.task}</p>
         {state === 'Completed' && job.summary && <p className="worker-result">{job.summary}</p>}
-        <small>{job.source === 'local-model-replay' ? 'Local model replay' : 'Testnet worker'} · {job.decision}</small>
+        <small>{job.source === 'desk-scenario' ? 'Scenario AI review' : job.source === 'local-model-replay' ? 'Local model replay' : 'Testnet worker'} · {job.decision}</small>
       </li>)}</ol> : live && <p className="worker-empty">No jobs recorded for this worker and desk owner yet.</p>}
     </div>
     <footer className="worker-status" role="status" data-live={live}>

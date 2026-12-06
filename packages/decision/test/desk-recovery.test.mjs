@@ -104,3 +104,15 @@ test('a terminal revert settles as failed only after the exact receipt is verifi
   assert.equal(failed.state, 'confirmed-failure');
   assert.equal(failed.decision.status, 'failed');
 });
+
+test('a mandate receipt binds to the standing selector and nonce zero', () => {
+  const delegated = { ...decision, proposal: { authorization: 'standing-reduction' }, terms: { ...terms, nonce: '0' } };
+  const sent = executionCalldata(delegated);
+  const logged = receipt({ data: sent });
+  const event = REDUCTION_ABI.encodeEventLog('PositionReduced', [530n, 0n, 1000000n, [123n, 10n, 11n, 2n, 3n]]);
+  logged.logs[0] = { ...logged.logs[0], ...event };
+  const verify = r => verifyReductionReceipt({ receipt: r, decision: delegated, vaultAddress, executor });
+  assert.equal(verify(logged).settlement.nonce, '0');
+  assert.throws(() => verify({ ...logged, function_parameters: executionCalldata(decision) }), /calldata/);
+  assert.throws(() => verify(receipt({ data: sent })), /event differs/);
+});

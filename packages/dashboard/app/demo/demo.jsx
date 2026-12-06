@@ -2,24 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { Logo, PoweredByHedera, fonts } from '../brand';
+import { pct, ProofLink, short, StateBadge, time } from '../decision-display';
+import { FundedEvaluation } from '../desk/funded-evaluation';
 import UniswapActionPreview from '../desk/uniswap-action-preview';
 
 const hashPattern = /(?:^|\/)\b(0x[0-9a-f]{64})(?:$|[?#])/i;
-const short = (value, length = 10) => typeof value === 'string' && value.length > length ? `${value.slice(0, length)}…` : value ?? '—';
-const time = (value) => {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? `${new Date(parsed).toISOString().slice(0, 19).replace('T', ' ')} UTC` : '—';
-};
-const pct = (value) => typeof value === 'number' ? `${(value * 100).toFixed(0)}%` : '—';
-const fixed = (value, places = 6) => {
-  const number = Number(value);
-  return Number.isFinite(number) ? number.toFixed(places) : value ?? '—';
-};
-const observedText = (value) => {
-  if (value == null) return '—';
-  if (typeof value !== 'object') return String(value);
-  return Object.entries(value).map(([key, item]) => `${key} ${item}`).join(' · ');
-};
 const timestampTime = (value) => {
   if (value == null) return '—';
   const text = String(value);
@@ -35,27 +22,12 @@ async function loadProof(hash, signal) {
   return data;
 }
 
-async function loadDecision(signal) {
-  const response = await fetch('/api/desk/demo/decision?size=0.001', { cache: 'no-store', signal });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Unable to read the live decision.');
-  return data;
-}
-
-function ProofLink({ href, children }) {
-  return <a href={href} target="_blank" rel="noreferrer">{children}<span aria-hidden="true"> ↗</span></a>;
-}
-
 function Trade({ trade }) {
   return <>
     <p><strong>{trade.input.amount} {trade.input.token}</strong> → <strong>{trade.output.amount} {trade.output.token}</strong></p>
     <p>Pool price after the swap <strong>{trade.price} mmrUSD per mmrUSDC</strong></p>
     <ProofLink href={trade.url}>Swap receipt</ProofLink>
   </>;
-}
-
-function StateBadge({ tone = '', children }) {
-  return <span className={`decision-badge ${tone}`}>{children}</span>;
 }
 
 function UniswapPreview() {
@@ -65,165 +37,6 @@ function UniswapPreview() {
     <p>See what fees the owner of USDG/TSLA position #1103185 could collect. This read-only preview needs no wallet.</p>
     <UniswapActionPreview />
     <div className="demo-links"><a href="/desk?view=position">View the position on the desk</a></div>
-  </section>;
-}
-
-function LiveDecision({ live, error, loading }) {
-  if (loading) return <section id="live-decision" className="demo-live decision-panel" aria-label="Live decision">
-    <p role="status">Reading the independent TSLA reference, the executable Uniswap quote, and the three decision models…</p>
-  </section>;
-  if (error) return <section id="live-decision" className="demo-live decision-panel" aria-label="Live decision">
-    <div role="alert"><p>{error}</p><p className="decision-note">The recorded receipts below remain available without a live source.</p></div>
-  </section>;
-  if (!live?.decision) return null;
-  const { decision, cases = [], hedera, evidence = {}, rwa, tradingApi } = live;
-  const reference = decision.inputs?.reference;
-  const quote = decision.inputs?.quote;
-  const votes = decision.models?.votes ?? [];
-  const failures = decision.models?.failures ?? [];
-  const risk = decision.risk ?? {};
-  const officer = decision.riskOfficer ?? risk.officer ?? live.riskReview ?? null;
-  const tone = decision.outcome === 'HOLD' || decision.outcome === 'ESCALATE' ? 'hold' : 'execute';
-  return <section id="live-decision" className="demo-live decision-panel" aria-labelledby="live-decision-title">
-    <div className="decision-head">
-      <div>
-        <span className="demo-label">Live market check · Robinhood Chain testnet + Hedera testnet</span>
-        <h2 id="live-decision-title">Price → decision → receipts</h2>
-      </div>
-      <StateBadge tone={tone}>{decision.outcome}</StateBadge>
-    </div>
-    <p className="decision-summary">{decision.reasonedOutcome}</p>
-    <p className="decision-note">
-      Decision <code title={decision.decisionId}>{short(decision.decisionId, 22)}</code> · {time(decision.createdAt)} · expires {time(decision.expiresAt)}.
-      The reference is a <strong>{reference?.mapping ?? 'benchmark'}</strong> for the test token; the executable quote is separate.
-    </p>
-
-    <div className="decision-grid">
-      <article>
-        <span>Independent reference</span>
-        <b>{reference?.quote?.mid ?? '—'} USDG / TSLA</b>
-        <small>Bid {reference?.quote?.bid ?? '—'} · ask {reference?.quote?.ask ?? '—'} · Kraken USDG/USD {fixed(reference?.conversion?.mid)}</small>
-        <small>Provider {time(reference?.provider?.generatedAt)} · observed {time(reference?.marketObservationAt)}</small>
-        <StateBadge tone={reference?.status === 'live' ? 'ok' : 'hold'}>{reference?.session?.label ?? reference?.status ?? 'unavailable'}</StateBadge>
-      </article>
-      <article>
-        <span>Executable Uniswap quote</span>
-        <b>{quote?.size?.input ?? '—'} → {quote?.output?.formatted ?? '—'} USDG</b>
-        <small>Minimum {quote?.minimumOut?.formatted ?? '—'} · fee {quote?.feeTier ?? '—'} · block {quote?.block?.number ?? '—'}</small>
-        <small>Quoted {time(quote?.block?.timestamp)} · reference age {reference?.ageSeconds ?? '—'}s</small>
-        <small>Quoter {short(quote?.quoter, 12)}</small>
-      </article>
-      {tradingApi && tradingApi.status !== 'not-configured' && <article className="wide" data-testid="trading-api-quote">
-        <span>Uniswap Trading API quote · Robinhood Chain mainnet</span>
-        <b>{tradingApi?.status === 'live' ? `${tradingApi.size?.input} → ${tradingApi.output?.formatted} ${tradingApi.output?.token}` : '—'}</b>
-        <small>Price {tradingApi?.price ?? '—'} {tradingApi?.priceUnit ?? 'USDG / TSLA'} · gap to reference {tradingApi?.gapBps ?? '—'} bps</small>
-        <small>Routing {tradingApi?.routing ?? '—'} · gas {tradingApi?.gasFeeUsd ? `$${tradingApi.gasFeeUsd}` : '—'} · fetched {time(tradingApi?.fetchedAt)}</small>
-        <StateBadge tone={tradingApi?.status === 'live' ? 'ok' : 'hold'}>{tradingApi?.status === 'live' ? 'LIVE QUOTE' : 'UNAVAILABLE'}</StateBadge>
-      </article>}
-      <article>
-        <span>Price gap vs policy</span>
-        <b>{decision.gate?.divergenceBps ?? '—'} bps</b>
-        <small>Limit {decision.gate?.policy?.maxDivergenceBps ?? 100} bps · {decision.gate?.reason ?? 'valid'}</small>
-        <small>Quote price {quote?.price ?? '—'} USDG / TSLA</small>
-        <StateBadge tone={decision.gate?.allowed ? 'ok' : 'hold'}>{decision.gate?.allowed ? 'POLICY PASS' : 'NO ACTION'}</StateBadge>
-      </article>
-      <article>
-        <span>Execution review</span>
-        <b>{decision.outcome === 'HOLD' ? 'No transaction' : risk.verdict ?? 'ESCALATE'}</b>
-        <small>{risk.reason ?? 'Independent risk review is unavailable.'}</small>
-        {officer && <small data-testid="risk-officer">Risk Officer {officer.model?.model ?? 'model'}: <b>{officer.status}</b> · {officer.reason}</small>}
-        <small>Owner approval remains required for any execution. The executor is restricted.</small>
-      </article>
-    </div>
-
-    <div className="decision-columns">
-      <div>
-        <h3>Decision models <small>{pct(decision.models?.agreement)} agreement</small></h3>
-        <table className="decision-table">
-          <thead><tr><th>Model</th><th>Choice</th><th>Confidence</th><th>Safe now</th><th>Latency</th></tr></thead>
-          <tbody>{votes.map((vote) => <tr key={vote.id}>
-            <td><b>{vote.label}</b><small>{vote.model}</small></td>
-            <td><b>{vote.choice}</b></td>
-            <td>{pct(vote.confidence)}</td>
-            <td>{pct(vote.executeProbability)}</td>
-            <td>{vote.latencyMs} ms</td>
-          </tr>)}</tbody>
-        </table>
-        {failures.map((failure) => <p key={failure.id} role="alert">{failure.label}: {failure.error}</p>)}
-        <p className="decision-note">Jev selects from the Quant menu. Luna and Gemini answer the same typed questions independently. A failure or split escalates; it never executes.</p>
-      </div>
-      <div>
-        <h3>Independent risk check</h3>
-        <table className="decision-table">
-          <thead><tr><th>Check</th><th>Result</th><th>Observed</th></tr></thead>
-          <tbody>{(risk.checks ?? []).map((check) => <tr key={check.id}>
-            <td>{check.id.replaceAll('-', ' ')}</td><td><b className={check.pass ? 'pass' : 'fail'}>{check.pass ? 'PASS' : 'FAIL'}</b></td>
-            <td>{observedText(check.observed)}</td>
-          </tr>)}</tbody>
-        </table>
-        {officer && <div data-testid="risk-officer-review">
-          <h4>AI Risk Officer <small>{officer.model?.model ?? 'Gemini Decision'}</small></h4>
-          <p><b className={officer.status === 'APPROVE' ? 'pass' : 'fail'}>{officer.status}</b> · {officer.reason}</p>
-          {officer.model && <table className="decision-table">
-            <thead><tr><th>Question</th><th>Answer</th></tr></thead>
-            <tbody>
-              <tr><td>Exact evidence match</td><td>{pct(officer.model.evidenceMatch)}</td></tr>
-              <tr><td>Safe to execute</td><td>{pct(officer.model.executionSafe)}</td></tr>
-              <tr><td>Policy breach</td><td>{pct(officer.model.policyBreach)}</td></tr>
-              <tr><td>Recorded state digest</td><td><code>{short(officer.stateDigest, 18)}</code></td></tr>
-            </tbody>
-          </table>}
-          <p className="decision-note">The reviewer sees the exact proposal, Quant menu, custody, reference timestamps and policy limits. It cannot change the decision ID, calldata, fingerprint or expiry. Its verdict is advisory to the deterministic gate; the executor requires a current APPROVE and still rechecks the owner approval.</p>
-        </div>}
-        <p className="decision-note">The Risk Officer is independent of the selector. A deterministic veto cannot be overridden by a model vote.</p>
-      </div>
-    </div>
-
-    <details className="decision-details">
-      <summary>Quant-scored candidates and the rejected alternatives</summary>
-      <table className="decision-table">
-        <thead><tr><th>Candidate</th><th>Eligible</th><th>Score vs hold</th><th>Reason</th></tr></thead>
-        <tbody>{(decision.candidates ?? []).map((candidate) => <tr key={candidate.id} className={candidate.id === decision.selected?.id ? 'selected' : ''}>
-          <td><b>{candidate.id}</b><small>{candidate.description}</small></td>
-          <td>{candidate.eligible ? 'yes' : 'no'}</td>
-          <td>{candidate.score ?? '—'}</td>
-          <td>{candidate.reason ?? 'supported'}</td>
-        </tr>)}</tbody>
-      </table>
-    </details>
-
-    <details className="decision-details">
-      <summary>Policy controls: fresh, closed, stale and divergent inputs</summary>
-      <table className="decision-table">
-        <thead><tr><th>Case</th><th>Allowed</th><th>Reason</th><th>Source</th></tr></thead>
-        <tbody>{cases.map((item) => <tr key={item.id}>
-          <td><b>{item.label ?? item.id}</b></td>
-          <td>{item.allowed ? 'yes' : 'no'}</td>
-          <td>{item.reason ?? 'valid'}</td>
-          <td>{item.synthetic ? 'synthetic control' : 'live provider'}</td>
-        </tr>)}</tbody>
-      </table>
-    </details>
-
-    <div className="decision-evidence">
-      <h3>Public evidence</h3>
-      <div className="demo-links" aria-label="Live decision evidence">
-        {evidence.hederaPosition && <ProofLink href={evidence.hederaPosition}>Hedera position #530 mint</ProofLink>}
-        <ProofLink href={evidence.hederaVault ?? 'https://hashscan.io/testnet/contract/0.0.11721194'}>Hedera demo vault</ProofLink>
-        {evidence.hederaHcsProposal && <ProofLink href={evidence.hederaHcsProposal}>Published HOLD proposal (seq 12)</ProofLink>}
-        {evidence.hederaHcsVerdict && <ProofLink href={evidence.hederaHcsVerdict}>Published HOLD risk verdict (seq 13)</ProofLink>}
-        {evidence.hederaTopic && <ProofLink href={evidence.hederaTopic}>Hedera audit topic</ProofLink>}
-        <ProofLink href={evidence.robinhoodMint}>Robinhood NFT 1103185 mint</ProofLink>
-        <ProofLink href={evidence.robinhoodNft}>Robinhood NFT custody</ProofLink>
-        <ProofLink href={evidence.benchmark}>Model benchmark evidence</ProofLink>
-        {evidence.riskOfficerVeto && <ProofLink href={evidence.riskOfficerVeto}>Risk Officer veto replay</ProofLink>}
-      </div>
-      <p className="decision-note">
-        Hedera read: {hedera?.status ?? 'unavailable'} · {hedera?.positions?.length ?? 0} position(s)
-        {hedera?.positions?.map((position) => ` · #${position.serial} ${position.inRange ? 'in range' : 'out of range'}`)}
-        {rwa?.summary ? ` · ${rwa.summary}` : ''}
-      </p>
-    </div>
   </section>;
 }
 
@@ -344,7 +157,7 @@ function Walkthrough({ proof }) {
   </ol>;
 }
 
-export default function Demo({ initialSwap = '' }) {
+export default function Demo({ initialSwap = '', hederaDecision }) {
   const [proof, setProof] = useState(null);
   const [proofError, setProofError] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -352,10 +165,6 @@ export default function Demo({ initialSwap = '' }) {
   const [observation, setObservation] = useState(null);
   const [observationError, setObservationError] = useState('');
   const [checking, setChecking] = useState(false);
-  const [live, setLive] = useState(null);
-  const [liveError, setLiveError] = useState('');
-  const [liveLoading, setLiveLoading] = useState(true);
-
   useEffect(() => {
     const controller = new AbortController();
     loadProof(null, controller.signal).then(setProof).catch((error) => {
@@ -363,14 +172,6 @@ export default function Demo({ initialSwap = '' }) {
     });
     return () => controller.abort();
   }, [refresh]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    loadDecision(controller.signal).then(setLive).catch((error) => {
-      if (!controller.signal.aborted) setLiveError(error.message);
-    }).finally(() => { if (!controller.signal.aborted) setLiveLoading(false); });
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     if (!initialSwap) return;
@@ -399,7 +200,7 @@ export default function Demo({ initialSwap = '' }) {
     <header><Logo size={22} /><PoweredByHedera /></header>
     <div className="demo-frame">
       <nav className="demo-links" aria-label="Demo views">
-        <a href="#live-decision">Live decision</a>
+        <a id="live-decision" href="/desk?view=live-decision">Live decision</a>
         <a href="#uniswap">Uniswap fees</a>
         <a href="#hedera-decision">Hedera decision</a>
         <a href="#receipts">Receipts</a>
@@ -408,15 +209,15 @@ export default function Demo({ initialSwap = '' }) {
         <a href="/desk?mode=hims">HIMS replay</a>
       </nav>
       <section className="demo-intro" aria-labelledby="demo-title">
-        <span className="demo-label">Live check + recorded settlement · Hedera testnet</span>
+        <span className="demo-label">Recorded settlement · Hedera testnet</span>
         <h1 id="demo-title">Stress-test a liquidity position</h1>
         <p>Choose a price shock, see how a swap would change the funded SaucerSwap position, and run the LP desk against that scenario.</p>
         <div className="demo-links"><a href="/desk?view=scenarios">Explore market scenarios</a></div>
       </section>
 
       <UniswapPreview />
-      <LiveDecision live={live} error={liveError} loading={liveLoading} />
-      <HederaDecision decision={live?.hederaDecision} />
+      <FundedEvaluation />
+      <HederaDecision decision={hederaDecision} />
 
       <section id="receipts" className="decision-receipts" aria-labelledby="receipts-title">
         <div className="decision-head">
@@ -426,7 +227,7 @@ export default function Demo({ initialSwap = '' }) {
           </div>
           <StateBadge tone="hold">HISTORICAL</StateBadge>
         </div>
-        <p className="decision-note">These receipts are real testnet transactions from the depeg rehearsal. They are separate from the live decision above and use the team-seeded mock pair.</p>
+        <p className="decision-note">These receipts are real testnet transactions from the depeg rehearsal. They use the team-seeded mock pair.</p>
         {proof ? <Walkthrough proof={proof} />
           : proofError ? <div className="demo-live" role="alert"><p>{proofError}</p>
             <button type="button" onClick={() => { setProofError(''); setRefresh(refresh + 1); }}>Retry verification</button></div>

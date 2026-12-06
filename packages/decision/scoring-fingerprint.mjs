@@ -8,17 +8,23 @@ import { join } from 'node:path';
 // exact implementation and detect a changed score.
 export const SCORING_FILES = ['quant-scoring.mjs', 'holding-score.mjs'];
 
-export function scoringCommitHash(commit) {
+const reductionFiles = [...SCORING_FILES, 'hedera-decision-score.mjs', 'evaluate-funded-position.mjs', 'pool-price.mjs', 'uniswap-math.mjs'];
+function filesFor(version) {
+  if (version === 'quant-scoring-v2') return reductionFiles;
+  if (version === 'quant-scoring-v1') return SCORING_FILES;
+  throw new Error('Unsupported Quant scoring version');
+}
+export function scoringCommitHash(commit, version = 'quant-scoring-v1') {
   if (!/^[a-f0-9]{40}$/.test(commit ?? '')) throw new Error('A full scoring commit is required');
   const cwd = process.env.MAKERMIND_REPO_ROOT || process.cwd();
   return scoringSourceHash((name) => execFileSync('git', ['show', `${commit}:packages/decision/${name}`], {
     cwd, stdio: ['ignore', 'pipe', 'ignore'],
-  }));
+  }), version);
 }
 
-export function scoringSourceHash(readSource) {
+export function scoringSourceHash(readSource, version = 'quant-scoring-v1') {
   const hash = createHash('sha256');
-  for (const name of SCORING_FILES) {
+  for (const name of filesFor(version)) {
     const body = readSource ? readSource(name) : readWorkingSource(name);
     hash.update(`${name}\0${body.length}\0`, 'utf8');
     hash.update(body);
@@ -45,11 +51,11 @@ export function scoringCommit() {
   }
 }
 
-export function scoringManifest() {
+export function scoringManifest(version = 'quant-scoring-v1') {
   return {
-    version: 'quant-scoring-v1',
-    files: [...SCORING_FILES],
-    sha256: scoringSourceHash(),
+    version,
+    files: [...filesFor(version)],
+    sha256: scoringSourceHash(undefined, version),
     commit: scoringCommit(),
   };
 }

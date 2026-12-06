@@ -21,13 +21,13 @@ const funding = {
 };
 const live = {
   status: 'hold',
-  rwa: { status: 'hold', summary: 'The equity market is closed. No action is permitted.' },
+  rwa: { status: 'hold', summary: 'The testnet price is outside the allowed gap.' },
   decision: {
     decisionId: `desk:${'a'.repeat(64)}`, createdAt: '2026-12-05T13:00:00.000Z', expiresAt: '2026-12-05T13:05:00.000Z',
-    outcome: 'HOLD', reasonedOutcome: 'Jev selected HOLD; the market is closed.',
+    outcome: 'HOLD', reasonedOutcome: 'Jev selected HOLD; the price gap exceeds the limit.',
     inputs: {
-      reference: { status: 'closed', mapping: 'benchmark', quote: { mid: '405.33', bid: '405.31', ask: '405.35' },
-        conversion: { mid: '1.0' }, provider: { generatedAt: '2026-12-05T13:00:00.000Z' },
+      reference: { status: 'live', mapping: 'benchmark', quote: { bid: '407.269' }, equityReference: { mid: '405.33', observedAt: '2026-12-04T21:00:00Z' },
+        conversion: { mid: '1.0' }, provider: { block: '131024127', size: '0.001 TSLA' },
         marketObservationAt: '2026-12-04T21:00:00.000Z', session: { label: 'US regular session closed' }, ageSeconds: 57_600 },
       quote: { size: { input: '0.001 TSLA' }, output: { formatted: '0.133682' }, minimumOut: { formatted: '0.133013' },
         feeTier: 3000, block: { number: '1', timestamp: '2026-12-05T13:00:00.000Z' }, quoter: `0x${'4'.repeat(40)}`, price: '133.68' },
@@ -44,33 +44,14 @@ const live = {
       stateDigest: 'c'.repeat(64), model: { id: 'risk-officer-gemini', model: 'gemini-decision-1', verdict: 'VETO',
         confidence: 0.66, evidenceMatch: 0.92, executionSafe: 0.44, policyBreach: 0.35 } },
     candidates: [{ id: 'HOLD', description: 'Keep custody unchanged.', eligible: true, score: '0', reason: null },
-      { id: 'SELL_TSLA_0.001', description: 'Sell the quoted size.', eligible: false, score: '-271648', reason: 'MARKET_CLOSED' }],
+      { id: 'SELL_TSLA_0.001', description: 'Sell the quoted size.', eligible: false, score: '-271648', reason: 'MARK_DIVERGENCE' }],
     selected: { id: 'HOLD' },
-    gate: { allowed: false, reason: 'MARKET_CLOSED', divergenceBps: '6701', checks: { maxDivergenceBps: 100 } },
+    gate: { allowed: false, reason: 'MARK_DIVERGENCE', divergenceBps: '6701', checks: { maxDivergenceBps: 100 } },
     market: { session: { label: 'US regular session closed' } },
   },
-  cases: [{ id: 'current', label: 'Current provider response', allowed: false, reason: 'MARKET_CLOSED', synthetic: false },
+  cases: [{ id: 'current', label: 'Current provider response', allowed: false, reason: 'MARK_DIVERGENCE', synthetic: false },
     { id: 'stale', label: 'Stale reference feed', allowed: false, reason: 'REFERENCE_AGE', synthetic: true }],
   hedera: { status: 'live', positions: [{ serial: '530', transaction: hash, inRange: true }] },
-  hederaDecision: {
-    decisionId: `desk:${'b'.repeat(64)}`, capturedAt: '2026-12-05T13:45:00.000Z', outcome: 'ESCALATE',
-    reasonedOutcome: 'ESCALATE. The models did not agree on a supported reduction.',
-    market: { id: 'hedera-testnet-mmr-stable-v1' }, block: { number: '43964523', timestamp: '1796478291' },
-    reference: { price: '0.99985000' }, pool: { price: '0.97827423', divergenceBps: 215 },
-    position: { serial: '530', amounts: ['4.525154', '4.872416'], inRange: true, liquidity: '226231396', transaction: hash },
-    vault: { id: '0.0.11721194', owner: '0.0.11720073', executor: '0.0.11719995' },
-    qualification: { policy: { maxDivergenceBps: 300 }, executionReason: 'HEARTBEAT_INACTIVE' },
-    models: { agreement: 0.33, votes: [
-      { id: 'jev', label: 'Jev 1.14', model: 'jev-1.14', choice: 'HOLD', confidence: 0.29, executeProbability: 0.67 },
-      { id: 'luna', label: 'Luna Decision', model: 'gpt-6-luna-decision', choice: 'ESCALATE', confidence: 0.76, executeProbability: 0.75 },
-      { id: 'gemini', label: 'Gemini Decision', model: 'gemini-decision-1', choice: 'ESCALATE', confidence: 0.63, executeProbability: 0.85 },
-    ] },
-    rejected: [{ id: 'REDUCE_25', score: '-24409' }],
-    risk: { reason: 'The models did not agree on a supported reduction.' },
-    hcs: { proposal: 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14',
-      verdict: 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15' },
-    traderSwap: { url: `https://hashscan.io/testnet/transaction/${hash}`, input: '0.5 mmrUSDC', output: '0.487947 mmrUSD' },
-  },
   evidence: { hederaPosition: `https://hashscan.io/testnet/transaction/${hash}`,
     hederaVault: 'https://hashscan.io/testnet/contract/0.0.11721194',
     robinhoodMint: 'https://explorer.testnet.chain.robinhood.com/tx/mint',
@@ -81,7 +62,6 @@ const live = {
 
 test('judges can retry a read-only Uniswap collection and inspect its block', async ({ page }) => {
   await page.route('**/api/desk/demo', route => route.fulfill({ json: proof }));
-  await page.route('**/api/desk/demo/decision*', route => route.fulfill({ json: live }));
   let requests = 0;
   await page.route('**/api/desk/demo/uniswap', route => ++requests === 1
     ? route.fulfill({ status: 503, json: { error: 'RPC unavailable' } })
@@ -103,7 +83,6 @@ test('judges reach the receipt walkthrough and can verify a swap without signing
       ? { mode: 'testnet', trade: proof.trade, verdict: 'HOLD', reason: 'No independent reference price.' }
       : proof,
   }));
-  await page.route('**/api/desk/demo/decision*', (route) => route.fulfill({ json: live }));
   await page.route('**/api/desk/demo?hash=**', (route) => route.fulfill({
     json: { mode: 'testnet', trade: proof.trade, verdict: 'HOLD', reason: 'No independent reference price.' },
   }));
@@ -118,19 +97,22 @@ test('judges reach the receipt walkthrough and can verify a swap without signing
   await expect(page.locator('details').filter({ has: page.getByLabel('Hedera transaction hash') }).getByRole('status')).toContainText('HOLD · Preview');
 });
 
-test('the judge sees the live reference, model votes, risk verdict and receipts on one screen', async ({ page }) => {
-  await page.route('**/api/desk/demo/decision*', (route) => route.fulfill({ json: live }));
-  await page.route('**/api/desk/demo', (route) => route.fulfill({ json: proof }));
-  await page.goto('/demo');
-  await expect(page.getByRole('heading', { name: 'Price → decision → receipts' })).toBeVisible();
-  await expect(page.getByText('405.33 USDG / TSLA')).toBeVisible();
+test('the desk shows the after-hours quote, model votes and risk verdict on its live decision tab', async ({ page }) => {
+  await page.route('**/api/desk/live-decision*', route => route.fulfill({ json: live }));
+  await page.goto('/desk');
+  await page.getByRole('tab', { name: 'Live decision', exact: true }).click();
+  await expect(page).toHaveURL(/view=live-decision/);
+  await expect(page.getByRole('heading', { name: 'TSLA / USDG market decision' })).toBeVisible();
+  await expect(page.getByText('407.269 USDG / TSLA', { exact: true })).toBeVisible();
   await expect(page.getByText('0.001 TSLA → 0.133682 USDG')).toBeVisible();
-  await expect(page.locator('#live-decision').getByText('MARKET_CLOSED').first()).toBeVisible();
+  await expect(page.locator('#live-decision').getByText('MARK_DIVERGENCE').first()).toBeVisible();
   await expect(page.locator('#live-decision').getByText('Jev 1.14')).toBeVisible();
   await expect(page.locator('#live-decision').getByText('Luna Decision')).toBeVisible();
   await expect(page.locator('#live-decision').getByText('Gemini Decision')).toBeVisible();
   await expect(page.getByText('Independent risk check')).toBeVisible();
   await expect(page.getByText('No transaction', { exact: true })).toBeVisible();
+  await expect(page.getByText('Deterministic gate for HOLD · APPROVE')).toBeVisible();
+  await expect(page.getByText(/Funds stayed in place because the market policy blocked execution/)).toContainText('MARK_DIVERGENCE');
   await expect(page.getByTestId('risk-officer')).toContainText('gemini-decision-1');
   await expect(page.getByTestId('risk-officer')).toContainText('VETO');
   await expect(page.getByTestId('risk-officer-review')).toContainText('Exact evidence match');
@@ -138,6 +120,16 @@ test('the judge sees the live reference, model votes, risk verdict and receipts 
     .toHaveAttribute('href', 'https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/risk-officer-veto-2026-12-05.json');
   await expect(page.getByRole('link', { name: 'Hedera position #530 mint', exact: true }))
     .toHaveAttribute('href', `https://hashscan.io/testnet/transaction/${hash}`);
+  await page.reload();
+  await expect(page.getByText('After-hours token benchmark · Robinhood Chain mainnet')).toBeVisible();
+});
+
+test('the walkthrough links to the desk and shows recorded receipts without running inference', async ({ page }) => {
+  let inferences = 0;
+  await page.route('**/api/desk/live-decision*', route => { inferences++; return route.fulfill({ json: live }); });
+  await page.route('**/api/desk/demo', route => route.fulfill({ json: proof }));
+  await page.goto('/demo');
+  await expect(page.getByRole('link', { name: 'Live decision' })).toHaveAttribute('href', '/desk?view=live-decision');
   await expect(page.getByRole('link', { name: 'Reduction receipt' })).toHaveAttribute('href', proof.settlement.url);
   await expect(page.getByRole('heading', { name: 'Agent decision on the Hedera position' })).toBeVisible();
   await expect(page.getByText('Recorded decision · Hedera testnet position #530')).toBeVisible();
@@ -147,24 +139,25 @@ test('the judge sees the live reference, model votes, risk verdict and receipts 
   await expect(page.getByRole('link', { name: 'Hedera risk verdict (HCS)' }))
     .toHaveAttribute('href', 'https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15');
   await expect(page.getByRole('link', { name: '0.5 mmrUSDC trader swap' }))
-    .toHaveAttribute('href', `https://hashscan.io/testnet/transaction/${hash}`);
+    .toHaveAttribute('href', /^https:\/\/hashscan\.io\/testnet\/transaction\/0x[0-9a-f]{64}$/);
   await expect(page.getByRole('link', { name: 'Depeg replay' })).toHaveAttribute('href', '/desk?mode=depeg');
   await expect(page.getByRole('link', { name: 'HIMS replay' })).toHaveAttribute('href', '/desk?mode=hims');
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Price → decision → receipts' })).toBeVisible();
-  await expect(page.getByText('405.33 USDG / TSLA')).toBeVisible();
+  expect(inferences).toBe(0);
 });
 
-test('the wallet-free demo stays usable on a narrow screen', async ({ page }) => {
+test('the narrow desk can retry the live market check', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.route('**/api/desk/demo/decision*', (route) => route.fulfill({ json: live }));
-  await page.route('**/api/desk/demo', (route) => route.fulfill({ json: proof }));
-  await page.goto('/demo');
-  await expect(page.getByRole('heading', { name: 'Price → decision → receipts' })).toBeVisible();
-  await expect(page.getByText('405.33 USDG / TSLA')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Reduction receipt' })).toBeVisible();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
+  let attempts = 0;
+  await page.route('**/api/desk/live-decision*', route => ++attempts === 1
+    ? route.fulfill({ status: 503, json: { error: 'Worker temporarily unavailable' } })
+    : route.fulfill({ json: live }));
+  await page.goto('/desk?view=live-decision');
+  const panel = page.locator('#live-decision');
+  await expect(panel.getByRole('alert')).toContainText('Worker temporarily unavailable');
+  await panel.getByRole('button', { name: 'Retry market check' }).click();
+  await expect(panel.getByText('407.269 USDG / TSLA', { exact: true })).toBeVisible();
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
 
 test('funding refuses a different wallet and refuses to sign a changed action', async ({ page }) => {

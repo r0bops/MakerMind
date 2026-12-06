@@ -73,3 +73,14 @@ test('market scenarios leave opening capital intact and enforce owner review bef
   assert.equal(decideMarketCase(approved, true), approved);
   assert.equal(advanceMarketCase(approved).steps.length, 2);
 });
+
+test('a venue cap can justify paying to withdraw while the owner retains veto power', () => {
+  const start = createDesk({ price: 144, shares: { saucerswap: 0.8, uniswap: 0.2 } });
+  const { desk, events } = runPass(start, { ...base, liveVol: 0, guardrail: GUARDRAILS.balanced, approval: { mode: 'manual', ask: [] } });
+  assert.equal(desk.pending.corrective, true);
+  assert.ok(desk.pending.score < 0);
+  assert.ok(!events.some(e => e.type === 'execution.receipt'));
+  const after = execute(desk, desk.pending, { id: 'cap', at: 0, events: [] });
+  const total = summary(after);
+  assert.ok(total.deployed * 0.8 / total.value <= GUARDRAILS.balanced.maxVenueShare + 1e-9);
+});

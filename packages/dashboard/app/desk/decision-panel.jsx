@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { FundedEvaluation } from './funded-evaluation';
 import { OwnerLink } from './owner-controls';
 import { Info } from '../brand';
 
@@ -23,7 +24,7 @@ function DecisionRow({ decision, owner, compactView }) {
       <div><dt>Decision expiry</dt><dd>{stamp(decision.expiresAt)}</dd></div>
       <div><dt>Terms</dt><dd>serial {decision.terms?.serial} · liquidity {decision.terms?.liquidity} · nonce {decision.terms?.nonce} · deadline {stamp(new Date(Number(decision.terms?.deadline) * 1000).toISOString())}</dd></div>
       <div><dt>Candidate</dt><dd>{decision.candidate?.id ?? '—'} · evidence {short(decision.snapshotDigest ?? decision.snapshot?.digest)}</dd></div>
-      <div><dt>Quant</dt><dd>{decision.verdict?.status} · score {decision.scores?.output?.expectedNet} · <span data-testid="decision-fingerprint">{short(decision.quant?.sha256)}</span> @ {short(decision.quant?.commit)}</dd></div>
+      <div><dt>Quant</dt><dd>{decision.verdict?.status} · {decision.scores?.output?.versusHold != null ? 'score versus hold ' + decision.scores.output.versusHold : 'expected net ' + (decision.scores?.output?.expectedNet ?? '—')} · <span data-testid="decision-fingerprint">{short(decision.quant?.sha256)}</span> @ {short(decision.quant?.commit)}</dd></div>
       <div><dt>Deterministic gate</dt><dd className={vetoes ? 'loss' : 'gain'}>{decision.verdict?.status} · {decision.verdict?.reason}</dd></div>
       <div><dt>Risk Officer</dt><dd className={risk?.status === 'VETO' ? 'loss' : ''} data-testid="decision-risk">
         {risk ? <>{risk.status} · {risk.reason}{risk.reviewer ? ` · reviewer ${risk.reviewer}` : ''}{risk.proposalSequence ? ` · proposal seq ${risk.proposalSequence} · verdict seq ${risk.verdictSequence}` : ''}</>
@@ -31,7 +32,7 @@ function DecisionRow({ decision, owner, compactView }) {
         {hcs && <> · <a href={hcs} target="_blank" rel="noreferrer">HCS verdict ↗</a></>}
       </dd></div>
       <div><dt>Evidence</dt><dd>{short(decision.snapshotDigest ?? decision.snapshot?.digest)} · {decision.candidate?.id ?? '—'} · quant {short(decision.quant?.sha256)} @ {short(decision.quant?.commit)}</dd></div>
-      <div><dt>Approval</dt><dd>{decision.approval?.transactionId ? <a href={`https://hashscan.io/testnet/transaction/${decision.approval.transactionId}`} target="_blank" rel="noreferrer">Owner approval ↗</a> : 'not yet recorded'}</dd></div>
+      <div><dt>Approval</dt><dd>{decision.approval?.transactionId ? <a href={`https://hashscan.io/testnet/transaction/${decision.approval.transactionId}`} target="_blank" rel="noreferrer">Owner approval ↗</a> : decision.proposal?.authorization === 'standing-reduction' ? 'Owner’s standing reduction mandate' : 'not yet recorded'}</dd></div>
       <div><dt>Submission</dt><dd>{decision.submission?.transactionId ? short(decision.submission.transactionId) : decision.status === 'approved' ? 'waiting for the restricted executor' : '—'}</dd></div>
       <div><dt>Receipt</dt><dd>{decision.receipt?.transactionId ? <a href={`https://hashscan.io/testnet/transaction/${decision.receipt.transactionId}`} target="_blank" rel="noreferrer">{decision.receipt.status} ↗</a> : decision.expired ? 'expired' : 'not yet confirmed'}</dd></div>
       {decision.error && <div><dt>{['vetoed', 'rejected', 'failed', 'expired'].includes(decision.status) ? 'Reason' : 'Pending note'}</dt><dd className={['vetoed', 'rejected', 'failed', 'expired'].includes(decision.status) ? 'loss' : ''}>{decision.error}</dd></div>}
@@ -75,6 +76,8 @@ export function DecisionPanel({ owner, vault, compactView = false }) {
   return <figure className="chartcard verified-card" data-testid="decision-panel">
     {!compactView && <figcaption><b>Owner-authorized decision lifecycle</b><Info>Proposal, deterministic scores, risk verdict, exact-terms owner approval, restricted submission and terminal receipt. A chat phrase never authorizes spend.</Info>
       <span className={`position-badge ${status === 'ready' ? 'good' : status === 'unavailable' ? 'bad' : ''}`}>{status === 'ready' ? `${decisions.length} DECISIONS` : status.toUpperCase()}</span></figcaption>}
+    {owner === '0.0.11720073' && vault === '0.0.11721194' && <FundedEvaluation />}
+    {!compactView && vault !== '0.0.11721194' && <p><a href="/demo#funded-evaluation">Evaluate the funded Hedera vault ↗</a></p>}
     {compactView && status === 'loading' && <p role="status">Loading decisions…</p>}
     {status === 'unavailable' && <div className="position-alert"><b>The decision ledger is unavailable.</b><p>{error ?? 'No decision is asserted.'}</p></div>}
     {error && status !== 'unavailable' && <p className="position-alert" role="alert">{error}</p>}

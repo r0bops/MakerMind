@@ -108,7 +108,7 @@ export default function JudgeWallet({ createNew }) {
             setId(selected); setRecord(readRecord(selected)); setPassword(''); setError('');
           }} disabled={busy}>{accounts.map(account => <option key={account.id} value={account.id}>{account.address}</option>)}</select></label>}
           <label>{record ? 'Wallet password' : 'Choose a wallet password'}<input className="judge-field" type="password"
-            autoComplete={record ? 'current-password' : 'new-password'} minLength={record ? 1 : 10} value={password} onChange={e => setPassword(e.target.value)} required /></label>
+            autoComplete={record ? 'current-password' : 'new-password'} minLength={record ? 1 : 10} value={password} onChange={e => setPassword(e.target.value)} disabled={!ready || busy} required /></label>
           <p>{record ? 'Unlock the owner wallet saved in this browser.' : 'Use at least 10 characters. Your password encrypts the signing key on this device.'}</p>
           {!record && <details><summary>Restore an encrypted wallet backup</summary><input aria-label="Encrypted wallet backup" type="file" accept=".json,application/json" onChange={e => setFile(e.target.files[0])} /></details>}
           <button disabled={busy || !ready}>{busy ? 'Opening wallet…' : record ? 'Unlock my wallet' : file ? 'Restore my wallet' : 'Create and fund my testnet wallet'}</button>

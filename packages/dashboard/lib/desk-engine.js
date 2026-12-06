@@ -128,6 +128,18 @@ function candidates(desk, hourlyVol, guardrail) {
     }
   }
 
+  // A withdrawal reduces capital deployed at the venue while retaining both tokens in the vault.
+  const largest = Math.max(...desk.venues.map(deployedValue));
+  const fee = NETWORK_COST * desk.venues.length;
+  const allowed = guardrail.maxVenueShare * (totals.value - fee);
+  if (largest > guardrail.maxVenueShare * totals.value && allowed > 0) {
+    const share = 1 - allowed / largest;
+    if (share <= guardrail.maxActionShare) {
+      list.push({ type: 'reduce', share, corrective: true, label: 'Withdraw ' + pct(share) + ' to restore the venue cap',
+        score: -desk.venues.reduce((sum, venue) => sum + expectedNet(deployedValue(venue), halfWidthOf(venue.position), venue, price, hourlyVol), 0) * share - fee });
+    }
+  }
+
   // Pull liquidity when no range pays for the risk at this volatility.
   const bestNet = desk.venues.reduce((sum, venue) => sum + expectedNet(deployedValue(venue), target, venue, price, hourlyVol), 0);
   if (totals.deployed > 1 && bestNet < 0) {
@@ -177,7 +189,7 @@ function candidates(desk, hourlyVol, guardrail) {
         score: (unwind ? Math.max(bestNet, 1) : trade * hourlyVol * (urgent ? 1 : 0.5)) - cost - NETWORK_COST });
     }
   }
-  return list.sort((a, b) => b.score - a.score);
+  return list.sort((a, b) => Number(!!b.corrective) - Number(!!a.corrective) || b.score - a.score);
 }
 
 const pct = (value) => `${(value * 100).toFixed(value < 0.01 ? 2 : 1)}%`;
@@ -187,6 +199,7 @@ function review(action, desk, guardrail) {
   if (action.type === 'reduce' && action.share > guardrail.maxActionShare) {
     return { status: 'VETO', reason: `The ${guardrail.label} guardrail allows at most ${Math.round(guardrail.maxActionShare * 100)}% in one action.` };
   }
+  if (action.corrective) return { status: 'APPROVE', reason: 'The withdrawal restores the selected venue cap. Both tokens stay in the vault.' };
   if (action.type === 'shift') {
     const to = desk.venues.find(({ id }) => id === action.to);
     if (desk.outOfSync?.[to.id]) return { status: 'VETO', reason: `${to.name}'s price is out of line with the other venues (${desk.outOfSync[to.id]}). No new liquidity goes there.` };
@@ -240,7 +253,7 @@ export function runPass(desk, { price, liveVol, dialVol = null, scenarioPrice = 
   let verdict, action;
   // Take the best action the Risk Officer accepts; show any veto on the way.
   for (const option of scored) {
-    if (option.score <= 0 && option.type !== 'keep') continue;
+    if (option.score <= 0 && option.type !== 'keep' && !option.corrective) continue;
     const result = review(option, next, guardrail);
     if (!next.vetoed.includes(option.label)) emit('Analyst', 'proposal', { action: option.type, task: option.label });
     if (result.status === 'VETO') {

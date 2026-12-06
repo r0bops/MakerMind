@@ -157,3 +157,45 @@ relay response and a late verified receipt. See
 `packages/decision/test/desk-snapshot.integration.mjs`,
 `packages/decision/test/desk-recovery.test.mjs` and
 `packages/decision/test/desk-risk.test.mjs`.
+
+## Run an evaluation from the dashboard
+
+Open `/demo` and select **Run evaluation** under **Evaluate the funded Hedera position**.
+The worker verifies the trigger receipt and reads the current position, pool and executable quote
+at one new Hedera testnet block. The mapped Kraken benchmark produces a read-only HOLD.
+The result URL retains the request, decision ID and observed block across reloads.
+
+Compose runs the decision worker alongside the dashboard. For a standalone installation,
+run `node packages/decision/desk-evaluation-worker.mjs` with the same
+`MAKERMIND_DECISIONS_DATABASE_URL` as the dashboard. An executable market also needs
+the scoring Git commit, the model service, the two registered HCS identities and the restricted
+executor credentials in the worker environment. Set `MAKERMIND_GIT_COMMIT` to the full
+deployed revision when building without Git metadata.
+
+An eligible reduction appears for owner review after the indexed HCS proposal and approval
+match the exact terms. Open **Review and sign exact terms** with the vault owner's wallet.
+The worker monitors approval and reconciles the original transaction. The evaluation links
+the owner approval and settlement receipt as they become available.
+
+### Autonomous reductions in the worker
+
+The funded #530 deployment uses exact owner approval. The worker also supports
+`executeMandateReduction` for a separately verified, mandate-capable testnet
+vault and an eligible reference for its actual assets. A worker operator can
+pin one position with `MAKERMIND_AUTONOMOUS_POSITION=<vault-ID>:<NFT-serial>`.
+That setting grants no onchain permissions and does not select a different
+market or turn the #530 benchmark into an executable reference.
+
+In this demo mode the owner installs a reduction-only mandate. The worker
+accepts up to 5% of position liquidity, one action per day, and at most ten
+minutes of remaining validity. The contract enforces its vault-level limits.
+The worker restricts the NFT serial and records one submission per grant expiry
+in PostgreSQL. Use a dedicated position if isolation from other NFTs in the
+same vault is required. Only a positive Quant score and an exact, independently
+published Risk approval can advance the decision. The executor checks custody,
+current authority and a simulated contract call again before signing and relay.
+A restart reconciles the original Hedera transaction ID.
+
+Before publishing, the worker may refresh a stale market read twice in a
+one-minute window. Custody or authority failures stop the run. An unavailable
+binding or a risk veto cannot be cleared by refreshing the quote.

@@ -1,12 +1,12 @@
 # Live RWA reference, model decision, and judge path
 
-This is the evidence behind `/demo`. It separates three things that must not be conflated:
+The desk shows the current market decision. The walkthrough links to the recorded settlement.
 
 | Layer | What it is | Where it is shown |
 | --- | --- | --- |
-| **Live reference** | Robinhood's TSLA token bid/ask, converted to USDG per token through Kraken's USDG/USD market | `/demo`, “Independent reference” |
-| **Executable venue quote** | A size-specific Uniswap v4 quote from the verified quoter on Robinhood Chain testnet | `/demo`, “Executable Uniswap quote” |
-| **Model decision** | Jev selects from the Quant-scored menu; Luna Decision and Gemini Decision answer independently; a separately prompted Gemini Risk Officer reviews the exact proposal and a deterministic gate always runs | `/demo`, “Decision models” and “Independent risk check” |
+| **Live reference** | Robinhood's TSLA token bid/ask, converted to USDG per token through Kraken's USDG/USD market | `/desk?view=live-decision`, “Independent reference” or “After-hours token benchmark” |
+| **Executable venue quote** | A size-specific Uniswap v4 quote from the verified quoter on Robinhood Chain testnet | `/desk?view=live-decision`, “Executable Uniswap quote” |
+| **Model decision** | Jev selects from the Quant-scored menu; Luna Decision and Gemini Decision answer independently; a separately prompted Gemini Risk Officer reviews the exact proposal and a deterministic gate always runs | `/desk?view=live-decision`, “Decision models” and “Independent risk check” |
 | **Recorded settlement** | The earlier Hedera testnet depeg rehearsal: trader swap, owner approval, restricted execution | `/demo`, “Receipts from the settled run” |
 
 The live reference is a **benchmark** for the test token. Robinhood's REST deployment is on mainnet `4663`; the funded NFT `1103185` is on testnet `46630`. The adapter records that mapping explicitly.
@@ -77,7 +77,7 @@ invalid response downgrades an actionable proposal; a deterministic veto always
 wins. The live Hedera path uses the same reviewer through
 `review-desk-proposal.mjs` and the wallet-free demo shows the reviewer’s answers.
 
-The public `/api/desk/demo/decision` route bounds the requested quote to
+The public `/api/desk/live-decision` route bounds the requested quote to
 `0.000001–1` token, caches a successful body for 30 seconds, shares one in-flight
 refresh across concurrent requests, and rate-limits paid inference to four
 refreshes per client and twelve globally per minute. A limited request returns a
@@ -168,7 +168,7 @@ MAKERMIND_EXECUTOR_ID=0.0.11719995 \
 
 # The wallet-free judge screen
 npm run next:dev
-# open http://127.0.0.1:3000/demo
+# open http://127.0.0.1:3000/desk?view=live-decision
 ```
 
 The first command exits `2` when the live policy is HOLD. That is the expected result for a closed market, not a test failure. The benchmark needs `OPENCODE_API_KEY`; keep it in the server environment and out of the browser.

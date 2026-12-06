@@ -1069,3 +1069,18 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
   .desk-owner-heading, .owner-body { padding-inline: 16px; }
   .desk-owner-panel .button { white-space: normal; }
 }
+
+.desk3 .desk-live-decision { container-type: inline-size; min-width: 0; overflow: auto; }
+.desk3 .desk-live-decision .decision-head h2 { font-size: 19px; }
+.desk-live-decision .decision-note button { display: block; }
+.desk-live-decision .decision-summary { margin: 0; }
+@container (max-width: 580px) {
+  .desk-live-decision .decision-grid, .desk-live-decision .decision-columns { grid-template-columns: minmax(0, 1fr); }
+  .desk-live-decision .decision-table :is(td, th) { padding: 5px 3px; }
+}
+
+.scenario-review { margin-block: 12px; padding-block: 10px; border-top: 1px solid #424946; }
+.scenario-review > small { display: block; margin-top: 6px; color: #b5c2bc; }
+.replay-agents { padding: 12px; max-height: 44vh; overflow-y: auto; font-size: .85rem; border-top: 1px solid #424946; }
+.replay-agents p { margin: 6px 0; }
+.replay-agents button { padding: 6px 10px; border-radius: 5px; border: 1px solid #59645e; color: inherit; background: #222924; cursor: pointer; }

@@ -1,5 +1,6 @@
 'use client';
 
+import ScenarioReview from './scenario-review';
 import { MARKET_CASES } from '../../lib/market-scenarios';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -67,6 +68,9 @@ export function BuyPressure({ initialBps, baseline, setBaseline, quote: lastQuot
   }
 
   const confirmed = trade.result?.status === 'confirmed' ? trade.result : null;
+  const sameTrade = trade.intent?.block === baseline?.block && trade.intent?.bps === bps && trade.intent != null;
+  const reviewStatus = sameTrade && pending ? 'pending' : sameTrade && confirmed ? 'confirmed' :
+    sameTrade && trade.result?.status === 'failed' ? 'failed' : !quote ? 'waiting' : quote.reached ? 'quoted' : 'capped';
   const observedMove = confirmed && Number(confirmed.before) > 0
     ? (Number(confirmed.price) - Number(confirmed.before)) / Number(confirmed.before) : null;
   return <section className="pressure-panel" aria-label="Hedera buy pressure"><small>Market scenario · Hedera testnet</small><h2>Buy pressure</h2>
@@ -94,6 +98,14 @@ export function BuyPressure({ initialBps, baseline, setBaseline, quote: lastQuot
       </div>
     </> : busy ? <p role="status">Reading the starting price from Hedera…</p> :
       <button type="button" onClick={() => read(0, null)}>Retry starting price</button>}
+    <section aria-label="Buy pressure agent decisions"><h3>Agent decisions</h3>
+      <p><b>Analyst and Risk Officer</b> · LP review skipped. This scenario uses the separate trader wallet.</p>
+      <p><b>Quote engine</b> · {quote ? quote.reached ? 'The target fits the input cap.' : 'The target exceeds the quoted input cap.' : 'Waiting for a target quote.'}</p>
+      <p><b>Trader executor</b> · {pending ? 'Awaiting network confirmation.' : trade.result?.status === 'failed' ? 'Submission failed.' : confirmed ? 'Last buy confirmed on Hedera testnet.' : 'No swap submitted.'}</p>
+      {baseline && <ScenarioReview input={{ scenario: 'buy', asset: 'mmrUSDC', opening: Number(baseline.before),
+        price: Number(sameTrade && confirmed ? confirmed.price : baseline.before), block: Number(sameTrade && confirmed ? confirmed.block : baseline.block), targetBps: bps,
+        action: 'buy', status: reviewStatus, size: quote ? Number(quote.quotedInput) : undefined }} />}
+    </section>
     {error && <p role="alert">{error}</p>}
     {quote && <section aria-live="polite">
       <h3>{quote.reached ? 'Target reached in simulation' : 'Input cap reached'}</h3>

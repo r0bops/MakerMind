@@ -501,3 +501,31 @@ test('mobile chart labels stay readable above the balances and scenario controls
     })).toBe(true);
   }
 });
+
+test('each scenario reviews the displayed step and discards a superseded AI verdict', async ({ page }) => {
+  await mockVerified(page);
+  await page.route('**/api/desk/pressure?bps=0', route => route.fulfill({ json: {
+    block: '43980000', before: '0.98', inventoryBefore: { base: '5', quote: '5' } } }));
+  const reviewed = [];
+  await page.route('**/api/desk/scenario-review?*', route => {
+    const input = JSON.parse(new URL(route.request().url()).searchParams.get('step'));
+    reviewed.push(input);
+    return route.fulfill({ json: { recommendation: 'HOLD', votes: [{ label: 'Test voter', choice: 'HOLD', confidence: 0.9 }],
+      reason: 'Fixture review', unavailable: [], risk: { available: true, model: 'Test reviewer', status: 'APPROVE', checks: [] } } });
+  });
+  const review = page.getByRole('region', { name: 'AI review of this step' });
+  for (const [id, path] of Object.entries({ quiet: 'scenario=quiet', whipsaw: 'scenario=whipsaw', flow: 'scenario=flow',
+    depeg: 'mode=depeg', hims: 'mode=hims', buy: 'view=pressure' })) {
+    await page.goto('/desk?' + path);
+    if (id === 'depeg' || id === 'hims') await page.getByRole('button', { name: 'Next agent decision' }).click();
+    await review.getByRole('button', { name: 'Ask AI about this step' }).click();
+    await expect(review).toContainText('AI Risk Officer · APPROVE');
+    await expect(review).toContainText('on the Analyst’s HOLD recommendation');
+    expect(reviewed.at(-1).scenario).toBe(id);
+    expect(reviewed.at(-1).price).toBeGreaterThan(0);
+    if (id === 'whipsaw') {
+      await page.getByRole('button', { name: 'Next step' }).click();
+      await expect(review).not.toContainText('Test reviewer');
+    }
+  }
+});

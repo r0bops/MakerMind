@@ -319,9 +319,14 @@ export async function reviewDeskProposal({ decision, proposal, model = RISK_OFFI
 }
 
 export async function reviewLiveDecision({ record, apiKey, model = RISK_OFFICER_MODEL,
-  fetchImpl, endpoint, timeoutMs } = {}) {
+  fetchImpl, endpoint, timeoutMs, scenario = false } = {}) {
   const state = liveRiskState(record);
   const questions = riskOfficerQuestions(state);
+  if (scenario) {
+    questions.verdict.instructions += ' Evaluate the proposed behavior within the displayed simulation, replay or testnet quote. This review has no signing authority.';
+    questions.evidence_match.instructions = 'Do the displayed scenario, asset, price, limits and observed action support the proposed behavior within this case?';
+    questions.execution_safe.instructions = 'Is the selected behavior appropriate within this read-only scenario under its displayed limits?';
+  }
   try {
     const answer = await queryRiskOfficer({ state: JSON.stringify(state), questions, model,
       apiKey: apiKey ?? loadOpenCodeKey(), fetchImpl, endpoint, timeoutMs });
@@ -356,8 +361,11 @@ export async function reviewLiveDecision({ record, apiKey, model = RISK_OFFICER_
 export function mergeRiskReview(deterministicRisk, review, candidate) {
   const actionable = candidate && !['HOLD', 'ESCALATE'].includes(candidate.id);
   const base = { ...deterministicRisk, independent: true, officer: review ?? null };
-  if (!actionable || !review) return base;
-  if (deterministicRisk?.verdict === 'VETO') return base;
+  if (!actionable) return base;
+  if (deterministicRisk?.verdict !== 'APPROVE') return base;
+  if (!review || !['APPROVE', 'VETO', 'ESCALATE'].includes(review.status)) {
+    return { ...base, verdict: 'ESCALATE', reason: 'No valid independent verdict for this proposal.' };
+  }
   if (review.status === 'VETO' || review.status === 'ESCALATE') {
     return {
       ...base,
@@ -368,4 +376,24 @@ export function mergeRiskReview(deterministicRisk, review, candidate) {
     };
   }
   return { ...base, checks: [...(deterministicRisk?.checks ?? []), ...(review.checks ?? [])], officer: review };
+}
+
+export function finalizeLiveDecision(provisional, review, now = Date.now()) {
+  const { record } = provisional;
+  const bound = review?.stateDigest === sha256(liveRiskState(record));
+  const risk = mergeRiskReview(provisional.risk, bound ? review : null, record.selected);
+  const actionable = !['HOLD', 'ESCALATE'].includes(record.selected.id);
+  let outcome = record.selected.id;
+  let reason = record.reasonedOutcome;
+  if (actionable && risk.verdict !== 'APPROVE') {
+    outcome = risk.verdict === 'VETO' ? 'HOLD' : 'ESCALATE';
+    reason = risk.reason;
+  } else if (actionable && !(Date.parse(record.expiresAt) > now)) {
+    outcome = 'HOLD';
+    reason = 'The market inputs expired before the review finished. Refresh the decision.';
+  }
+  return { ...record, outcome, reasonedOutcome: reason, riskOfficer: bound ? review : null,
+    risk: { ...risk, deterministic: provisional.risk }, authorization: 'read-only',
+    guardrail: { ...record.guardrail, riskVerdict: risk.verdict, outcome, reason,
+      applied: outcome !== record.guardrail.modelSelection } };
 }

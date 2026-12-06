@@ -30,7 +30,7 @@ export const snapshotFixture = {
     riskInbound: '0.0.11720939', topic: '0.0.11720942', requestSequence: 1, confirmedSequence: 2 },
 };
 
-export function evidenceSnapshot({ decisionId = null, reference = {}, quote = {}, now = decisionAt } = {}) {
+export function evidenceSnapshot({ config = market, decisionId = null, reference = {}, quote = {}, feeExchangeRate = null, now = decisionAt } = {}) {
   const { data, topics } = swapAbi.encodeEventLog('Swap', [
     market.trader.wallet, market.trader.wallet, 500000n, -487391n, sqrtPriceX96, 865229109n, -220n,
   ]);
@@ -40,7 +40,7 @@ export function evidenceSnapshot({ decisionId = null, reference = {}, quote = {}
     timestamp: `${decisionAt - 100}.000000000`, to: market.venue.routerAddress, contract_id: market.venue.router,
     from: market.trader.wallet, logs: [log] };
   return buildDecisionSnapshot({
-    decisionId, owner: market.vault.owner, vault: market.vault.id, market, receipt, poolLog: log,
+    decisionId, owner: market.vault.owner, vault: market.vault.id, market: config, receipt, poolLog: log,
     pool: { source: 'hedera-rpc', block: decisionBlock, token0: base, token1: quoteToken, fee: 3000,
       sqrtPriceX96: sqrtPriceX96.toString(), tick: -220, liquidity: '865229109' },
     custody: { vault: market.vault.id, serial: '530', token0: base, token1: quoteToken, fee: 3000,
@@ -51,6 +51,6 @@ export function evidenceSnapshot({ decisionId = null, reference = {}, quote = {}
       deadline: decisionAt + 120, priceBaseUnits: '97478200', ...quote },
     reference: { source: market.reference.source, kind: 'benchmark', priceBaseUnits: '99985000',
       observedAt: decisionAt, observationKind: 'provider-timestamp', snapshot: 'kraken:USDCUSD:test', ...reference },
-    decisionBlock, now,
+    decisionBlock, now, feeExchangeRate,
   });
 }

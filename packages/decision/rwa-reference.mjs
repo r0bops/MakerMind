@@ -5,6 +5,7 @@
 // USDG/USD conversion, and the Uniswap v4 pool is the venue. The REST quote is
 // a benchmark for the test token because it is deployed on Robinhood Chain
 // mainnet (4663), not the funded testnet (46630).
+import { readTradingApiQuote, unavailableTradingQuote } from './uniswap-trading-api.mjs';
 import { validatePriceMark } from './price-mark.mjs';
 
 const BPS = 10_000n;
@@ -150,8 +151,8 @@ export function normalizeRobinhoodReference({ prices, assets, ticker, now = Date
   const usdgPerTsla = (tokenBid + tokenAsk) * 10n ** 8n / (2n * usdgUsd);
   const bid = tokenBid * 10n ** 8n / usdgUsd;
   const ask = tokenAsk * 10n ** 8n / usdgUsd;
-  const session = marketSession(generatedAt, { halted: quote.isTradingHalt === true });
-  const observedAt = session.state === 'open' ? generatedAt : session.lastCloseUnix * 1000;
+  const session = marketSession(now, { halted: quote.isTradingHalt === true });
+  const observedAt = session.state === 'open' ? generatedAt : Math.min(generatedAt, session.lastCloseUnix * 1000);
   const ageSeconds = Math.max(0, Math.floor((now - observedAt) / 1000));
   const stale = ageSeconds > policy.maxAgeSeconds;
   const usable = session.state === 'open' && !stale;
@@ -219,6 +220,64 @@ export async function readRobinhoodReference({ symbol = 'TSLA', now = Date.now()
   return normalizeRobinhoodReference({ prices, assets, ticker, now, symbol });
 }
 
+// Use the block named in the mainnet route. A recent HTTP response alone cannot
+// establish the age of a quote. The funded position is on a different chain.
+async function mainnetRpc(method, params) {
+  const response = await fetch('https://rpc.mainnet.chain.robinhood.com', {
+    method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(8000),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  if (!response.ok) throw new Error('Mainnet RPC unavailable');
+  const body = await response.json();
+  if (body.error) throw new Error('Mainnet RPC could not verify the quote');
+  return body.result;
+}
+
+const ONCHAIN_SOURCE = 'uniswap-trading-api-robinhood-mainnet';
+export async function afterHoursReference(equity, route, { rpc = mainnetRpc, now } = {}) {
+  if (equity?.status !== 'closed' || equity.session?.state !== 'closed' || !equity.mark) return equity;
+  if (!route?.pairVerified || route.status !== 'live' || route.network?.chainId !== '4663' ||
+      route.pair !== 'TSLA/USDG' || route.direction !== 'SELL_BASE' || !/^\d+$/.test(route.block ?? '') ||
+      !/^\d+$/.test(route.priceBaseUnits ?? '') || BigInt(route.priceBaseUnits) <= 0n) return equity;
+  const tag = '0x' + BigInt(route.block).toString(16);
+  const readBlock = () => rpc('eth_getBlockByNumber', [tag, false]);
+  const [chain, firstRead] = await Promise.all([rpc('eth_chainId', []), readBlock()]);
+  if (chain !== '0x1237') return equity;
+  // The Trading API can see a sequencer block shortly before the public RPC indexes it.
+  let block = firstRead;
+  for (const delay of [500, 1000, 1500]) {
+    if (block) break;
+    await new Promise(resolve => setTimeout(resolve, delay));
+    block = await readBlock();
+  }
+  if (!block?.number || BigInt(block.number) !== BigInt(route.block) ||
+      !/^0x[0-9a-f]{64}$/i.test(block.hash) || !/^0x[0-9a-f]+$/i.test(block.timestamp)) return equity;
+  const observedAt = Number(BigInt(block.timestamp));
+  const ageSeconds = Math.floor((now ?? Date.now()) / 1000) - observedAt;
+  if (!Number.isSafeInteger(observedAt) || ageSeconds < 0) return equity;
+  const stale = ageSeconds > RWA_POLICY.maxAgeSeconds;
+  const marketObservationAt = new Date(observedAt * 1000).toISOString();
+  return {
+    source: ONCHAIN_SOURCE, chainId: 4663, pair: route.pair, mapping: 'benchmark',
+    session: equity.session, status: stale ? 'stale' : 'live', stale, usable: !stale, ageSeconds,
+    marketObservationAt, quote: { bid: route.price, currency: 'USDG' },
+    equityReference: { mid: equity.quote.mid, observedAt: equity.marketObservationAt },
+    provider: { block: route.block, blockHash: block.hash, fetchedAt: route.fetchedAt, size: route.size.input },
+    mark: { source: ONCHAIN_SOURCE, decimals: PRICE_DECIMALS, priceBaseUnits: route.priceBaseUnits,
+      observedAt, snapshot: `4663:${block.hash}:${route.size.amountIn}:${route.output.amountOut}` },
+  };
+}
+
+export async function readRwaMarket(size = '0.001') {
+  const [equity, tradingApi] = await Promise.all([
+    readRobinhoodReference().catch(() => ({ status: 'unavailable', source: SOURCE })),
+    readTradingApiQuote({ size }).catch(unavailableTradingQuote),
+  ]);
+  const reference = await afterHoursReference(equity, tradingApi).catch(() => equity);
+  return { reference, tradingApi, equity };
+}
+
 function gapBps(value, reference) {
   const difference = value >= reference ? value - reference : reference - value;
   return reference === 0n ? null : (difference * BPS / reference).toString();
@@ -238,7 +297,7 @@ export function buildRwaCheck({ reference, quote, now = Date.now(), policy = RWA
     ? gapBps(BigInt(quote.mark.priceBaseUnits), BigInt(reference.mark.priceBaseUnits)) : null;
   let reason = gate.reason;
   if (reference.status === 'halted') reason = 'ASSET_HALTED';
-  else if (reference.session?.state !== 'open') reason = 'MARKET_CLOSED';
+  else if (reference.session?.state !== 'open' && reference.source !== ONCHAIN_SOURCE) reason = 'AFTER_HOURS_REFERENCE_UNAVAILABLE';
   else if (reference.status === 'stale') reason = 'REFERENCE_AGE';
   else if (reason == null && reference.mapping === 'benchmark' && divergenceBps != null
     && BigInt(divergenceBps) > BigInt(policy.maxDivergenceBps)) reason = 'MARK_DIVERGENCE';
@@ -246,8 +305,8 @@ export function buildRwaCheck({ reference, quote, now = Date.now(), policy = RWA
   const verdict = allowed ? 'QUOTE_ELIGIBLE' : 'HOLD';
   const summary = allowed
     ? `The quote is executable inside the ${policy.maxDivergenceBps} bps price policy.`
-    : reason === 'MARKET_CLOSED'
-      ? 'The equity market is closed. A refreshed API response does not make the last close a live quote, so no action is permitted.'
+    : reason === 'AFTER_HOURS_REFERENCE_UNAVAILABLE'
+      ? 'The equity session is closed. The desk needs a verified mainnet token quote to evaluate a testnet swap after hours.'
       : reason === 'ASSET_HALTED'
         ? 'The asset is halted. No action is permitted until the provider clears the halt.'
         : reason === 'REFERENCE_AGE'
@@ -272,18 +331,19 @@ export function buildRwaCheck({ reference, quote, now = Date.now(), policy = RWA
   };
 }
 
-export function rwaPolicyCases({ reference, quote, now = Date.now(), policy = RWA_POLICY }) {
-  const current = buildRwaCheck({ reference, quote, now, policy });
+export function rwaPolicyCases({ reference: currentReference, equity, quote, now = Date.now(), policy = RWA_POLICY }) {
+  const current = buildRwaCheck({ reference: currentReference, quote, now, policy });
+  const reference = equity ?? currentReference;
   const referencePrice = reference?.mark?.priceBaseUnits ? BigInt(reference.mark.priceBaseUnits) : null;
   const cases = [{ id: 'current', label: 'Current provider response', synthetic: false, ...current }];
-  if (reference) {
-    const closed = { ...reference, status: 'closed', usable: false,
+  if (reference?.mark) {
+    const closed = { ...reference, source: SOURCE, status: 'closed', usable: false,
       session: { ...reference.session, state: 'closed', label: 'US regular session closed',
         observedAt: reference.session?.lastCloseAt ?? reference.session?.observedAt,
         observationKind: 'inferred-last-close' },
       marketObservationAt: reference.session?.lastCloseAt ?? reference.mark.observedAt,
       mark: { ...reference.mark, observedAt: reference.session?.lastCloseUnix ?? reference.mark.observedAt } };
-    cases.push({ id: 'closed', label: 'Closed equity market', synthetic: true,
+    cases.push({ id: 'closed', label: 'Closed equity session without a token benchmark', synthetic: true,
       ...buildRwaCheck({ reference: closed, quote, now, policy }) });
     const openSession = { ...reference.session, state: 'open', label: 'US regular session open (synthetic)',
       observedAt: new Date(now).toISOString(), observationKind: 'synthetic-open-session' };

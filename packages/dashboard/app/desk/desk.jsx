@@ -7,11 +7,13 @@ import { FundedDesk, FundedPosition, SaucerswapPosition, fundedDeskSummary, fund
 import { ExposurePanel, ScoringPanel, ShiftPanel, SourceBadge, VaultPanel, VerifiedActivity } from './verified-panels';
 import { OwnerLink } from './owner-controls';
 import WorkerLog from './worker-log';
+import ScenarioReview from './scenario-review';
 import ScenarioPicker from './scenario-picker';
 import ScenarioDesk, { createScenarioSession, scenarioChart } from './scenario-desk';
 import { MARKET_CASES } from '../../lib/market-scenarios';
 import { usePressureTrade, PressureChart } from './pressure-trade';
 import { BuyPressure } from './market-pressure';
+import LiveDecision from './live-decision';
 import { DecisionPanel } from './decision-panel';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
 import { loadSetup } from '../../lib/intent';
@@ -19,7 +21,7 @@ import { ASSETS, assetOf } from '../../lib/assets';
 import { dedupeActivity, eventMessage, paymentSpend, validActivityEvent } from '../../lib/activity';
 import { VENUES } from '../../lib/desk-engine';
 
-const VERIFIED_TABS = { price: 'Market price', position: 'Uniswap position', saucerswap: 'SaucerSwap', desk: 'Funded desk', activity: 'Activity',
+const VERIFIED_TABS = { price: 'Market price', 'live-decision': 'Live decision', position: 'Uniswap position', saucerswap: 'SaucerSwap', desk: 'Funded desk', activity: 'Activity',
   exposure: 'Exposure', shift: 'Venue shift', vault: 'Owner / vault', decision: 'Decision', code: 'Quant code' };
 
 const MODES = {
@@ -42,7 +44,7 @@ const stamp = (at) => new Date(at).toISOString().slice(5, 16).replace('T', ' ');
 
 const REPORT = { from: 'Executor', to: 'all', kind: 'info', label: 'SETTLED' };
 
-function Chat({ title, sub, messages, chips, onSend, placeholder }) {
+function Chat({ title, sub, messages, chips, onSend, placeholder, children }) {
   const [text, setText] = useState('');
   const box = useRef(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [messages.length]);
@@ -53,6 +55,7 @@ function Chat({ title, sub, messages, chips, onSend, placeholder }) {
       <b>{message.actor === 'Owner' ? 'You' : message.actor}<time title={message.at ?? undefined}>{message.time}</time>{message.test && <em>TEST</em>}</b><p>{message.text}</p>
       {(message.decisionId || message.links?.length) && <small className="message-ref">{message.decisionId && <span>decision {message.decisionId.length > 28 ? `${message.decisionId.slice(0, 14)}…${message.decisionId.slice(-8)}` : message.decisionId}</span>}
         {message.links?.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a>)}</small>}</li>)}</ol>
+    {children}
     <div className="chips">{chips.map((chip) => <button type="button" key={chip.label} className={chip.tone ?? ''} onClick={() => onSend(chip.send ?? chip.label)}>{chip.label}</button>)}</div>
     <form onSubmit={submit}>
       <input value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} aria-label="Message the desk" />
@@ -303,8 +306,16 @@ function useBacktest(mode, replayRevision) {
   const send = (raw) => { const text = raw.toLowerCase();
     if (/play|start|replay/.test(text)) { if (done) setIndex(0); setPlaying(true); } else if (/pause|stop/.test(text)) setPlaying(false);
     else if (/([124])\s*[×x]/.test(text)) setSpeed(Number(text.match(/([124])\s*[×x]/)[1])); };
+  const proposal = run.events.findLast(e => e.analyst && Date.parse(e.at) <= now);
+  const fill = proposal && run.events.find(e => e.id === proposal.analyst.id && e.status === 'FILLED' && Date.parse(e.at) <= now);
+  const nextEvent = run.events.find(e => e.analyst && Date.parse(e.at) > now);
+  const nextIndex = nextEvent ? run.series.findIndex(row => row[0] >= Date.parse(nextEvent.at)) : -1;
   const result = run.strategies;
   return {
+    reviewInput: { scenario: mode, asset: mode === 'depeg' ? 'USDC' : 'HIMS', action: proposal?.analyst.terms.type.toLowerCase() ?? 'keep',
+      status: proposal?.risk.verdict === 'VETO' ? 'vetoed' : fill ? 'filled' : proposal ? 'approved' : 'waiting',
+      step: index, time: now, price: point[2], value, hold: point[3], targetBps: proposal?.analyst.terms.reduceBps ?? proposal?.analyst.terms.targetBaseBps },
+    nextIndex,
     ready: true, send, playing, index, setIndex: (next) => { setPlaying(false); setIndex(next); }, length: run.series.length, now,
     messages: [{ id: 'intro', actor: 'Desk', time: '', text: `${config.title}: ${run.market}. Four portfolios start with ${money(run.initialCapital)}. Press Play.` },
       ...rows.map((row) => ({ ...row, time: stamp(row.at) })),
@@ -483,7 +494,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
       {view.ready && focus && <button type="button" className="backdrop" onClick={() => setFocus(null)} aria-label="Back to the full desk" />}
       {view.ready && focus && <button type="button" className="back" onClick={() => setFocus(null)}>← Back</button>}
       {view.ready && <div className="chartdock" onClick={event => {
-        if (!focus && window.matchMedia('(min-width: 901px)').matches && event.target.closest('figure.chartcard')
+        if (!focus && window.matchMedia('(min-width: 901px)').matches && event.target.closest('figure.chartcard, .desk-live-decision')
           && !event.target.closest('button, a, input, select, label, summary, .mm-info')) setFocus('chart');
       }}>
         {view.verified && <div className="modes small verified-tabs" role="tablist" aria-label="Verified testnet evidence">
@@ -503,6 +514,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
           : vtab === 'exposure' ? <ExposurePanel exposure={view.exposure} />
             : vtab === 'shift' ? <ShiftPanel shifts={view.shifts} />
               : vtab === 'vault' ? <VaultPanel vault={view.vaultState ? { ...view.vaultState, error: view.vaultState?.live ? null : view.snapshot?.source?.vault?.error } : null} draft={loadSetup()} />
+                : vtab === 'live-decision' ? <LiveDecision />
                 : vtab === 'decision' ? <DecisionPanel owner={view.snapshot?.owner} vault={view.snapshot?.vault} />
                   : vtab === 'code' ? <ScoringPanel scoring={view.scoring} />
                     : <FundedPosition position={view.position} error={view.error} />)
@@ -538,6 +550,13 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
         <section className="scenario-workspace"><p role="status">{reference.error || 'Waiting for an opening price from the selected asset’s feed.'}</p></section>) :
     <Chat title="MakerMind desk" sub={view.verified ? 'Verified testnet view: the position, activity, exposure and venue shift come from public reads. Playback can pause; only the owner can revoke execution on the vault.' : 'A recorded run. The agents replay the decisions they made on this event. Type play, pause or 2×.'}
       messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send ?? (() => {})}
-      placeholder={view.verified ? 'pause · resume · refresh · vault' : 'play · pause · 2×'} />}
+      placeholder={view.verified ? 'pause · resume · refresh · vault' : 'play · pause · 2×'}>
+      {mode !== 'live' && back.ready && <div className="replay-agents">
+        <b>Agent decisions · recorded replay</b>
+        {['Analyst', 'Quant', 'Risk Officer', 'Executor'].map(role => <p key={role}><strong>{role}</strong> · {back.latest[role] ?? 'No event yet at this time.'}</p>)}
+        {back.nextIndex >= 0 && <button type="button" onClick={() => back.setIndex(back.nextIndex)}>Next agent decision</button>}
+        <ScenarioReview input={back.reviewInput} onReview={() => back.send('pause')} />
+      </div>}
+    </Chat>}
   </main>;
 }

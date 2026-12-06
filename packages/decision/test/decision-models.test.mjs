@@ -147,3 +147,25 @@ test('a model risk veto downgrades the exact candidate and is recorded as an app
   assert.match(decision.record.reasonedOutcome, /vetoed/);
   assert.equal(decision.record.risk.officer.status, 'VETO');
 });
+
+test('the independent review binds the original proposal, expiry and votes even after a veto', async () => {
+  const { finalizeLiveDecision, liveRiskState } = await import('../risk-officer-review.mjs');
+  const { sha256 } = await import('../trail.mjs');
+  const now = Date.now(), sec = Math.floor(now / 1000);
+  const ref = { ...reference, status: 'live', mark: { ...reference.mark, observedAt: sec - 15 } };
+  const q = { ...quote, mark: { ...quote.mark, observedAt: sec - 4 } };
+  const gate = { ...rwa, allowed: true, reference: ref, gate: { valid: true }, divergenceBps: '5', policy: { maxAgeSeconds: 90 } };
+  const id = 'SELL_TSLA_0.001';
+  const panel = models([id, id, id]);
+  panel.votes[0].executeProbability = 0.1;
+  const item = buildLiveDecision({ reference: ref, quote: q, rwa: gate, models: panel, now });
+  assert.equal(item.record.selected.id, id);
+  assert.equal(Date.parse(item.record.expiresAt), (sec + 75) * 1000);
+  const review = { status: 'VETO', reason: 'Policy limit', stateDigest: sha256(liveRiskState(item.record)) };
+  const result = finalizeLiveDecision(item, review, now + 400);
+  assert.equal(result.outcome, 'HOLD');
+  assert.equal(result.selected.id, id);
+  assert.equal(sha256(liveRiskState(result)), review.stateDigest);
+  assert.equal(finalizeLiveDecision(item, { ...review, status: 'APPROVE', stateDigest: 'different' }, now).outcome, 'ESCALATE');
+  assert.equal(finalizeLiveDecision(item, { ...review, status: 'APPROVE' }, (sec + 75) * 1000).outcome, 'HOLD');
+});

@@ -133,7 +133,7 @@ test('anyone can create a funded wallet and reopen its saved case', async ({ pag
   await page.getByRole('button', { name: 'Lock wallet' }).click();
   await page.goto('/onboard');
   await page.getByRole('link', { name: 'Open saved wallet' }).click();
-  await page.getByLabel('Wallet password').fill('test-password-for-this-browser');
+  await page.getByLabel('Wallet password', { exact: true }).fill('test-password-for-this-browser');
   await page.getByRole('button', { name: 'Unlock my wallet' }).click();
   await page.getByRole('button', { name: 'Price whipsaw' }).click();
   await expect(page.getByText('Step 1 of 3')).toBeVisible();

@@ -1,5 +1,6 @@
 'use client';
 
+import ScenarioReview from './scenario-review';
 import { VENUE_COLOR } from './scene';
 import { GUARDRAILS, createDesk, positionValue, summary } from '../../lib/desk-engine';
 import { MARKET_CASES, advanceMarketCase, decideMarketCase, startMarketCase } from '../../lib/market-scenarios';
@@ -28,11 +29,15 @@ export default function ScenarioDesk({ session, update, assetSymbol }) {
   const setRun = transform => update(previous => ({ ...previous, run: transform(previous.run) }));
   const spec = MARKET_CASES[run.id];
   const step = run.steps.at(-1);
-  const score = run.events.findLast(e => e.type === 'score');
   const currentEvents = run.events.filter(e => e.at === step?.at);
+  const score = currentEvents.find(e => e.type === 'score');
   const risk = currentEvents.filter(e => e.type === 'risk.verdict');
   const receipt = currentEvents.find(e => e.type === 'execution.receipt');
   const totals = summary(run.desk);
+  const proposal = currentEvents.find(e => e.type === 'proposal')?.payload;
+  const verdict = risk.find(e => e.payload.action === proposal?.task)?.payload;
+  const selectedScore = score?.payload.options.find(o => o.label === proposal?.task)?.score;
+  const rejected = currentEvents.some(e => e.type === 'approval.owner' && !e.payload.approved);
   return <section className="scenario-workspace" aria-label={spec.name}>
     <header><small>Simulated scenario · {assetSymbol}</small><h1>{spec.name}</h1><p>{spec.description}</p></header>
     {run.id === 'flow' && <label>Destination quote <select value={run.divergent ? 'divergent' : 'aligned'} onChange={event => {
@@ -46,15 +51,21 @@ export default function ScenarioDesk({ session, update, assetSymbol }) {
     {step && <section aria-live="polite">
       <p>Scenario price <b>{number(step.price)}</b> · modeled hourly volatility <b>{number(step.vol * 100)}%</b>
       {run.id === 'flow' && <> · Uniswap quote <b>{run.divergent ? '5% divergent' : 'aligned'}</b></>}</p>
-      <h2>Agent decisions</h2>
+      <h2>Agent decisions</h2><small>Deterministic simulation · this step</small>
       <p><b>Analyst</b> · {currentEvents.filter(e => e.type === 'proposal').map(e => e.payload.task).join(' → ') || 'Reviewing alternatives'}</p>
       {score && <details open><summary>Quant · projected gain over keeping the position</summary>
         <ul>{score.payload.options.map(o => <li key={o.label}>{o.label} <b>{number(o.score)}</b></li>)}</ul></details>}
       {risk.map(e => <p key={e.id}><b>Risk Officer · {e.payload.status}</b> · {e.payload.action}. {e.payload.reason}</p>)}
-      {run.desk.pending ? <div className="pressure-actions"><span>Owner approval requested</span>
+      {run.desk.pending ? <div className="pressure-actions"><span>Owner approval requested · Executor waiting</span>
         <button onClick={() => setRun(r => decideMarketCase(r, true))}>Approve simulated action</button>
         <button onClick={() => setRun(r => decideMarketCase(r, false))}>Reject simulated action</button></div>
         : <p><b>Executor</b> · {receipt ? 'Simulated fill · ' + receipt.payload.action : currentEvents.some(e => e.type === 'approval.owner' && !e.payload.approved) ? 'Owner rejected the action.' : 'No action submitted.'}</p>}
+      <p>Review this proposal · <b>{proposal?.task ?? 'Keep the position'}</b></p>
+      <ScenarioReview input={{ scenario: run.id, asset: assetSymbol, step: run.steps.length, opening: run.base,
+        price: step.price, volatility: step.vol, divergenceBps: run.divergent ? 500 : 0,
+        action: proposal?.action ?? 'keep', status: verdict?.status === 'VETO' ? 'vetoed' : rejected ? 'rejected' :
+          run.desk.pending ? 'pending' : receipt ? 'filled' : 'held', score: selectedScore,
+        value: totals.value, hold: totals.hold, venueCap: run.guardrail.maxVenueShare, actionCap: run.guardrail.maxActionShare }} />
       <p>Simulated LP and vault value {number(totals.value)} · holding the starting assets {number(totals.hold)}</p>
     </section>}
   </section>;

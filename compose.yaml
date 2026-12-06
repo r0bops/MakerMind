@@ -37,6 +37,8 @@ services:
     depends_on:
       ledger:
         condition: service_completed_successfully
+      decision-worker:
+        condition: service_started
     environment:
       MAKERMIND_DASHBOARD_VAULT_ID: ${MAKERMIND_DASHBOARD_VAULT_ID:-}
       MAKERMIND_RANGE_VAULT_ID: ${MAKERMIND_RANGE_VAULT_ID:-}
@@ -65,6 +67,26 @@ services:
       interval: 5s
       timeout: 4s
       retries: 12
+
+  decision-worker:
+    build:
+      context: .
+      target: decision
+    depends_on:
+      ledger:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    command: ["node", "packages/decision/desk-evaluation-worker.mjs"]
+    environment:
+      MAKERMIND_DECISIONS_DATABASE_URL: *local-database
+      MAKERMIND_WORKER_ACTIVITY_DATABASE_URL: *local-database
+      MAKERMIND_GIT_COMMIT: ${MAKERMIND_GIT_COMMIT:-}
+      OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
+      MAKERMIND_HCS_ANALYST_KEY: ${MAKERMIND_HCS_ANALYST_KEY:-}
+      MAKERMIND_HCS_RISK_KEY: ${MAKERMIND_HCS_RISK_KEY:-}
+      MAKERMIND_AUTONOMOUS_POSITION: ${MAKERMIND_AUTONOMOUS_POSITION:-}
+      MAKERMIND_EXECUTOR_ID: ${MAKERMIND_EXECUTOR_ID:-}
+      MAKERMIND_EXECUTOR_KEY: ${MAKERMIND_EXECUTOR_KEY:-}
 
   signals:
     profiles: [signals]

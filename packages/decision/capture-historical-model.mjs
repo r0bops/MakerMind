@@ -1,60 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { historicalBacktest } from './historical-backtest.mjs';
-import { evaluateSignals } from './market-signals.mjs';
-import { MINUTE, loadRecordedMarkets } from './recorded-market.mjs';
+import { snapshotAt, candidateMenu, fixedVeto } from './historical-model-inputs.mjs';
+import { loadRecordedMarkets } from './recorded-market.mjs';
 import { withWorkerActivity } from './worker-activity.mjs';
 
 const analystPrompt = `You are MakerMind's Analyst for an offline LP replay. Select one listed candidate ID using only this snapshot. Prefer reducing LP exposure when a leading imbalance or an adverse fee/LVR ratio makes it unattractive. A spot hedge can sell only idle base inventory. Consider fees, inventory and price before proposing a recenter. HOLD when the evidence is inconclusive or you cannot improve on holding. State one reason grounded in the snapshot.`;
 const riskPrompt = `You are MakerMind's Risk Officer for an offline LP replay. Judge the Analyst's exact candidate independently using only this snapshot. APPROVE a HOLD, or an action justified by observed risk and allowed by the mandate. VETO a recenter with an active imbalance warning or above the buy ceiling while minting is closed. VETO an unnecessary trade, a sale with no idle base, or a new risk action with a stale reference. State one reason grounded in the snapshot.`;
 const sampling = { temperature: 0, seed: 42, max_tokens: 220 };
 const schedule = JSON.parse(readFileSync(new URL('./fixtures/historical-agent-decisions.json', import.meta.url), 'utf8'));
-
-function round(value) {
-  return value == null ? null : Number(value.toPrecision(8));
-}
-
-function snapshotAt(market, recording, at) {
-  const { checkpoint } = historicalBacktest(market, recording, false, at);
-  const { reference, poolPrice, account } = checkpoint;
-  const observed = evaluateSignals(market, at);
-  const { noBuy, networkCost, swapCostBps } = recording.settings;
-  const { position } = account;
-  return {
-    at: new Date(at).toISOString(), mark: round(reference.close), markAgeMinutes: (at - reference.at) / MINUTE,
-    poolPrice: round(poolPrice), idleBase: round(account.idle.base), idleQuote: round(account.idle.quote),
-    range: position ? { lower: round(position.lower), upper: round(position.upper) } : null,
-    hourlyVolatilityBps: round(observed.volatility ? observed.volatility.hourlySigma * 10_000 : null),
-    baselinePositionFeeToLvr: round(observed.economics?.feesToLvr),
-    curveUsdtSharePct: round(observed.imbalance?.usdtSharePct), imbalanceWarning: observed.imbalance?.warning ?? false,
-    v4VolumeShare: round(observed.imbalance?.v4Share), mood: observed.mood.state ?? 'unavailable',
-    mintingClosed: Boolean(noBuy && at < Date.parse(noBuy.until)), buyCeiling: noBuy?.ceiling ?? null,
-    networkCost, swapCostBps,
-  };
-}
-
-function candidateMenu(settings, snapshot) {
-  const menu = { HOLD: null };
-  if (snapshot.range) {
-    menu.REDUCE_HALF = { type: 'REDUCE', reduceBps: 5000 };
-    menu.REDUCE_ALL = { type: 'REDUCE', reduceBps: 10000 };
-  }
-  if (snapshot.idleBase > 0) menu.SELL_TO_20_PERCENT_BASE = { type: 'HEDGE', direction: 'SELL_BASE', targetBaseBps: 2000 };
-  const cap = { calm: 8500, nervous: 6500, stressed: 4000, unavailable: 4000 }[snapshot.mood];
-  const width = Math.ceil((snapshot.hourlyVolatilityBps ?? 0) * 2);
-  menu.RECENTER = { type: 'RECENTER', halfWidthBps: Math.max(settings.ruleRangeBps, Math.min(width, 2500)),
-    deployBps: Math.min(cap, 5000) };
-  return menu;
-}
-
-function fixedVeto(snapshot, terms) {
-  if (!terms) return null;
-  if (snapshot.markAgeMinutes > 5) return 'STALE_REFERENCE';
-  if (terms.type === 'RECENTER' && snapshot.imbalanceWarning) return 'CURVE_IMBALANCE';
-  if (terms.type === 'RECENTER' && snapshot.mintingClosed && Math.max(snapshot.mark, snapshot.poolPrice) > snapshot.buyCeiling) {
-    return 'BUY_LIQUIDITY_ABOVE_CLOSED_ANCHOR';
-  }
-  return null;
-}
 
 async function fetchJson(url, options) {
   const response = await fetch(url, { ...options, signal: AbortSignal.timeout(90_000), redirect: 'error' });

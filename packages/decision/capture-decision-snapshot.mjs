@@ -7,6 +7,7 @@
 // market. Pool state, vault custody and a fresh executable quote are read at one
 // current decision block. The independent Kraken reference has its own
 // observation time. The command is read-only and needs no key.
+import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import { Interface, formatUnits } from 'ethers';
 import { buildDecisionSnapshot } from './decision-snapshot.mjs';
@@ -23,11 +24,8 @@ const native = (value) => value.includes('@') ? value.replace('@', '-').replace(
 const iso = (seconds) => new Date(Number(seconds) * 1000).toISOString();
 const must = (condition, message) => { if (!condition) throw new Error(message); };
 
-async function main() {
-  const hash = process.argv[2];
+export async function captureDecisionSnapshot(hash, decisionId = null) {
   must(hash && /^0\.0\.\d+@\d{10}\.\d{9}$|^0x[\da-f]{64}$/i.test(hash), 'Pass a Hedera swap transaction ID or hash');
-  const decisionId = process.argv.find((arg) => arg.startsWith('--decision-id='))?.slice('--decision-id='.length) ?? null;
-  const out = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) ?? null;
   const market = VERIFIED_MARKET;
 
   const receipt = await mirror(`contracts/results/${native(hash)}`);
@@ -40,10 +38,11 @@ async function main() {
   must(chain === '0x128' && head?.hash, 'Hedera testnet is required');
   const block = { number: head.number, hash: head.hash, timestamp: head.timestamp };
   const config = market;
-  const [resolved, demo, usdc] = await Promise.all([
+  const [resolved, demo, usdc, exchangeRates] = await Promise.all([
     resolveMarketConfig({ config, readCall: call, query: mirror, block }),
     readDemoPositionsAt({ ...head, timestamp: head.timestamp }, { poolSlot: null }),
     readKrakenTrade('USDCUSD'),
+    mirror('network/exchangerate').catch(() => null),
   ]);
   const active = demo.positions?.[0];
   must(demo.status === 'live' && active, `The funded vault position is ${demo.status}`);
@@ -81,6 +80,7 @@ async function main() {
       liquidity: resolved.pool.liquidity },
     custody: { ...custody, inRange: active.inRange },
     quote, reference, decisionBlock: block, now: decisionAt,
+    feeExchangeRate: exchangeRates?.current_rate,
     currentVault: { ...demo, readAt: new Date(decisionAt * 1000).toISOString() },
   });
   const qualification = qualifyHederaMarket({ config, resolved, custody, quote, reference, decisionAt, now: decisionAt });
@@ -103,10 +103,19 @@ async function main() {
     snapshot,
     qualification: { status: qualification.status, eligible: qualification.eligible,
       executionReady: qualification.executionReady, reason: qualification.reason,
-      executionReason: qualification.executionReason, checks: qualification.checks },
+      executionReason: qualification.executionReason, blockers: qualification.blockers, executionBlockers: qualification.executionBlockers,
+      mandate: qualification.vault?.mandate ?? null, checks: qualification.checks },
     fee: { gasPriceWei: (await rpc('eth_gasPrice', [])).toString(),
       traderBalanceHbar: formatUnits(BigInt(await rpc('eth_getBalance', [config.trader.wallet, 'latest'])), 18) },
   };
+  return report;
+}
+
+async function main() {
+  const decisionId = process.argv.find((arg) => arg.startsWith('--decision-id='))?.slice('--decision-id='.length) ?? null;
+  const out = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length) ?? null;
+  const report = await captureDecisionSnapshot(process.argv[2], decisionId);
+  const { snapshot } = report;
   if (out) {
     writeFileSync(out, JSON.stringify(report, null, 2) + '\n', { mode: 0o644 });
     console.log(`Wrote ${out}`);
@@ -121,7 +130,7 @@ function reportTime(seconds) {
   return new Date(seconds * 1000).toISOString();
 }
 
-main().catch((error) => {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((error) => {
   console.error(error.status?.toString() ?? error.message);
   process.exitCode = 1;
 });

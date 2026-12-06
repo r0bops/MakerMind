@@ -7,12 +7,13 @@ import { withWorkerActivity } from './worker-activity.mjs';
 import { readFileSync } from 'node:fs';
 import { Client, ContractExecuteTransaction, Hbar, PrivateKey, Transaction } from '@hiero-ledger/sdk';
 import { Interface, getAddress } from 'ethers';
+import { STANDING_REDUCTION, checkStandingReduction } from './desk-mandate.mjs';
 import { approvalCalldata, assertActiveReductionApproval } from './desk-approval.mjs';
 import { claimDeskSubmission, openDeskDecisionStore, readSignedDeskSubmission,
   recordDeskSubmission, recordDeskRisk } from './desk-decisions.mjs';
 import { assertDecisionCurrent, assertExecutableDeskReference, inspectDecisionFreshness } from './desk-freshness.mjs';
 import { prepareDeskDecision } from './desk-preparation.mjs';
-import { executionCalldata, nativeTransactionId, reconcileDeskSubmission } from './desk-recovery.mjs';
+import { REDUCTION_ABI, executionCalldata, nativeTransactionId, reconcileDeskSubmission } from './desk-recovery.mjs';
 import { assertLiveRisk, verifyDeskRisk } from './desk-risk.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
@@ -91,11 +92,11 @@ async function reductionContext(decision) {
   const positionLiquidity = position[5];
   assert(Number(decision.terms.deadline) > now, 'The action deadline has expired');
   if (mandateResult.value) {
-    const [autoReduce, , maxBps, , , , , expiry] = mandateResult.value;
+    const [autoReduce, autoRangeChange, maxBps, , , , maxActionsPerDay, expiry] = mandateResult.value;
     assert(autoReduce && maxBps > 0n && Number(expiry) > now, 'The desk requires an active reduction mandate');
     assert(BigInt(decision.terms.liquidity) * 10_000n <= positionLiquidity * maxBps, 'The reduction exceeds the live size limit');
     return { address, chainOwner, executorNow, approved, nonce, positionLiquidity, maxBps, expiry,
-      mandate: { autoReduce: Boolean(autoReduce), maxReductionBps: Number(maxBps), expiry: Number(expiry) },
+      mandate: { autoReduce: Boolean(autoReduce), autoRangeChange: Boolean(autoRangeChange), maxActionsPerDay: Number(maxActionsPerDay), maxReductionBps: Number(maxBps), expiry: Number(expiry) },
       authorization: 'standing-mandate-and-owner-approval' };
   }
   // This deployed vault predates the standing-mandate getter. The owner's
@@ -114,8 +115,22 @@ async function enforceApproval(decision) {
   assert(executorAccount?.account === executor && !executorAccount.deleted &&
     sameAccount(checked.executorNow, executor, executorAccount.evm_address), 'Restricted executor is not enabled on the vault');
   assert(Number(decision.terms.deadline) <= Number(checked.expiry), 'The action deadline is outside the current mandate');
-  assertActiveReductionApproval(decision, checked);
+  if (decision.proposal?.authorization === STANDING_REDUCTION) {
+    await simulateMandate(decision, checked);
+  } else {
+    assertActiveReductionApproval(decision, checked);
+  }
   return executorAccount;
+}
+
+async function simulateMandate(decision, checked) {
+  checkStandingReduction({ scope: process.env.MAKERMIND_AUTONOMOUS_POSITION, vault: decision.vault,
+    terms: decision.terms, mandate: checked.mandate });
+  const output = await rpc('eth_call', [{ from: checked.executorNow, to: checked.address, data: executionCalldata(decision) }, 'latest']);
+  const [result] = REDUCTION_ABI.decodeFunctionResult('executeMandateReduction', output);
+  assert(result.remainingLiquidity === checked.positionLiquidity - BigInt(decision.terms.liquidity) &&
+    result.amount0Collected >= BigInt(decision.terms.amount0Min) && result.amount1Collected >= BigInt(decision.terms.amount1Min),
+    'Simulated reduction differs from the reviewed terms');
 }
 
 async function enforceRisk(decision) {
@@ -143,19 +158,21 @@ async function buildDraft(plan) {
   assertExecutableDeskReference(snapshot);
   assert(snapshot.reference.kind === market.reference?.kind, 'The reference kind differs from the verified market policy');
   const checked = await reductionContext({ owner: planOwner, vault, terms });
-  assert(String(terms.nonce) === String(checked.nonce + 1n), 'The prepared nonce no longer matches the next vault approval');
+  const delegated = plan.authorization === STANDING_REDUCTION;
+  if (!delegated) assert(String(terms.nonce) === String(checked.nonce + 1n), 'The prepared nonce no longer matches the next vault approval');
   const { decision: draft } = prepareDeskDecision({
-    owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction', terms,
+    owner: planOwner, vault, network: 'hedera:testnet', asset, action: 'reduction', authorization: plan.authorization, terms,
     mandate: { expiry: Number(checked.expiry) }, market, snapshot, candidate,
     candidates: plan.candidates, coordination, requestedExpiry: plan.expiresAt,
   });
-  await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: approvalCalldata(draft) }, 'latest']);
+  if (delegated) await simulateMandate(draft, checked);
+  else await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: approvalCalldata(draft) }, 'latest']);
   const risk = await verifyDeskRisk(draft);
   return { draft, risk, input: { owner: planOwner, vault, asset, action: 'reduction', terms: draft.terms, scoreInput,
     expiresAt: draft.expiresAt, market, snapshot: draft.snapshot, candidate: draft.candidate, coordination,
     mandate: { active: true, owner: planOwner, vault, network: 'hedera:testnet', autoReduce: true,
       maxReductionBps: Number(checked.maxBps), positionLiquidity: String(checked.positionLiquidity),
-      expiry: Number(checked.expiry), authorization: checked.authorization,
+      expiry: Number(checked.expiry), authorization: delegated ? STANDING_REDUCTION : checked.authorization,
       standingMandate: checked.mandate } } };
 }
 
@@ -163,7 +180,8 @@ async function run(database) {
   if (mode === 'create') {
     const plan = JSON.parse(readFileSync(id, 'utf8'));
     const { draft, risk, input } = await buildDraft(plan);
-    const created = await database.create(input, { verifiedOperator: true });
+    const created = await database.create({ ...input, risk }, { verifiedOperator: true });
+    if (created.risk) return created;
     const withRisk = await recordDeskRisk(database.pool, { owner: draft.owner, id: created.id, coordination: draft.coordination, risk });
     return withRisk;
   }

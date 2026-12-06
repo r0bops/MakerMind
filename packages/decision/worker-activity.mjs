@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS worker_activity (
     actor text NOT NULL CHECK (actor IN ('Analyst', 'Quant engine', 'Risk Officer', 'Executor')),
     owner_id text,
     decision_id text NOT NULL,
-    source text NOT NULL CHECK (source IN ('hedera-testnet', 'local-model-replay')),
+    source text NOT NULL CONSTRAINT worker_activity_source_v2 CHECK (source IN ('hedera-testnet', 'local-model-replay', 'desk-scenario')),
     task text NOT NULL,
     started_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     expires_at timestamptz NOT NULL DEFAULT clock_timestamp() + interval '3 minutes',
@@ -26,6 +26,12 @@ export function prepareWorkerActivityStorage(pool) {
   return transaction(pool, async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('makermind-worker-activity'))");
     await client.query(schema);
+    await client.query(`DO $$ BEGIN
+      IF EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'worker_activity'::regclass AND conname = 'worker_activity_source_check') THEN
+        ALTER TABLE worker_activity DROP CONSTRAINT worker_activity_source_check,
+          ADD CONSTRAINT worker_activity_source_v2 CHECK (source IN ('hedera-testnet', 'local-model-replay', 'desk-scenario'));
+      END IF;
+    END $$`);
     await client.query('ALTER TABLE worker_activity ADD COLUMN IF NOT EXISTS owner_id text, ADD COLUMN IF NOT EXISTS summary text');
   });
 }

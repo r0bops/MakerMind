@@ -11,7 +11,7 @@ import { scoringManifest } from './scoring-fingerprint.mjs';
 import { sha256 } from './trail.mjs';
 
 export const SYSTEM_ONE_ENDPOINT = 'https://opencode.ai/inference/go/systemone/v1/systemone';
-export const MODEL_PROMPT_VERSION = 'makermind-decision-v1';
+export const MODEL_PROMPT_VERSION = 'makermind-decision-v3';
 
 export const DECISION_MODELS = Object.freeze([
   { id: 'jev', label: 'Jev 1.14', model: 'jev-1.14', role: 'selector' },
@@ -46,7 +46,7 @@ export function loadOpenCodeKey({ env = process.env, rootEnv = null } = {}) {
 function choiceQuestion(candidates) {
   return {
     type: 'choice',
-    instructions: 'Choose the one action MakerMind may take for this exact snapshot. A closed market, a stale reference, or a quote outside the price policy cannot be executed. Prefer HOLD over an action that is not supported by the snapshot. Escalate only when the evidence is insufficient for either HOLD or a supported action.',
+    instructions: 'Recommend one eligible candidate for this exact snapshot. Owner authorization is a separate step. The token pool can trade when the equity session is closed. Use the eligible Quant menu and the independent benchmark. A stale benchmark, halt, or out-of-policy quote blocks a swap. Prefer HOLD over an action that is not supported by the snapshot. Escalate only when the evidence is insufficient for either HOLD or a supported action.',
     criteria: Object.fromEntries(candidates.map((candidate) => [candidate.id, candidate.description])),
   };
 }
@@ -147,7 +147,11 @@ export async function evaluateDecisionModels({ state, questions, models = DECISI
   return { status: failures.length ? 'partial' : 'ok', votes, failures, counts, majorityChoice, agreement, quorum };
 }
 
-export function resolveModelDecision({ votes, failures = [], candidates, risk }) {
+export function resolveModelProposal(input) {
+  return resolveModelDecision(input, { recommendationOnly: true });
+}
+
+export function resolveModelDecision({ votes, failures = [], candidates, risk }, { recommendationOnly = false } = {}) {
   if (!votes.length) return { outcome: 'ESCALATE', selectedBy: null, reason: 'No decision model returned a valid answer.' };
   if (failures.length) return { outcome: 'ESCALATE', selectedBy: null, reason: 'At least one decision model failed, so the desk will not act.' };
   const counts = votes.reduce((total, vote) => ({ ...total, [vote.choice]: (total[vote.choice] ?? 0) + 1 }), {});
@@ -173,7 +177,7 @@ export function resolveModelDecision({ votes, failures = [], candidates, risk })
   // mean the same thing.
   const unsafe = votes.filter(({ executeProbability }) =>
     !Number.isFinite(executeProbability) || executeProbability < 0.5);
-  if (!['HOLD', 'ESCALATE'].includes(candidate.id) && unsafe.length) {
+  if (!recommendationOnly && !['HOLD', 'ESCALATE'].includes(candidate.id) && unsafe.length) {
     return { outcome: 'ESCALATE', selectedBy: jev.id,
       reason: `${unsafe.map(({ label, executeProbability }) =>
         `${label} (${Number.isFinite(executeProbability) ? executeProbability.toFixed(2) : 'no'} safe probability)`).join(', ')} ` +
@@ -186,7 +190,7 @@ export function resolveModelDecision({ votes, failures = [], candidates, risk })
     return { outcome: 'ESCALATE', selectedBy: jev.id, reason: risk.reason };
   }
   return { outcome: candidate.id, selectedBy: jev.id,
-    reason: `Jev selected ${candidate.id} with ${jev.confidence.toFixed(2)} confidence; ${votes.length - 1} independent models agreed.` };
+    reason: `Jev selected ${candidate.id} with ${jev.confidence.toFixed(2)} confidence; ${counts[candidate.id] - 1} other model(s) agreed.` };
 }
 
 export function independentRiskReview({ rwa, candidate, models }) {
@@ -197,7 +201,7 @@ export function independentRiskReview({ rwa, candidate, models }) {
   const divergence = rwa.divergenceBps == null ? null : Number(rwa.divergenceBps);
   const limit = Number(rwa.policy?.maxDivergenceBps ?? 100);
   const checks = [
-    { id: 'market-session', pass: rwa.reference?.session?.state === 'open', observed: rwa.reference?.session?.state ?? null },
+    { id: 'reference-policy', pass: rwa.reference?.status === 'live' && rwa.allowed === true, observed: rwa.reference?.status ?? null },
     { id: 'reference-age', pass: rwa.gate?.reason !== 'REFERENCE_AGE' && !rwa.reference?.stale,
       observed: rwa.reference?.ageSeconds ?? null },
     { id: 'price-policy', pass: divergence != null && divergence <= limit,
@@ -222,12 +226,12 @@ export function scoreCandidates({ reference, quote, rwa, hedera = null }) {
   const referenceValue = referencePrice != null && quote?.size?.amountIn
     ? BigInt(quote.size.amountIn) * referencePrice / 10n ** 20n : null;
   const edge = referenceValue != null ? scoreAgainstHolding(amountOut, referenceValue, 0n) : null;
-  const marketClosed = rwa?.reference?.session?.state !== 'open';
+  const sellSize = quote?.size?.input?.split(' ')[0] ?? '0.001';
   return [
     { id: 'HOLD', label: 'Hold the position', type: 'HOLD', score: '0', versusHold: '0', eligible: true,
       reason: null, description: 'Keep custody unchanged and wait for a fresh, independently validated market.' },
-    { id: 'SELL_TSLA_0.001', label: 'Sell 0.001 TSLA on Uniswap v4', type: 'SWAP', score: edge?.versusHold?.toString() ?? null,
-      versusHold: edge?.versusHold?.toString() ?? null, eligible: rwa?.allowed === true && !marketClosed,
+    { id: `SELL_TSLA_${sellSize}`, label: `Sell ${sellSize} TSLA on Uniswap v4`, type: 'SWAP', score: edge?.versusHold?.toString() ?? null,
+      versusHold: edge?.versusHold?.toString() ?? null, eligible: rwa?.allowed === true,
       reason: rwa?.allowed ? null : rwa?.reason ?? 'REFERENCE_UNAVAILABLE',
       description: `Execute the ${quote?.size?.input ?? 'specified'} Uniswap quote at block ${quote?.block?.number ?? 'unknown'} with minimum output ${quote?.minimumOut?.formatted ?? 'unknown'} USDG.` },
     { id: 'REDUCE_HEDERA_25', label: 'Reduce Hedera position #530 by 25%', type: 'REDUCE',
@@ -243,11 +247,14 @@ export function buildLiveDecision({ reference, quote, rwa, hedera = null, models
   policyVersion = MODEL_PROMPT_VERSION } = {}) {
   const candidates = scoreCandidates({ reference, quote, rwa, hedera });
   const quant = scoringManifest();
+  const age = rwa?.policy?.maxAgeSeconds;
+  const expiry = (mark) => Number.isSafeInteger(mark?.observedAt) && Number.isFinite(age) && age > 0
+    ? (mark.observedAt + age) * 1000 : now;
   const record = {
     version: 1,
     decisionId: null,
     createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 5 * 60_000).toISOString(),
+    expiresAt: new Date(Math.min(now + 5 * 60_000, expiry(reference?.mark), expiry(quote?.mark))).toISOString(),
     network: 'robinhood:testnet+hedera:testnet',
     asset: 'TSLA/USDG',
     venue: 'Uniswap v4 + SaucerSwap V2',
@@ -262,10 +269,11 @@ export function buildLiveDecision({ reference, quote, rwa, hedera = null, models
     },
     inputs: {
       reference: reference ? { status: reference.status, pair: reference.pair, mark: reference.mark,
+        source: reference.source, mapping: reference.mapping, session: reference.session, equityReference: reference.equityReference,
         quote: reference.quote, conversion: reference.conversion, provider: reference.provider,
         marketObservationAt: reference.marketObservationAt, ageSeconds: reference.ageSeconds } : null,
       quote: quote ? { status: quote.status, direction: quote.direction, size: quote.size, output: quote.output,
-        minimumOut: quote.minimumOut, price: quote.price, block: quote.block, quoter: quote.quoter,
+        minimumOut: quote.minimumOut, mark: quote.mark, price: quote.price, block: quote.block, quoter: quote.quoter,
         poolId: quote.poolId, feeTier: quote.feeTier, tickSpacing: quote.tickSpacing,
         gasEstimate: quote.gasEstimate } : null,
       hedera: hedera ? { status: hedera.status, vault: hedera.vault, pair: hedera.pair,
@@ -283,8 +291,8 @@ export function buildLiveDecision({ reference, quote, rwa, hedera = null, models
   // A separately reviewed risk record may downgrade the deterministic result,
   // but it can never override a deterministic veto.
   const effectiveRisk = risk ?? deterministicRisk;
-  const resolution = resolveModelDecision({ votes: provisional.votes ?? [], failures: provisional.failures ?? [],
-    candidates, risk: effectiveRisk });
+  const resolution = resolveModelProposal({ votes: provisional.votes ?? [], failures: provisional.failures ?? [],
+    candidates, risk: risk ? effectiveRisk : undefined });
   const selected = candidates.find(({ id }) => id === resolution.outcome) ?? candidates[0];
   record.decisionId = `desk:${sha256({ network: record.network, asset: record.asset, policyVersion,
     reference: reference?.mark ?? null, quote: quote?.mark ?? null, candidates, quant })}`;

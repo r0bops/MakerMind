@@ -12,6 +12,13 @@ services:
     environment:
       MAKERMIND_LOCAL_DATABASE_URL: *vps-database
 
+  decision-worker:
+    image: makermind/ledger:${MAKERMIND_DEPLOY_SHA:?set a release revision}
+    environment:
+      MAKERMIND_GIT_COMMIT: ${MAKERMIND_DEPLOY_SHA:?set a release revision}
+      MAKERMIND_DECISIONS_DATABASE_URL: *vps-database
+      MAKERMIND_WORKER_ACTIVITY_DATABASE_URL: *vps-database
+
   dashboard:
     image: makermind/dashboard:${MAKERMIND_DEPLOY_SHA:?set a release revision}
     restart: unless-stopped

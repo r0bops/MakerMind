@@ -255,7 +255,7 @@ export function verifyExecutableQuote({ quote, market = VERIFIED_MARKET, decisio
 export function buildDecisionSnapshot({
   decisionId, owner, vault, network = 'hedera:testnet', market = VERIFIED_MARKET,
   receipt, poolLog, pool, custody, quote, reference, decisionBlock, now = Math.floor(Date.now() / 1000),
-  policy = market.policy, currentVault = null,
+  policy = market.policy, currentVault = null, feeExchangeRate = null,
 } = {}) {
   validateMarketConfig(market);
   const blockers = [];
@@ -399,6 +399,7 @@ export function buildDecisionSnapshot({
     network,
     marketId: market.id,
     marketDigest: marketDigest(market),
+    ...(feeExchangeRate ? { feeExchangeRate } : {}),
     triggerBlock: trade?.block ?? null,
     decisionBlock: pinned,
     trade,
@@ -456,6 +457,7 @@ export function verifySnapshotDigest(snapshot) {
     quote: snapshot.quote, reference: snapshot.reference,
     policy: snapshot.policy, expiresAt: snapshot.expiresAt,
   };
+  if (snapshot.feeExchangeRate !== undefined) payload.feeExchangeRate = snapshot.feeExchangeRate;
   if (snapshot.marketDigest !== undefined) payload.marketDigest = snapshot.marketDigest;
   if (snapshot.provenance !== undefined) payload.provenance = snapshot.provenance;
   return sha256(payload) === snapshot.digest;

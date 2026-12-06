@@ -15,7 +15,7 @@ const argument = process.argv[2] ?? new URL('../../docs/evidence/hedera-fresh-de
 const fallback = fileURLToPath(new URL(`../../${argument}`, import.meta.url));
 const path = existsSync(argument) ? argument : fallback;
 const decision = JSON.parse(readFileSync(path, 'utf8'));
-const manifest = scoringManifest();
+const manifest = scoringManifest(decision.quant?.version);
 const failures = [];
 if (!decision.quant?.sha256) failures.push('The decision has no recorded Quant fingerprint');
 else if (decision.quant.sha256 !== manifest.sha256) {
@@ -24,14 +24,15 @@ else if (decision.quant.sha256 !== manifest.sha256) {
 if (!decision.quant?.commit) failures.push('The decision has no recorded Git commit');
 else {
   try {
-    if (scoringCommitHash(decision.quant.commit) !== decision.quant.sha256) {
+    if (scoringCommitHash(decision.quant.commit, decision.quant.version) !== decision.quant.sha256) {
       failures.push('The recorded commit does not contain the fingerprinted scoring sources');
     }
   } catch {
     failures.push('The recorded commit is unavailable in this checkout');
   }
 }
-const candidates = decision.scoring?.candidates ?? (decision.candidates ?? [])
+const saved = decision.candidates?.filter(c => c.scoreInput && c.scoreOutput);
+const candidates = decision.scoring?.candidates ?? (saved?.length ? saved : null) ?? (decision.candidates ?? [])
   .filter((candidate) => candidate.terms?.amount0 != null && candidate.terms?.amount1 != null)
   .map((candidate) => ({
     id: candidate.id,

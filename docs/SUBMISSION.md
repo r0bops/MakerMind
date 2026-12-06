@@ -41,7 +41,7 @@ Then verify the live endpoint from a clean server:
 
 ```sh
 npm run start --prefix packages/dashboard -- --hostname 127.0.0.1 --port 3107
-curl -s 'http://127.0.0.1:3107/api/desk/demo/decision?size=0.001' | jq '{
+curl -s 'http://127.0.0.1:3107/api/desk/live-decision?size=0.001' | jq '{
   status, outcome: .decision.outcome, gate: .decision.gate.reason,
   votes: [.decision.models.votes[] | {id, choice, confidence}],
   riskOfficer: {status: .riskReview.status, reason: .riskReview.reason, model: .riskReview.model.model},
@@ -55,13 +55,8 @@ The expected live result is `HOLD` with three model votes and position #530. If 
 
 1. Deploy the same commit to the HTTPS host.
 2. Set `OPENCODE_API_KEY` in the server environment only. Do not put it in a `NEXT_PUBLIC_*` variable.
-3. Open `/demo` in a fresh browser with no wallet or extension. Confirm:
-   - the reference, quote, session, timestamps and 6701 bps gap are visible;
-   - Jev, Luna and Gemini are HOLD;
-   - the independent risk verdict is visible;
-   - the #530 mint and the #495 reduction receipt open;
-   - the depeg and HIMS replay links are labelled as replays.
-4. Reload once during verification and confirm the same decision ID or a fresh decision ID with the same outcome.
+3. Open `/desk?view=live-decision` without a wallet. Verify the reference, executable quote, observation times, current price gap, model votes and independent risk verdict. Refresh once and check the decision ID and timestamp.
+4. Open `/demo` to verify the recorded #530 mint, #495 reduction receipt and links to the depeg and HIMS replays.
 5. Check a 390 px mobile viewport and keyboard tab order.
 
 ## Recording (15:00–16:15 UTC)

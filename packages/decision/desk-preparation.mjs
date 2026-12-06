@@ -21,7 +21,7 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 const same = (left, right) => String(left ?? '').toLowerCase() === String(right ?? '').toLowerCase();
 
 export function prepareDeskDecision({
-  owner, vault, network = 'hedera:testnet', asset, action = 'reduction', terms, mandate,
+  owner, vault, network = 'hedera:testnet', asset, action = 'reduction', terms, mandate, authorization,
   market, snapshot, candidate, candidates = null, coordination, requestedExpiry,
   now = Math.floor(Date.now() / 1000),
 } = {}) {
@@ -50,15 +50,15 @@ export function prepareDeskDecision({
   const deadline = decisionExpiry({ snapshot, terms, mandate, requestedExpiry: requestedExpiry ?? terms.deadline });
   const rawTerms = terms;
   terms = { serial: String(rawTerms.serial), liquidity: String(rawTerms.liquidity), amount0Min: String(rawTerms.amount0Min),
-    amount1Min: String(rawTerms.amount1Min), nonce: String(rawTerms.nonce), deadline };
-  const calldata = executionCalldata({ terms });
+    amount1Min: String(rawTerms.amount1Min), nonce: String(rawTerms.nonce), deadline, ...(rawTerms.mandateExpiry != null ? { mandateExpiry: rawTerms.mandateExpiry } : {}) };
+  const calldata = executionCalldata({ terms, proposal: { authorization } });
   assert(candidate.calldata == null || same(candidate.calldata, calldata) ||
-    same(candidate.calldata, executionCalldata({ terms: rawTerms })), 'The candidate calldata does not match the reduction terms');
+    same(candidate.calldata, executionCalldata({ terms: rawTerms, proposal: { authorization } })), 'The candidate calldata does not match the reduction terms');
   candidate = { ...candidate, calldata };
   const calldataHash = sha256(calldata);
   const expiresAt = deskExpiryIso(deadline);
   assert(expiresAt, 'The decision expiry must be bounded by the snapshot, action and mandate');
-  const quant = scoringManifest();
+  const quant = scoringManifest(candidate?.scoreInput?.version === 2 ? 'quant-scoring-v2' : 'quant-scoring-v1');
   const id = deskDecisionId({ owner, vault, network, asset, action, terms, verifiedOperator: true,
     marketId: market.id, candidateId: candidate.id, calldataHash,
     snapshotDigest: snapshot.digest, quantSha: quant.sha256, expiresAt });
@@ -72,7 +72,7 @@ export function prepareDeskDecision({
     id, owner, vault, network, asset, action, terms, candidate, quant,
     snapshotDigest: snapshot.digest, snapshot: boundSnapshot, expiresAt, coordination,
     candidates: quantMenu,
-    proposal: { expiresAt, quant, candidate, calldata: candidate.calldata, summary: candidate.label ?? null },
+    proposal: { ...(authorization ? { authorization } : {}), expiresAt, quant, candidate, calldata: candidate.calldata, summary: candidate.label ?? null },
   };
   const fresh = inspectDecisionFreshness(decision, { now });
   assert(fresh.current, `The prepared decision is not current: ${fresh.reason}: ${fresh.detail}`);

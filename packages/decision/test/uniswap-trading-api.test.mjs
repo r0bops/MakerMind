@@ -75,3 +75,16 @@ test('an unavailable quote keeps the source and the reason', () => {
   assert.equal(quote.source, 'uniswap-trading-api');
   assert.equal(quote.pair, 'TSLA/USDG');
 });
+
+test('a benchmark requires the returned chain, token addresses and exact input from a classic route', () => {
+  const input = { token: market.base.address, amount: '1000000000000000' };
+  const output = { token: market.quote.address, amount: '405330' };
+  const normalize = (extra) => normalizeTradingQuote({ market, size: '0.001', body: {
+    routing: 'CLASSIC', quote: { chainId: 4663, input, output, ...extra },
+  } });
+  assert.equal(normalize({}).pairVerified, true);
+  for (const extra of [{ chainId: 46630 }, { input: { ...input, amount: '1' } },
+    { input: { ...input, token: market.quote.address } }, { output: { ...output, token: market.base.address } }]) {
+    assert.equal(normalize(extra).pairVerified, false);
+  }
+});

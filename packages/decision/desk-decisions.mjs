@@ -1,9 +1,12 @@
+import { STANDING_REDUCTION } from './desk-mandate.mjs';
+import { assertStoredRisk } from './desk-risk.mjs';
 import { Pool } from 'pg';
 import { verifySnapshotDigest } from './decision-snapshot.mjs';
 import { decisionExpiry, inspectDecisionFreshness, inspectSnapshotFreshness } from './desk-freshness.mjs';
 import { deskExpiryIso, deskExpiryMillis } from './desk-expiry.mjs';
 import { hederaAddress, validateMarketConfig } from './hedera-market.mjs';
 import { transaction } from './postgres.mjs';
+import { scoreReduction } from './hedera-decision-score.mjs';
 import { scoreFixture } from './quant-scoring.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
 import { sha256 } from './trail.mjs';
@@ -46,6 +49,8 @@ ALTER TABLE desk_decision ADD COLUMN IF NOT EXISTS risk jsonb;
 ALTER TABLE desk_decision ADD COLUMN IF NOT EXISTS reconciliation jsonb;
 ALTER TABLE desk_decision ADD COLUMN IF NOT EXISTS claimed_at timestamptz;
 CREATE INDEX IF NOT EXISTS desk_decision_owner ON desk_decision(owner_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS desk_mandate_submission ON desk_decision(owner_id,vault_id,(terms->>'mandateExpiry'))
+  WHERE proposal->>'authorization'='standing-reduction' AND status IN ('submitting','submitted','settled','failed');
 CREATE INDEX IF NOT EXISTS desk_decision_snapshot ON desk_decision(owner_id, snapshot_digest);
 `;
 const ACTIONS = new Set(['reduction']);
@@ -147,8 +152,8 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
     assert(candidate && typeof candidate.id === 'string' && candidate.id, 'A scored candidate is required with a decision snapshot');
   }
   const termsHash = sha256(exactTerms);
-  const scores = scoreFixture(scoreInput);
-  const quant = scoringManifest();
+  const scores = scoreInput.kind === 'hedera-reduction' ? scoreReduction(scoreInput) : scoreFixture(scoreInput);
+  const quant = scoringManifest(candidate?.scoreInput?.version === 2 ? 'quant-scoring-v2' : 'quant-scoring-v1');
   const id = deskDecisionId({ owner, vault, network, asset, action, terms: exactTerms, verifiedOperator,
     marketId: market?.id ?? null, candidateId: candidate?.id ?? null,
     calldataHash: candidate?.calldata ? sha256(candidate.calldata.toLowerCase()) : null,
@@ -165,7 +170,14 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
     market: market ?? null, candidate: candidate ?? null, snapshotDigest: snapshot?.digest ?? null,
     calldata: candidate?.calldata ?? null, quant,
   };
-  const status = verdict.status === 'VETO' ? 'vetoed' : 'pending-approval';
+  let status = verdict.status === 'VETO' ? 'vetoed' : 'pending-approval';
+  if (mandate?.authorization === STANDING_REDUCTION) {
+    assert(verifiedOperator && candidate?.eligible === true && scoreInput.version === 2 &&
+      scores.output?.versusHold === candidate.score && BigInt(candidate.score) > 0n, 'Autonomous reduction needs a verified positive Quant score');
+    assertStoredRisk({ id, owner, vault, network, action, terms: exactTerms, candidate, coordination, risk, quant,
+      snapshotDigest: snapshot.digest, expiresAt }, { now });
+    if (verdict.status === 'APPROVE') status = 'approved';
+  }
   return transaction(pool, async (client) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [id]);
     const { rows: [existing] } = await client.query('SELECT * FROM desk_decision WHERE id = $1', [id]);
@@ -313,7 +325,10 @@ export async function claimDeskSubmission(pool, { owner, id, termsHash, now = Ma
     assert(row.status === 'approved', `Decision is ${row.status}, not approved`);
     assert(deskExpiryMillis(row.expires_at) > now * 1000, 'Decision expired before submission');
     assert(row.verdict?.status === 'APPROVE', 'A vetoed decision cannot be submitted');
-    assert(row.approval?.transactionId, 'Owner approval is missing');
+    if (row.proposal?.authorization === STANDING_REDUCTION) {
+      assert(row.proposal.source === 'verified-testnet-operator', 'Unverified standing mandate');
+      assertStoredRisk(serialize(row), { now });
+    } else assert(row.approval?.transactionId, 'Owner approval is missing');
     assert(row.proposal?.source !== 'verified-testnet-operator' || row.snapshot_digest,
       'Live submission requires a verified decision snapshot');
     const current = inspectDecisionFreshness(serialize(row), { now });

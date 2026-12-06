@@ -6,24 +6,24 @@ import { writeFileSync } from 'node:fs';
 import { buildLiveDecision, evaluateDecisionModels } from './decision-models.mjs';
 import { readDemoPositionCached } from './hedera-demo-position.mjs';
 import { readRobinhoodQuote } from './robinhood-quote.mjs';
-import { mergeRiskReview, reviewLiveDecision } from './risk-officer-review.mjs';
-import { buildRwaCheck, readRobinhoodReference } from './rwa-reference.mjs';
+import { finalizeLiveDecision, reviewLiveDecision } from './risk-officer-review.mjs';
+import { buildRwaCheck, readRwaMarket } from './rwa-reference.mjs';
 
 const size = process.argv[2] ?? '0.001';
 const out = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length)
   ?? new URL(`../../docs/evidence/live-decision-${new Date().toISOString().slice(0, 10)}.json`, import.meta.url).pathname;
-const [reference, quote, hedera] = await Promise.all([
-  readRobinhoodReference(),
+const [{ reference }, quote, hedera] = await Promise.all([
+  readRwaMarket(size),
   readRobinhoodQuote({ size }),
   readDemoPositionCached(),
 ]);
 const rwa = buildRwaCheck({ reference, quote });
-const base = buildLiveDecision({ reference, quote, rwa, hedera });
+const now = Date.now();
+const base = buildLiveDecision({ reference, quote, rwa, hedera, now });
 const models = await evaluateDecisionModels({ state: base.state, questions: base.questions });
-const provisional = buildLiveDecision({ reference, quote, rwa, hedera, models });
+const provisional = buildLiveDecision({ reference, quote, rwa, hedera, models, now });
 const riskReview = await reviewLiveDecision({ record: provisional.record });
-const risk = mergeRiskReview(provisional.risk, riskReview, provisional.record.selected);
-const decision = buildLiveDecision({ reference, quote, rwa, hedera, models, risk }).record;
+const decision = finalizeLiveDecision(provisional, riskReview);
 const output = {
   generatedAt: new Date().toISOString(),
   mode: 'fresh-read-only',

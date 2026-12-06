@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildRwaCheck, marketSession, normalizeRobinhoodReference, RWA_POLICY, rwaPolicyCases } from '../rwa-reference.mjs';
+import { buildLiveDecision, independentRiskReview } from '../decision-models.mjs';
+import { afterHoursReference, buildRwaCheck, marketSession, normalizeRobinhoodReference, RWA_POLICY, rwaPolicyCases } from '../rwa-reference.mjs';
 import { fundedPositionBinding, quotePriceScaled, validateQuoteSize } from '../robinhood-quote.mjs';
 import { robinhoodPool } from '../uniswap-v4-position.mjs';
 
@@ -89,7 +90,7 @@ test('the deterministic policy distinguishes fresh, closed, stale and divergent 
   const closedReference = { ...reference, status: 'closed', session: { ...reference.session, state: 'closed',
     observedAt: '2026-12-04T21:00:00.000Z', lastCloseUnix: 1796418000 },
     mark: { ...reference.mark, observedAt: 1796418000 } };
-  assert.equal(buildRwaCheck({ reference: closedReference, quote: freshQuote, now: openNow }).reason, 'MARKET_CLOSED');
+  assert.equal(buildRwaCheck({ reference: closedReference, quote: freshQuote, now: openNow }).reason, 'AFTER_HOURS_REFERENCE_UNAVAILABLE');
 
   const staleReference = { ...reference, status: 'stale', mark: { ...reference.mark, observedAt: Math.floor(openNow / 1000) - 600 } };
   assert.equal(buildRwaCheck({ reference: staleReference, quote: freshQuote, now: openNow }).reason, 'REFERENCE_AGE');
@@ -140,4 +141,38 @@ test('the quote price uses token decimals and keeps eight decimal places', () =>
   const reverse = quotePriceScaled({ direction: 'BUY_TSLA', amountIn: 100_000n, amountOut: 10n ** 15n,
     baseDecimals: 18, quoteDecimals: 6 });
   assert.equal(reverse, 10_000_000_000n);
+});
+
+test('after hours the funded pool uses a separate, block-timestamped token benchmark', async () => {
+  const now = Date.parse('2026-12-05T19:00:00Z');
+  const seconds = Math.floor(now / 1000);
+  const equity = normalizeRobinhoodReference({ prices: { quotes: [{ ...prices.quotes[0], generatedAt: new Date(now).toISOString() }] }, assets, ticker, now });
+  const route = { pairVerified: true, status: 'live', routing: 'CLASSIC', network: { chainId: '4663' },
+    pair: 'TSLA/USDG', direction: 'SELL_BASE', price: '400', priceBaseUnits: '40000000000', block: '31',
+    size: { input: '0.002 TSLA', amountIn: '2000000000000000' }, output: { amountOut: '800000' } };
+  const block = { number: '0x1f', hash: '0x' + 'a'.repeat(64), timestamp: '0x' + seconds.toString(16) };
+  const rpc = async (method, params) => {
+    if (method === 'eth_chainId') return '0x1237';
+    assert.deepEqual(params, ['0x1f', false]);
+    return block;
+  };
+  const reference = await afterHoursReference(equity, route, { now, rpc });
+  const quote = { ...quoteAt('40000000000'), size: route.size, output: route.output };
+  quote.mark.observedAt = seconds;
+  assert.equal(reference.session.state, 'closed');
+  assert.equal(reference.mark.observedAt, seconds);
+  assert.equal(reference.equityReference.observedAt, equity.marketObservationAt);
+  const rwa = buildRwaCheck({ reference, quote, now });
+  assert.equal(rwa.allowed, true);
+  const decision = buildLiveDecision({ reference, quote, rwa, now });
+  const sell = decision.candidates.find(c => c.id === 'SELL_TSLA_0.002');
+  assert.equal(sell.eligible, true);
+  assert.equal(independentRiskReview({ rwa, candidate: sell, models: { quorum: true } }).verdict, 'APPROVE');
+  assert.equal(buildRwaCheck({ reference, quote: { ...quote, mark: { ...quote.mark, priceBaseUnits: '41000000000' } }, now }).reason, 'MARK_DIVERGENCE');
+  for (const invalid of [{ pairVerified: false }, { direction: 'BUY_BASE' }, { network: { chainId: '46630' } }]) {
+    assert.equal(await afterHoursReference(equity, { ...route, ...invalid }, { now, rpc }), equity);
+  }
+  assert.equal((await afterHoursReference({ ...equity, status: 'halted' }, route, { now, rpc })).status, 'halted');
+  const stale = await afterHoursReference(equity, route, { now: now + 91_000, rpc });
+  assert.equal(buildRwaCheck({ reference: stale, quote: { ...quote, mark: { ...quote.mark, observedAt: seconds + 91 } }, now: now + 91_000 }).reason, 'REFERENCE_AGE');
 });

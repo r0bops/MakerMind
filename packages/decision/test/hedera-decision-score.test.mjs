@@ -21,3 +21,13 @@ test('the recorded input reproduces the recorded score and a changed input fails
   assert.equal(checked.verified, false);
   assert.match(checked.failures[0], /does not reproduce/);
 });
+
+test('a funded reduction uses one terminal mark, forgone fees and the network fee budget', () => {
+  const input = { version: 2, amount0: '10000', amount1: '10000', retained0: '10000', retained1: '10000',
+    feePips: 3000, referencePriceBaseUnits: '100000000', networkCost: '10' };
+  assert.equal(scoreReduction(input).output.versusHold, '-10');
+  const result = scoreReduction({ ...input, retained0: '9000', retained1: '10500' });
+  assert.equal(result.output.foregoneFees, '2');
+  assert.equal(result.output.versusHold, '488');
+  assert.throws(() => scoreReduction({ ...input, networkCost: '0' }));
+});
