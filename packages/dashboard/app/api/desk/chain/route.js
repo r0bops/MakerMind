@@ -1,6 +1,7 @@
 // Live facts the desk shows next to its simulation: the real pool the price comes from, the Hedera
 // topics the agents write to, and the funded positions on the three testnets.
 import { assetOf } from '../../../../lib/assets.js';
+import { readFundedDataSpend } from '../../../../../decision/funded-data-spend.mjs';
 import { buildFundedDesk } from '../../../../../decision/funded-desk.mjs';
 import { readRobinhoodPositionCached } from '../../../../../decision/robinhood-position.mjs';
 import { readSaucerswapPositionCached } from '../../../../../decision/saucerswap-position.mjs';
@@ -30,7 +31,8 @@ export async function GET(request) {
   const [robinhoodPosition, saucerswapPosition, sepoliaPosition, demoPosition] = await Promise.all([
     readRobinhoodPositionCached(), readSaucerswapPositionCached(), readSepoliaPositionCached(), readDemoPositionCached(),
   ]);
-  const fundedDesk = buildFundedDesk({ robinhood: robinhoodPosition, saucerswap: saucerswapPosition, ethereum: sepoliaPosition, demoPosition });
+  const fundedDesk = buildFundedDesk({ robinhood: robinhoodPosition, saucerswap: saucerswapPosition, ethereum: sepoliaPosition, demoPosition,
+    dataSpend: await readFundedDataSpend(saucerswapPosition) });
   const cached = (cache[asset.id] ??= { at: 0, body: null });
   if (Date.now() - cached.at < 90_000 && cached.body) {
     return Response.json({ ...cached.body, robinhoodPosition, saucerswapPosition, sepoliaPosition, fundedDesk, servedAt: new Date().toISOString(),

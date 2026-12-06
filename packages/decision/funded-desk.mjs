@@ -38,7 +38,7 @@ function venueFromPosition({ id, label, network, chainId, position, valueKey, ho
   };
 }
 
-export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum = null, demoPosition = null, now = Date.now } = {}) {
+export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum = null, demoPosition = null, dataSpend = null, now = Date.now } = {}) {
   const venues = [
     venueFromPosition({ id: 'robinhood', chainId: '46630', label: 'Robinhood Chain testnet', network: robinhood?.network ?? null,
       position: robinhood, valueKey: 'lpTotalRaw', holdKey: 'holdRaw', feesKey: 'lpFeesRaw',
@@ -49,6 +49,15 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
       costs: saucerswap?.costs ? { asset: 'HBAR', status: saucerswap.costs.status, native: saucerswap.costs.native } : null,
       evidence: saucerswap?.evidence ?? null }),
   ];
+  const hedera = venues.find(venue => venue.id === 'saucerswap');
+  if (dataSpend) {
+    const samePosition = dataSpend.asOf === saucerswap?.asOf?.consensusTimestamp && dataSpend.vault === saucerswap?.vault &&
+      dataSpend.nft === saucerswap?.nft && dataSpend.serial === saucerswap?.serial;
+    hedera.dataSpend = samePosition || dataSpend.status === 'unavailable' ? dataSpend : null;
+    hedera.afterGasAndDataRaw = samePosition && dataSpend.status === 'reconciled' && hedera.differenceRaw != null &&
+      saucerswap.net?.status === 'converted' && saucerswap.net.netRaw != null && /^\d+$/.test(dataSpend.positionCostMicroUsd)
+      ? String(BigInt(saucerswap.net.netRaw) - BigInt(dataSpend.positionCostMicroUsd)) : null;
+  }
   const ethereumVenue = {
     id: 'ethereum', label: ethereum ? 'Uniswap v3 · Ethereum Sepolia' : 'Ethereum',
     network: ethereum?.network ?? null,

@@ -4,6 +4,7 @@
 //
 // Robinhood uses MAKERMIND_RHC_RPC_URL when set. Hedera uses MAKERMIND_HEDERA_RPC_URL and
 // MAKERMIND_HEDERA_MIRROR_URL when set.
+import { readFundedDataSpend } from './funded-data-spend.mjs';
 import { buildFundedDesk } from './funded-desk.mjs';
 import { readRobinhoodPosition } from './robinhood-position.mjs';
 import { readSaucerswapPosition } from './saucerswap-position.mjs';
@@ -12,7 +13,7 @@ import { readSepoliaPositionCached } from './sepolia-position.mjs';
 const [robinhood, saucerswap, ethereum] = await Promise.all([
   readRobinhoodPosition(), readSaucerswapPosition(), readSepoliaPositionCached(),
 ]);
-const fundedDesk = buildFundedDesk({ robinhood, saucerswap, ethereum });
+const fundedDesk = buildFundedDesk({ robinhood, saucerswap, ethereum, dataSpend: await readFundedDataSpend(saucerswap) });
 
 const trimRobinhood = (position) => ({
   status: position.status,
