@@ -116,7 +116,27 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
       return;
     }
     // Every tick reopens persisted work, as after a worker restart.
-    for (let step = 0; step < 4; step++) await workOnce(db, api);
+    await workOnce(db, api);
+    if (verdict === 'APPROVE') {
+      const original = records.proposal;
+      records.proposal = { ...original, calldataHash: 'f'.repeat(64) };
+      await workOnce(db, api);
+      assert.equal((await read()).risk, undefined);
+      records.proposal = { ...original, payment: 'unexpected' };
+      await workOnce(db, api);
+      assert.equal((await read()).risk, undefined);
+      records.proposal = original;
+    }
+    await workOnce(db, api);
+    await workOnce(db, api);
+    if (verdict === 'APPROVE') {
+      const original = records.verdict;
+      records.verdict = { ...original, reviewer: 'different-model' };
+      await workOnce(db, api);
+      assert.equal((await read()).phase, 'publishing');
+      records.verdict = original;
+    }
+    await workOnce(db, api);
     const observed = await read();
     assert.equal(observed.decisionId, id);
     assert.deepEqual(calls, ['analyst', 'risk']);

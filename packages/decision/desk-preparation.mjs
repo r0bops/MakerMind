@@ -149,12 +149,19 @@ export function assertPreparedBoundary(prepared, { now = Math.floor(Date.now() /
   return true;
 }
 
+export function deskMessageMatches(record, expected) {
+  if (!record || !expected) return false;
+  const { actor, sequence, ...payload } = record;
+  return canonical(payload) === canonical(expected);
+}
+
 const hcsEnvelope = (payload, operatorId) =>
   canonical({ p: 'hcs-10', op: 'message', operator_id: operatorId, data: canonical(payload) });
 
 export function reviewedDeskVerdict(decision, sequence, review) {
   const payload = deskVerdictPayload(decision, sequence, review);
   payload.reviewer = review.model.model;
+  if (review.status === 'APPROVE') payload.reviewDigest = sha256(JSON.parse(JSON.stringify(review)));
   const operator = `${decision.coordination.riskInbound}@${decision.coordination.risk}`;
   if (Buffer.byteLength(hcsEnvelope(payload, operator)) > 1024) {
     payload.reason = /^[A-Z][A-Z0-9_]{0,63}(?=[;:]|$)/.exec(review.reason)?.[0] ?? `RISK_${review.status}`;

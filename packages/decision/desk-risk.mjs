@@ -93,12 +93,16 @@ export function checkDeskVerdict({ decision, proposal, verdict, now = Date.now()
     throw new Error('The HCS-10 records do not bind the decision expiry');
   }
   if (verdict.status !== 'APPROVE') throw new Error(`HCS-10 veto: ${verdict.reason ?? 'NO_RISK_APPROVAL'}`);
+  if (manifest.version === 'quant-scoring-v2' &&
+      (typeof verdict.reviewer !== 'string' || !verdict.reviewer.trim() || !/^[a-f0-9]{64}$/.test(verdict.reviewDigest ?? ''))) {
+    throw new Error('The funded approval requires the Risk Officer model and review digest');
+  }
   if (expiryMillis <= now * 1000) throw new Error('HCS-10 approval expired');
   if (proposal.status && proposal.status !== 'PROPOSED') throw new Error('The Analyst proposal is not executable');
   return {
     status: 'APPROVE', binding, analyst: connection.analyst, risk: connection.risk,
     proposalSequence: proposal.sequence, verdictSequence: verdict.sequence,
-    reviewer: typeof verdict.reviewer === 'string' ? verdict.reviewer : null,
+    reviewer: typeof verdict.reviewer === 'string' ? verdict.reviewer : null, reviewDigest: verdict.reviewDigest ?? null,
     expiresAt: expiryMillis / 1000, quant, evidenceDigest: evidence, candidate,
   };
 }
@@ -115,7 +119,7 @@ export async function verifyDeskRisk(decision, { now, query, throughTimestamp } 
     verdict: { sequence: verdict.sequence, actor: verdict.actor, action: verdict.action,
       decisionId: verdict.decisionId, proposalSequence: verdict.proposalSequence,
       status: verdict.status, reason: verdict.reason ?? null, candidate: verdict.candidate?.id ?? verdict.candidate,
-      reviewer: verdict.reviewer ?? null,
+      reviewer: verdict.reviewer ?? null, reviewDigest: verdict.reviewDigest ?? null,
       quant: verdict.quant, evidenceDigest: verdict.evidenceDigest, expiresAt: verdict.expiresAt },
     connection,
   };
@@ -168,6 +172,9 @@ export function assertLiveRisk({ decision, live, now = Date.now() / 1000 } = {})
   }
   if (live.analyst !== stored.analyst || live.risk !== stored.risk) {
     throw new Error('The live Risk Officer record names different agent identities');
+  }
+  if ((live.reviewDigest ?? null) !== (stored.reviewDigest ?? null) || (live.reviewer ?? null) !== (stored.reviewer ?? null)) {
+    throw new Error('The live Risk Officer model or review digest differs from the persisted approval');
   }
   if (live.candidate !== stored.candidate) throw new Error('The live Risk Officer record chose a different candidate');
   if (live.quant !== stored.quant) throw new Error('The live Risk Officer record carries a different Quant fingerprint');

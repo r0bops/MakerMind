@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { Client, Hbar, PrivateKey, TopicMessageSubmitTransaction } from '@hiero-ledger/sdk';
 import { readDeskCoordination } from './coordination.mjs';
 import { assertExecutableDeskReference } from './desk-freshness.mjs';
-import { assertPreparedBoundary, serializeDeskHcsMessage } from './desk-preparation.mjs';
-import { canonical } from './trail.mjs';
+import { assertPreparedBoundary, deskMessageMatches, serializeDeskHcsMessage } from './desk-preparation.mjs';
+import { assertReviewedApproval } from './risk-officer-review.mjs';
 
 const [, , role, path] = process.argv;
 if (!path || !['analyst', 'risk'].includes(role)) {
@@ -31,14 +31,11 @@ const query = async (resource) => {
   return response.json();
 };
 const { proposal, verdict } = await readDeskCoordination(prepared.decision, { query });
-const matches = (record, expected) => record && canonical(Object.fromEntries(
-  Object.keys(expected).map((field) => [field, record[field] ?? null]),
-)) === canonical(expected);
-if (role === 'risk' && (proposal?.sequence !== payload.proposalSequence || !matches(proposal, prepared.proposal))) {
+if (role === 'risk' && (proposal?.sequence !== payload.proposalSequence || !deskMessageMatches(proposal, prepared.proposal))) {
   throw new Error('The matching Analyst proposal must be indexed before publishing the Risk Officer verdict');
 }
 const existing = role === 'analyst' ? proposal : verdict;
-if (matches(existing, payload)) {
+if (deskMessageMatches(existing, payload)) {
   console.log(JSON.stringify({ topic: connection.topic, sequence: existing.sequence, actor, existing: true }));
   process.exit(0);
 }
@@ -54,6 +51,7 @@ if (account.deleted || key.publicKey.toStringRaw() !== account.key?.key) {
   throw new Error('The signing key does not match the registered HCS-10 actor');
 }
 assertPreparedBoundary(prepared);
+if (payload.status === 'APPROVE') assertReviewedApproval(prepared, proposal);
 const client = Client.forTestnet().setOperator(actor, key).setRequestTimeout(30_000).setMaxAttempts(3);
 try {
   const response = await new TopicMessageSubmitTransaction().setTopicId(connection.topic).setMaxChunks(1)

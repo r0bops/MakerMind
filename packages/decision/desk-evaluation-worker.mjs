@@ -12,7 +12,7 @@ import { readDeskCoordination, verifyConnection } from './coordination.mjs';
 import { openDeskDecisionStore } from './desk-decisions.mjs';
 import { enqueueConfirmedBuys, prepareEvaluationStorage, saveEvaluation } from './desk-evaluations.mjs';
 import { evaluateFundedPosition } from './evaluate-funded-position.mjs';
-import { reviewedDeskVerdict } from './desk-preparation.mjs';
+import { deskMessageMatches, reviewedDeskVerdict } from './desk-preparation.mjs';
 import { reviewDeskProposal } from './risk-officer-review.mjs';
 import { hederaAddress } from './hedera-market.mjs';
 import { call } from './testnet-market-replay.mjs';
@@ -114,7 +114,7 @@ export async function advanceEvaluation(database, client, row, api = services) {
       return;
     }
     const { proposal, verdict } = await api.coordination(prepared.decision);
-    if (proposal?.actor !== plan.coordination.analyst) return;
+    if (proposal?.actor !== plan.coordination.analyst || !deskMessageMatches(proposal, prepared.proposal)) return;
     if (step === 'observe-analyst') {
       const review = await api.review({ ...prepared, proposal });
       const payload = reviewedDeskVerdict(prepared.decision, proposal.sequence, review);
@@ -122,8 +122,7 @@ export async function advanceEvaluation(database, client, row, api = services) {
         null, { ...row.work, step: 'risk', prepared: { ...prepared, verdict: payload, riskReview: review } });
     }
     if (verdict?.actor !== plan.coordination.risk || verdict.proposalSequence !== proposal.sequence ||
-      verdict.status !== prepared.verdict.status || verdict.reason !== prepared.verdict.reason ||
-      verdict.reviewDigest !== prepared.verdict.reviewDigest) return;
+      !deskMessageMatches(verdict, prepared.verdict)) return;
     const hcs = { topic: plan.coordination.topic, proposalSequence: proposal.sequence, verdictSequence: verdict.sequence };
     if (verdict.status !== 'APPROVE') return save('complete', { outcome: verdict.status, reason: prepared.riskReview?.reason ?? verdict.reason, hcs });
     const created = await api.create(plan);

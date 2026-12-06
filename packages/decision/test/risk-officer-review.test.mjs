@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deskVerdictPayload, reviewedDeskVerdict, prepareDeskDecision, serializeDeskHcsMessage } from '../desk-preparation.mjs';
-import { liveRiskState, reviewDeskProposal, reviewLiveDecision, riskOfficerQuestions, deskRiskState, RISK_OFFICER_MODEL } from '../risk-officer-review.mjs';
+import { assertReviewedApproval, liveRiskState, reviewDeskProposal, reviewLiveDecision, riskOfficerQuestions, deskRiskState, RISK_OFFICER_MODEL } from '../risk-officer-review.mjs';
 import { sha256 } from '../trail.mjs';
 import { decisionAt, scoredFixture, snapshotFixture } from './support/snapshot-evidence.mjs';
 
@@ -164,4 +164,22 @@ test('a live decision built while a source is down escalates and does not throw'
   assert.equal(review.status, 'ESCALATE');
   assert.match(review.reason, /RISK_REVIEW_UNAVAILABLE/);
   assert.match(review.stateDigest, /^[a-f0-9]{64}$/);
+});
+
+
+test('the Risk signing boundary reproduces the verdict for the indexed Analyst sequence', async () => {
+  const item = prepared();
+  const proposal = { ...item.proposal, sequence: 41, actor: item.decision.coordination.analyst };
+  const review = await reviewDeskProposal({ decision: item.decision, proposal, apiKey: 'fixture', now: decisionAt, fetchImpl: async () => answer() });
+  const record = { decision: item.decision, riskReview: review, verdict: reviewedDeskVerdict(item.decision, 41, review) };
+  assert.equal(record.verdict.reviewDigest, sha256(JSON.parse(JSON.stringify(review))));
+  assert.doesNotThrow(() => assertReviewedApproval(record, proposal, decisionAt));
+  for (const riskReview of [undefined, { ...review, model: { ...review.model, executionSafe: 0.2 } },
+    { ...review, model: { ...review.model, executionSafe: null } }, { ...review, model: { ...review.model, inputDigest: 'x' } }]) {
+    assert.throws(() => assertReviewedApproval({ ...record, riskReview }, proposal, decisionAt));
+  }
+  assert.throws(() => assertReviewedApproval(record, { ...proposal, sequence: 42 }, decisionAt), /indexed/);
+  assert.throws(() => assertReviewedApproval(record, { ...proposal, actor: item.decision.coordination.risk }, decisionAt), /indexed/);
+  assert.throws(() => assertReviewedApproval({ ...record, verdict: { ...record.verdict, reason: 'changed' } }, proposal, decisionAt), /verdict/);
+  assert.throws(() => assertReviewedApproval(record, proposal, decisionAt + 7210));
 });
