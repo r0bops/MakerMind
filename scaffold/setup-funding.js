@@ -2,7 +2,11 @@
 const recipient = document.querySelector('#recipient').textContent;
 const copyButton = document.querySelector('#copy-address');
 const status = document.querySelector('#funding-status');
-const form = document.querySelector('.retry-run');
+const form = document.querySelector('form[action$="/resume"]');
+document.querySelector('#recipient').addEventListener('dragstart', event => {
+  event.dataTransfer.setData('text/plain', recipient);
+  event.dataTransfer.effectAllowed = 'copy';
+});
 const waiting = 'Keep this tab open. Your agent will run when Hedera indexes the funded account.';
 status.textContent = waiting;
 copyButton.hidden = false;

@@ -1,3 +1,4 @@
+import { officialFaucet, openFaucetWindow } from './faucet-window.mjs';
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -109,9 +110,12 @@ function recommendationPage(run) {
     const testnet = profile.network === 'testnet';
     return documentStart('Fund agent account', { funding: testnet }) + `<main class="result-page"><section>
 <p class="notice">Setup saved · Hedera ${network}</p><h1>Fund agent account</h1>
-<div class="run-result"><p>${testnet ? 'Use the EVM address option on the official Hedera faucet to request test HBAR. Hedera assigns the short account ID (0.0.…) when it creates the account.' : 'Send HBAR on Hedera mainnet to activate your new agent address.'}</p>
-<p><code id="recipient">${recipient}</code></p>
-${testnet ? '<button type="button" id="copy-address" hidden>Copy EVM address</button> <a href="https://portal.hedera.com/faucet" target="_blank" rel="noreferrer">Open official Hedera faucet ↗</a>' : ''}
+<div class="run-result"><p>${testnet ? 'Open the faucet with your agent address. Complete Hedera’s verification, review the recipient, and request test HBAR.' : 'Send HBAR on Hedera mainnet to activate your new agent address.'}</p>
+<p><code id="recipient" draggable="true">${recipient}</code></p>
+${testnet ? `<form class="retry-run" method="post" action="/runs/${run.id}/faucet"><button type="submit">Open faucet with agent address ↗</button></form>
+<small role="status">${escape(run.faucetNotice || 'Opens a local Chromium window and fills the wallet address field.')}</small>
+<details><summary>Use my own browser</summary><p>Open the faucet in another window and drag the address above into its wallet address field.</p>
+<a href="${officialFaucet}" target="_blank" rel="noreferrer">Open official Hedera faucet ↗</a> <button type="button" id="copy-address" hidden>Copy EVM address</button></details>` : ''}
 </div>
 ${testnet ? '<p role="status" id="funding-status">After funding, check the account to continue.</p>' : ''}
 <form class="retry-run" method="post" action="/runs/${run.id}/resume"><button type="submit">Check account and run agent</button></form>
@@ -160,10 +164,28 @@ const server = createServer(async (request, response) => {
       const [file, type] = assets[request.url];
       return send(200, type, await readFile(new URL(file, import.meta.url)));
     }
+    const launchFaucet = latestRun?.needsFundingCheck && latestRun.profile.network === 'testnet' &&
+      request.url === '/runs/' + latestRun.id + '/faucet';
     const resume = latestRun && request.url === '/runs/' + latestRun.id + '/resume';
-    if (request.method !== 'POST' || (request.url !== '/profile' && !resume)) return send(404, 'text/plain', 'Page not found.');
+    if (request.method !== 'POST' || (request.url !== '/profile' && !resume && !launchFaucet)) return send(404, 'text/plain', 'Page not found.');
     if (request.headers.origin !== origin || request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
       return send(403, 'text/plain', 'Save the form from ' + origin);
+    }
+    if (launchFaucet) {
+      const run = latestRun;
+      if (!run.openingFaucet) {
+        run.openingFaucet = true;
+        try {
+          await openFaucetWindow(run.profile);
+          run.faucetNotice = 'Chromium opened. Choose the wallet address field on Hedera and review the recipient before claiming.';
+        } catch (error) {
+          run.faucetNotice = error.message;
+        } finally {
+          run.openingFaucet = false;
+        }
+      }
+      response.writeHead(303, { Location: '/runs/' + run.id, 'Cache-Control': 'no-store' });
+      return response.end();
     }
     if (resume) {
       if (saving) return send(409, 'text/plain', 'Another setup is being saved.');
