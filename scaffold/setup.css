@@ -89,3 +89,5 @@ dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
 .result-page dt { color: var(--muted); }
 .result-page dd { margin: 0; font-family: ui-monospace, monospace; }
 .result-page a { display: inline-block; padding-block: 12px; color: var(--mint); }
+.retry-run { padding: 0; border: 0; background: transparent; }
+.run-result p + p { margin-top: 12px; }

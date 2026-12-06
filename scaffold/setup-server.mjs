@@ -81,7 +81,10 @@ function startRecommendation(profile) {
     });
     child.once('message', message => {
       if (message?.result?.proposal) run.result = message.result;
-      else run.error = message?.error || 'The module returned no recommendation.';
+      else {
+        run.error = message?.error || 'The module returned no recommendation.';
+        run.needsFundingCheck = message?.code === 'AGENT_ADDRESS_NOT_INDEXED';
+      }
       run.pending = false;
     });
     child.once('error', () => { run.error = 'Could not start the agent process.'; run.pending = false; });
@@ -99,6 +102,22 @@ function startRecommendation(profile) {
 
 function recommendationPage(run) {
   const { profile, result, pending } = run;
+  if (run.needsFundingCheck) {
+    const recipient = escape(profile.agentAccount);
+    const network = escape(profile.network);
+    const faucet = profile.network === 'testnet'
+      ? '<a href="https://portal.hedera.com/faucet" target="_blank" rel="noreferrer">Open testnet HBAR faucet ↗</a>' : '';
+    const fields = ['network', 'owner', 'agentAccount', 'module'].map(key =>
+      '<input type="hidden" name="' + key + '" value="' + escape(profile[key]) + '">').join('');
+    return documentStart('Check agent funding') + `<main class="result-page"><section>
+<p class="notice">Setup saved · Hedera ${network}</p><h1>Check agent funding</h1>
+<div class="run-result"><p>Hedera ${network} has no indexed account for this address yet.</p>
+<p><code>${recipient}</code></p>
+<p>If you just created this wallet, send HBAR to the address on Hedera ${network}. If you already sent it, wait for indexing and check again.</p></div>
+${faucet} <a href="https://hashscan.io/${network}/account/${recipient}" target="_blank" rel="noreferrer">View address on HashScan ↗</a>
+<form class="retry-run" method="post" action="/profile">${fields}<button type="submit">Check account and run agent</button></form>
+<a href="/">Edit setup</a></section></main></body></html>`;
+  }
   const content = pending
     ? '<p role="status">Reading the Hedera accounts and running your agent. This page updates automatically.</p>'
     : result

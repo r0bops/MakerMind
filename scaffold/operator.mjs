@@ -35,8 +35,14 @@ async function setup(args) {
 async function readAccount(network, id, role) {
   const url = networks[network] + '/api/v1/accounts/' + encodeURIComponent(id);
   const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-  if (response.status === 404) throw new Error('The ' + role + ' account ' + id + ' was not found on ' + network +
-    '. Check the network and address. For a new agent wallet, fund it with HBAR and allow time for indexing.');
+  if (response.status === 404) {
+    const error = new Error('The ' + role + ' account ' + id + ' was not found on ' + network + '. Check the network and address.');
+    if (role === 'agent' && /^0x[0-9a-f]{40}$/i.test(id)) {
+      error.code = 'AGENT_ADDRESS_NOT_INDEXED';
+      error.message += ' For a new wallet, send HBAR to this address on the selected network and allow time for indexing.';
+    }
+    throw error;
+  }
   if (response.status === 400) throw new Error('Hedera could not read the ' + role + ' identifier. Check the address or account number on ' + network + '.');
   if (!response.ok) throw new Error('Could not read the ' + role + ' account ' + id + ' on ' + network + ' (HTTP ' + response.status + ').');
   const record = await response.json();
@@ -71,7 +77,7 @@ try {
   }
   else throw new Error('Use npm run setup:operator or npm run agent:run.');
 } catch (error) {
-  if (process.send) process.send({ error: error.message || 'The agent run failed.' });
+  if (process.send) process.send({ error: error.message || 'The agent run failed.', code: error.code });
   else console.error(error.message);
   process.exitCode = 1;
 }
