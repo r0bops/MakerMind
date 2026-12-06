@@ -15,6 +15,9 @@ test('two purchases cannot claim the same signing allowance and an unresolved si
   const inputs = (resource) => ({ buyer, resource, decisionId, amount: '2500000', merchant: 'merchant-fixture' });
   try {
     await initializeSignalBudget(pool, buyer, '2500000');
+    await assert.rejects(readSignalBudget(pool, randomUUID()), /spending limit is required/);
+    assert.deepEqual(await reserveSignalSpend(pool, { ...inputs('preview'), checkOnly: true }), { accepted: true, signNow: false });
+    assert.equal((await readSignalBudget(pool, buyer)).allocated, '0');
     const proposals = ['reference-a', 'reference-b'];
     const results = await Promise.all(proposals.map((resource) => reserveSignalSpend(pool, inputs(resource))));
     assert.equal(results.filter((result) => result.signNow).length, 1);

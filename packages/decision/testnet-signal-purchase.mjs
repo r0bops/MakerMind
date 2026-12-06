@@ -9,7 +9,7 @@ import { decodePaymentSignatureHeader, encodePaymentRequiredHeader, encodePaymen
 import { createClientHederaSigner, PrivateKey, Transaction } from '@x402/hedera';
 import { ExactHederaScheme as ServerScheme } from '@x402/hedera/exact/server';
 import { ExactHederaScheme as ClientScheme } from '@x402/hedera/exact/client';
-import { initializeSignalBudget, readSignalBudget, reserveSignalSpend, journalSignedSignalPayment,
+import { prepareSignalStorage, initializeSignalBudget, readSignalBudget, reserveSignalSpend, journalSignedSignalPayment,
   abandonUnpreparedSignalPayment, confirmSignalSpend } from './signal-budget.mjs';
 import { transaction } from './postgres.mjs';
 import { validatePriceMark } from './price-mark.mjs';
@@ -163,7 +163,7 @@ async function replayProduct(product, delivered, settlementTime) {
   return product.replay(delivered, settlementTime);
 }
 
-async function purchase(pool, http, resource, sign, decisionId, product) {
+async function purchase(pool, http, resource, sign, decisionId, product, checkOnly = false) {
   const url = ORIGIN + resource;
   const challenge = await fetch(url, { signal: AbortSignal.timeout(15000) });
   assert(challenge.status === 402, 'Expected an x402 challenge');
@@ -172,8 +172,9 @@ async function purchase(pool, http, resource, sign, decisionId, product) {
   assert(required.x402Version === 2 && required.resource?.url === url && required.accepts.length === 1 && offer.scheme === 'exact' &&
     offer.network === NETWORK && offer.asset === '0.0.0' && offer.payTo === MERCHANT && offer.amount === PRICE &&
     (offer.extra?.assetTransferMethod ?? 'cryptoTransfer') === 'cryptoTransfer', 'Unexpected signal challenge terms');
-  const attempt = await reserveSignalSpend(pool, { buyer: BUYER, resource, amount: offer.amount, merchant: MERCHANT, decisionId });
+  const attempt = await reserveSignalSpend(pool, { buyer: BUYER, resource, amount: offer.amount, merchant: MERCHANT, decisionId, checkOnly });
   if (!attempt.accepted) return { status: 'declined', challengeStatus: challenge.status, reason: attempt.reason };
+  if (checkOnly) return { status: 'within-budget', challengeStatus: challenge.status };
   let { payload, transaction_id: id } = attempt;
   if (attempt.signNow) {
     try {
@@ -217,7 +218,9 @@ async function run(path, product, decisionId = null) {
   const pool = new Pool({ connectionString });
   let server;
   try {
-    await initializeSignalBudget(pool, BUYER, PRICE);
+    if (product.id === LIVE_WINDOW_PRODUCT) await prepareSignalStorage(pool);
+    else await initializeSignalBudget(pool, BUYER, PRICE);
+    const initial = await readSignalBudget(pool, BUYER);
     const facilitator = process.env.MAKERMIND_X402_FACILITATOR ?? DEFAULT_FACILITATOR;
     assert([DEFAULT_FACILITATOR, 'https://api.testnet.blocky402.com'].includes(facilitator), 'Use a configured Hedera testnet facilitator');
     server = await startMerchant(pool, facilitator, product);
@@ -227,7 +230,6 @@ async function run(path, product, decisionId = null) {
     });
     const http = new x402HTTPClient(client);
     let signatures = 0;
-    const initial = await readSignalBudget(pool, BUYER);
     const sign = (required) => {
       product.requireCurrent?.();
       signatures++;
@@ -238,10 +240,11 @@ async function run(path, product, decisionId = null) {
       task: 'buying a market signal' }, () => purchase(pool, http, firstResource, sign, decisionId, product));
     assert(first.status === 'paid', 'First offer declined: ' + first.reason);
     const beforeNext = signatures;
-    const second = await purchase(pool, http, nextResource, sign, decisionId, product);
+    const second = await purchase(pool, http, nextResource, sign, decisionId, product, true);
     const final = await readSignalBudget(pool, BUYER);
-    assert(first.status === 'paid' && second.reason === 'SIGNAL_BUDGET_EXHAUSTED' && final.settled === PRICE &&
-      final.available === '0' && signatures === beforeNext, 'Expected one payment and a pre-signing budget rejection');
+    assert(signatures === beforeNext && (product.id === LIVE_WINDOW_PRODUCT ||
+      (second.reason === 'SIGNAL_BUDGET_EXHAUSTED' && final.settled === PRICE && final.available === '0')),
+    'Unexpected follow-up signal budget result');
     const effect = await replayProduct(product, first.signal, Math.floor(Number(first.payment.timestamp)));
     const report = { ...(decisionId ? { decisionId } : {}), buyer: BUYER, merchant: MERCHANT, network: NETWORK, asset: '0.0.0', facilitator,
       ...(product.id ? { product: product.id } : {}), first,
@@ -263,11 +266,16 @@ async function verify(path, product, expectedDecisionId) {
     'The report decision ID is not an owner-scoped desk decision');
   const payment = await verifiedPayment(report.first.payment.transaction);
   assert(canonical(payment) === canonical(report.first.payment), 'Report does not match public Hedera settlement');
+  const final = report.budget.final;
+  const denial = report.second.status === 'declined' && report.second.reason === 'SIGNAL_BUDGET_EXHAUSTED';
+  const live = product.id === LIVE_WINDOW_PRODUCT;
   assert(report.first.status === 'paid' && report.first.challengeStatus === 402 && report.first.responseStatus === 200 &&
-    report.budget.final.settled === payment.amount && report.budget.final.available === '0' &&
-    report.second.status === 'declined' && report.second.challengeStatus === 402 &&
-    report.second.reason === 'SIGNAL_BUDGET_EXHAUSTED' && report.second.signatures === 0,
-  'Report does not show one paid delivery and a pre-signing budget rejection');
+    report.second.challengeStatus === 402 && report.second.signatures === 0, 'Incomplete paid delivery or budget check');
+  assert(/^\d+$/.test(final.settled) && /^\d+$/.test(final.allocated) && /^\d+$/.test(final.available) &&
+    BigInt(final.settled) >= BigInt(payment.amount) && BigInt(final.settled) <= BigInt(final.allocated) &&
+    BigInt(final.limit) === BigInt(final.allocated) + BigInt(final.available), 'Inconsistent signal budget');
+  assert(live ? denial || report.second.status === 'within-budget' :
+    denial && final.settled === payment.amount && final.available === '0', 'Unexpected follow-up budget result');
   const replay = await replayProduct(product, report.first.signal, Math.floor(Number(payment.timestamp)));
   const key = product.id === LIVE_WINDOW_PRODUCT ? 'signalEffect' : 'replay';
   assert(canonical(replay) === canonical(report[key]), 'Reported decision effect did not match the purchased signal');

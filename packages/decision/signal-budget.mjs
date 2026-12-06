@@ -38,7 +38,7 @@ export async function readSignalBudget(client, buyer) {
   return { ...budget, available: (BigInt(budget.limit) - BigInt(budget.allocated)).toString() };
 }
 
-export async function reserveSignalSpend(pool, { buyer, resource, amount, merchant, decisionId = null }) {
+export async function reserveSignalSpend(pool, { buyer, resource, amount, merchant, decisionId = null, checkOnly = false }) {
   const price = tokenUnits(amount, 'signal price');
   assert(decisionId === null || /^desk:[a-f0-9]{64}$/.test(decisionId), 'Invalid signal decision ID');
   assert(price > 0n && resource && merchant, 'Invalid signal purchase');
@@ -49,10 +49,11 @@ export async function reserveSignalSpend(pool, { buyer, resource, amount, mercha
     if (existing) {
       assert(BigInt(existing.amount) === price && existing.merchant === merchant, 'The reserved signal terms changed');
       assert(existing.decision_id === decisionId, 'The signal reservation belongs to a different decision');
-      return { accepted: true, signNow: false, ...existing };
+      return checkOnly ? { accepted: true, signNow: false } : { accepted: true, signNow: false, ...existing };
     }
     const budget = await readSignalBudget(client, buyer);
     if (price > BigInt(budget.available)) return { accepted: false, reason: 'SIGNAL_BUDGET_EXHAUSTED' };
+    if (checkOnly) return { accepted: true, signNow: false };
     await client.query("INSERT INTO signal_purchase(buyer,resource,amount,merchant,decision_id,status) VALUES($1,$2,$3,$4,$5,'signing')",
       [buyer, resource, amount, merchant, decisionId]);
     return { accepted: true, signNow: true };
