@@ -4,93 +4,291 @@
     "name": "MakerMind Bridge USD",
     "symbol": "mmbUSD",
     "sharedDecimals": 6,
-    "htsTokenId": "0.0.11754724"
-  },
-  "contracts": {
-    "40285": {
-      "network": "Hedera testnet",
-      "chainId": 296,
-      "oft": "0x37bf879d35653e29e4164472fadc01129283cb24",
-      "oftDeployment": "0xde90ddb557d008fdf444b05cbfbb8fbab7abaec2a9a51bc2c0334bff58b788a4",
-      "vault": "0x24349b9d3bffd5537075b0664c6ca4e549fbd906",
-      "vaultDeployment": "0xf3f86b1ad992a15422a1ecae2249328df31e448fd1640f8cb333c25b0e9c66ab",
-      "owner": "0x57301e1d8dd11ff234ca28a873bd00eb03d24028",
-      "setExecutor": "0x5610727fe9d0307daf86f513131ddcc3677d24606eb0a637079be92862563c4b",
-      "associateAsset": "0x5c28252b5f915b9ba96d8b6a5186f8752942cbffabb566e3b24a9353e48aafa0",
-      "setPeer": "0x5429a1091fa73815b4568798ec3e6a57164065bf0c95ded15b79c186227c676b",
-      "setEnforcedOptions": "0xbf1f29d3303f69d713732e91ba8c6dd7680b67a2cbbbe83a853b9bc5929e80c7"
-    },
-    "40451": {
-      "network": "Robinhood Chain testnet",
-      "chainId": 46630,
-      "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0",
-      "oftDeployment": "0xd50074b48770b1e97e4917e6bd5cb8fb39d16a407e6e6f4fb4fc488fcb3346da",
-      "vault": "0xfee7c89ed50ff9cc17e59516de626c80893a617b",
-      "vaultDeployment": "0xf1cf6f74d5c38136da07cb53f6d390841e5abc4ffb49494206bc4bbe39f599f7",
-      "owner": "0xc4b4319aaaa96394a930184cca9812ded8fa4299",
-      "setExecutor": "0x8d71023644a03c42cfdd9deba61756fbfbdd227288043a74c3438a19324c7861",
-      "seed": "0x7e0d25e3f342c997c8d3a1445c56fec62e63558d4c0db31f4ed58b962c7391f6",
-      "setPeer": "0xbc792e5aacd115c7ef95ce3d61098ec8addaddbedea4e7caabf34750761c2b9c",
-      "setEnforcedOptions": "0x1b4c9195aaf403fee7abe54c290d91a4663f44f02fcfb2f7c31817d1b2a7b9fa"
+    "htsTokenId": "0.0.11754724",
+    "oft": {
+      "40161": "0xdf72aa166536d0c452295f2b1a8a328e8f55ad15",
+      "40285": "0x37bf879d35653e29e4164472fadc01129283cb24",
+      "40451": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
     }
   },
+  "owners": {
+    "40161": "0xc4b4319aaaa96394a930184cca9812ded8fa4299",
+    "40285": "0x57301e1d8dd11ff234ca28a873bd00eb03d24028",
+    "40451": "0xc4b4319aaaa96394a930184cca9812ded8fa4299"
+  },
   "executor": "0x42c488e89a876405ed2138af3082587fa7d63fe5",
-  "transfers": [
+  "runs": [
     {
-      "label": "Robinhood Chain to Hedera",
-      "plan": {
-        "sourceEid": 40451,
-        "source": {
-          "vault": "0xfee7c89ed50ff9cc17e59516de626c80893a617b",
-          "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
-        },
-        "destination": {
-          "vault": "0x24349b9d3bffd5537075b0664c6ca4e549fbd906",
-          "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
-        },
-        "nonce": "2",
-        "terms": {
-          "destination": 40285,
-          "amount": "50000000000000000000",
-          "minimum": "50000000000000000000",
-          "maxNativeFee": "172728474958922",
-          "deadline": 1796524427,
-          "options": "0x"
-        }
+      "label": "Two-chain vaults",
+      "vaults": {
+        "40285": "0x24349b9d3bffd5537075b0664c6ca4e549fbd906",
+        "40451": "0xfee7c89ed50ff9cc17e59516de626c80893a617b"
       },
-      "ownerApproval": "0x89f5d8943793923de249b8c8df192240548978f09ec77cf8fdb03adf8b2c99cd",
-      "approvalDigest": "0xd37f77cbbe93b42d149031cb53d180c9174869dc7105674f0b182c58efbed736",
-      "sourceHash": "0xdb623055820c4c132674d4b3e45924dd91b73b6fd30bca83a1a9db97d361c8b7",
-      "destinationHash": "0xe38f61cc0f4b1b02a25a759eae14de99382dc8dc5677883d50272801a2041465",
-      "guid": "0x022e9e224004dbe9de91f4194caf93995a9a4d59bf42c9f2f8351bde8ad22eb1"
+      "transfers": [
+        {
+          "label": "Robinhood Chain to Hedera",
+          "plan": {
+            "sourceEid": 40451,
+            "source": {
+              "vault": "0xfee7c89ed50ff9cc17e59516de626c80893a617b",
+              "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
+            },
+            "destination": {
+              "vault": "0x24349b9d3bffd5537075b0664c6ca4e549fbd906",
+              "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
+            },
+            "nonce": "2",
+            "terms": {
+              "destination": 40285,
+              "amount": "50000000000000000000",
+              "minimum": "50000000000000000000",
+              "maxNativeFee": "172728474958922",
+              "deadline": 1796524427,
+              "options": "0x"
+            }
+          },
+          "ownerApproval": "0x89f5d8943793923de249b8c8df192240548978f09ec77cf8fdb03adf8b2c99cd",
+          "approvalDigest": "0xd37f77cbbe93b42d149031cb53d180c9174869dc7105674f0b182c58efbed736",
+          "sourceHash": "0xdb623055820c4c132674d4b3e45924dd91b73b6fd30bca83a1a9db97d361c8b7",
+          "destinationHash": "0xe38f61cc0f4b1b02a25a759eae14de99382dc8dc5677883d50272801a2041465",
+          "guid": "0x022e9e224004dbe9de91f4194caf93995a9a4d59bf42c9f2f8351bde8ad22eb1"
+        },
+        {
+          "label": "Hedera to Robinhood Chain",
+          "plan": {
+            "sourceEid": 40285,
+            "source": {
+              "vault": "0x24349b9d3bffd5537075b0664c6ca4e549fbd906",
+              "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
+            },
+            "destination": {
+              "vault": "0xfee7c89ed50ff9cc17e59516de626c80893a617b",
+              "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
+            },
+            "nonce": "2",
+            "terms": {
+              "destination": 40451,
+              "amount": "20000000",
+              "minimum": "20000000",
+              "maxNativeFee": "47172646",
+              "deadline": 1796524631,
+              "options": "0x"
+            }
+          },
+          "ownerApproval": "0x457a8d7d9de06eec2c4a603fadca991ac3ce67c900bcf4ab8602d4baf51fccb3",
+          "approvalDigest": "0xade4cb62792d47a1310657067774a81e578f733db63d30d4c7be2d1a728437d9",
+          "sourceHash": "0x9df74bee643bcbcf9db2b5b487b6405f94c7b3f89fd55accfa3f4d28d2a04a19",
+          "destinationHash": "0x116be2e5d0b6bbb45f66e302bc8649cbd34e3e424018452631552313cfb65814",
+          "guid": "0xbdf32ba00fbb8fdbda24c152fdf03aefb8672fc3ff0efa4df9ba8d5e7b59fda6"
+        }
+      ]
     },
     {
-      "label": "Hedera to Robinhood Chain",
-      "plan": {
-        "sourceEid": 40285,
-        "source": {
-          "vault": "0x24349b9d3bffd5537075b0664c6ca4e549fbd906",
-          "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
-        },
-        "destination": {
-          "vault": "0xfee7c89ed50ff9cc17e59516de626c80893a617b",
-          "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
-        },
-        "nonce": "2",
-        "terms": {
-          "destination": 40451,
-          "amount": "20000000",
-          "minimum": "20000000",
-          "maxNativeFee": "47172646",
-          "deadline": 1796524631,
-          "options": "0x"
-        }
+      "label": "Three-chain vaults",
+      "vaults": {
+        "40161": "0x87bca9ccaf4326187d73ac79f18316c5bb5cb7e9",
+        "40285": "0x1375ecae7f9c790abebd8021364cd3d01eca2dbd",
+        "40451": "0x5ab9e594e527e0cbf690f6ccc0693e4aa2b6ea96"
       },
-      "ownerApproval": "0x457a8d7d9de06eec2c4a603fadca991ac3ce67c900bcf4ab8602d4baf51fccb3",
-      "approvalDigest": "0xade4cb62792d47a1310657067774a81e578f733db63d30d4c7be2d1a728437d9",
-      "sourceHash": "0x9df74bee643bcbcf9db2b5b487b6405f94c7b3f89fd55accfa3f4d28d2a04a19",
-      "destinationHash": "0x116be2e5d0b6bbb45f66e302bc8649cbd34e3e424018452631552313cfb65814",
-      "guid": "0xbdf32ba00fbb8fdbda24c152fdf03aefb8672fc3ff0efa4df9ba8d5e7b59fda6"
+      "transfers": [
+        {
+          "label": "Robinhood Chain to Sepolia",
+          "plan": {
+            "sourceEid": 40451,
+            "source": {
+              "vault": "0x5ab9e594e527e0cbf690f6ccc0693e4aa2b6ea96",
+              "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
+            },
+            "destination": {
+              "vault": "0x87bca9ccaf4326187d73ac79f18316c5bb5cb7e9",
+              "oft": "0xdf72aa166536d0c452295f2b1a8a328e8f55ad15"
+            },
+            "nonce": "2",
+            "terms": {
+              "destination": 40161,
+              "amount": "40000000000000000000",
+              "minimum": "40000000000000000000",
+              "maxNativeFee": "121753675239342",
+              "deadline": 1796527765,
+              "options": "0x"
+            }
+          },
+          "ownerApproval": "0x876ca847ce8b70d9033d1fe743ae4c009004b01f46d4cc533314580f51a75ae2",
+          "approvalDigest": "0x8253cef3421d296f4c2c0ac5265ae9f60165f1227d8667fcc0a9c9b2016e9d49",
+          "sourceHash": "0x08a0a4cd77c087ff4f33e7449f3087947d008f7c5ee0731fec3b46dd17600bf1",
+          "destinationHash": "0x67f5d8981d5a252c633f07f5d8699d843621b060991f01e8294979a0db536155",
+          "guid": "0x7c2e5887f33a47b330a83b28ec74ae4fad0de2a26be34d97af1cb5f29be3341c",
+          "manualDelivery": true
+        },
+        {
+          "label": "Sepolia to Hedera",
+          "plan": {
+            "sourceEid": 40161,
+            "source": {
+              "vault": "0x87bca9ccaf4326187d73ac79f18316c5bb5cb7e9",
+              "oft": "0xdf72aa166536d0c452295f2b1a8a328e8f55ad15"
+            },
+            "destination": {
+              "vault": "0x1375ecae7f9c790abebd8021364cd3d01eca2dbd",
+              "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
+            },
+            "nonce": "2",
+            "terms": {
+              "destination": 40285,
+              "amount": "25000000000000000000",
+              "minimum": "25000000000000000000",
+              "maxNativeFee": "172995575984089",
+              "deadline": 1796528435,
+              "options": "0x"
+            }
+          },
+          "ownerApproval": "0xdc48c830f7faa0122f9011a59e00aecf1fe7dd8649146007c4ade9e103822a73",
+          "approvalDigest": "0x102ce6ca0c2251b7ae8f77cfcd2a54e121c79049c07fa98cc315e7cccda8579e",
+          "sourceHash": "0x950b8b3cff20af5cbd685c5948285e9de39c851f974188f2f33a8b9e3b77a9b9",
+          "destinationHash": "0xe3c7ae52e3cb0309196e0981c1484ef271758fdff811d1b2cc157a54a3342f5b",
+          "guid": "0x3ebbfe2d37a4264f19d9c6919bcd27022d7fcf5f4a9522de38f3ad163db450da"
+        },
+        {
+          "label": "Hedera to Robinhood Chain",
+          "plan": {
+            "sourceEid": 40285,
+            "source": {
+              "vault": "0x1375ecae7f9c790abebd8021364cd3d01eca2dbd",
+              "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
+            },
+            "destination": {
+              "vault": "0x5ab9e594e527e0cbf690f6ccc0693e4aa2b6ea96",
+              "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
+            },
+            "nonce": "2",
+            "terms": {
+              "destination": 40451,
+              "amount": "10000000",
+              "minimum": "10000000",
+              "maxNativeFee": "47172646",
+              "deadline": 1796528598,
+              "options": "0x"
+            }
+          },
+          "ownerApproval": "0x4e709f96aea0789517580dd8b7da8cedd0e2ee74ddae05673259dd8aaab283c5",
+          "approvalDigest": "0xeec04ebeb63cbd0525d91824037b407d0623bf00bc44dc137d8cbc20a02a3a9a",
+          "sourceHash": "0xd0154a238344bd32a2ae9e8e3b58b04c205472988b00f9d8b7da3cd5ad88443f",
+          "destinationHash": "0xfc0f2fe0555fec71c38d408cff7176220bb69c3054c788fa991fc04a615d9557",
+          "guid": "0x9a4c64f0113af2f0ea0deaca6b892b9deefd5b084db97f02868eca48f6f773df"
+        },
+        {
+          "label": "Robinhood Chain to Hedera",
+          "plan": {
+            "sourceEid": 40451,
+            "source": {
+              "vault": "0x5ab9e594e527e0cbf690f6ccc0693e4aa2b6ea96",
+              "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
+            },
+            "destination": {
+              "vault": "0x1375ecae7f9c790abebd8021364cd3d01eca2dbd",
+              "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
+            },
+            "nonce": "3",
+            "terms": {
+              "destination": 40285,
+              "amount": "10000000000000000000",
+              "minimum": "10000000000000000000",
+              "maxNativeFee": "172728474958922",
+              "deadline": 1796528685,
+              "options": "0x"
+            }
+          },
+          "ownerApproval": "0x9e8ccbe6577102393567f129bc888f665ad1a0e6cc8bb8cce085e12396be0ab8",
+          "approvalDigest": "0xdadc3ea1e5c2e4b239915ec782f1776fda4c8eab8d18bfbc64fd24639205eab9",
+          "sourceHash": "0x6d0e3d24c25d2f666ad805a7047db7e67f87afe3005fe49e27299b0e2e27ca24",
+          "destinationHash": "0xfb15b55fc825d8336ac80b3557a5349aeed711dc6d6dd78110f4efa2c7be8066",
+          "guid": "0x10aba74560fc5980d531c621d0ca5b22f54d50def05aa831f094097f20271058"
+        },
+        {
+          "label": "Hedera to Sepolia",
+          "plan": {
+            "sourceEid": 40285,
+            "source": {
+              "vault": "0x1375ecae7f9c790abebd8021364cd3d01eca2dbd",
+              "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
+            },
+            "destination": {
+              "vault": "0x87bca9ccaf4326187d73ac79f18316c5bb5cb7e9",
+              "oft": "0xdf72aa166536d0c452295f2b1a8a328e8f55ad15"
+            },
+            "nonce": "3",
+            "terms": {
+              "destination": 40161,
+              "amount": "10000000",
+              "minimum": "10000000",
+              "maxNativeFee": "255112455",
+              "deadline": 1796528780,
+              "options": "0x"
+            }
+          },
+          "ownerApproval": "0x3f2f5fca5876e079e56feef0e79e9113f618e9a2fe1d62c63dd78154c2dd6a6c",
+          "approvalDigest": "0x563fe7992da138fea79c23df13b0da4cda839a05ae987ca9a7f219fe89fcc4f1",
+          "sourceHash": "0x079ab36516a942c134c40b433cbbfb2268aa8e19160d479a732a663fb947f96c",
+          "destinationHash": "0xbe69ef715bc5d8a45d9d6829ed2964912e57caae65c9e719ad1665fef9de15f2",
+          "guid": "0x1cb02f46080e7b92a434176c697ed41225ef5d41da693b3dd3e77081903e411b"
+        },
+        {
+          "label": "Sepolia to Robinhood Chain",
+          "plan": {
+            "sourceEid": 40161,
+            "source": {
+              "vault": "0x87bca9ccaf4326187d73ac79f18316c5bb5cb7e9",
+              "oft": "0xdf72aa166536d0c452295f2b1a8a328e8f55ad15"
+            },
+            "destination": {
+              "vault": "0x5ab9e594e527e0cbf690f6ccc0693e4aa2b6ea96",
+              "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
+            },
+            "nonce": "3",
+            "terms": {
+              "destination": 40451,
+              "amount": "10000000000000000000",
+              "minimum": "10000000000000000000",
+              "maxNativeFee": "126666087115869",
+              "deadline": 1796529006,
+              "options": "0x"
+            }
+          },
+          "ownerApproval": "0x72f06ca2c68dd77fc4ecc13d9abd12d3e2704f141b5753cb23816a1bcd9f4dbe",
+          "approvalDigest": "0xb3ce31a8636e66781568f1da0ca95272be9b8b96df385882a430cc845e191fa7",
+          "sourceHash": "0x84f00b250c7e3636f35bae64a300cba69c8de765d661285e9c0a81672af5d081",
+          "destinationHash": "0x7b0041b0ada8d2e2c6e84e18be00e78dde599937826ea1d5e4ebc188f07fbbad",
+          "guid": "0x96bc3aa02f129504b64af77ca259fbfc7db09567d3fc4e0145065d47971df765"
+        },
+        {
+          "label": "Robinhood Chain to Sepolia",
+          "plan": {
+            "sourceEid": 40451,
+            "source": {
+              "vault": "0x5ab9e594e527e0cbf690f6ccc0693e4aa2b6ea96",
+              "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
+            },
+            "destination": {
+              "vault": "0x87bca9ccaf4326187d73ac79f18316c5bb5cb7e9",
+              "oft": "0xdf72aa166536d0c452295f2b1a8a328e8f55ad15"
+            },
+            "nonce": "4",
+            "terms": {
+              "destination": 40161,
+              "amount": "10000000000000000000",
+              "minimum": "10000000000000000000",
+              "maxNativeFee": "121753694919342",
+              "deadline": 1796529128,
+              "options": "0x"
+            }
+          },
+          "ownerApproval": "0x8a7bdd276ace7011f9aa9981cd77b7fa45699ae26292478f23f7b1d864cf22a3",
+          "approvalDigest": "0x89efdd71c88cae88afde4877b31ab14d2ba9495589faaf2ae488544ede3ab153",
+          "sourceHash": "0x687d9fc08ba379d7784b8184aaa46a47f7a90c827f44959124e56358a59c9dc7",
+          "destinationHash": "0xbb96d7b3884d8ffe4e54322f976563bfd32066bd6117f9d43e0d74c32c07bf99",
+          "guid": "0x474b92d1c3e5c7f949e982853e7bf6f5556c5637a04fb84330a780c110686104"
+        }
+      ]
     }
   ]
 }

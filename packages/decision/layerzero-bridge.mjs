@@ -39,7 +39,8 @@ const address = (value) => getAddress(value).toLowerCase();
 export function layerZeroRpc(eid) {
   const network = LAYERZERO_TESTNETS[eid];
   assert(network, 'Unknown LayerZero testnet EID');
-  const url = Number(eid) === 40451 ? process.env.MAKERMIND_RHC_RPC_URL || network.rpc : network.rpc;
+  const override = { 40451: process.env.MAKERMIND_RHC_RPC_URL, 40161: process.env.MAKERMIND_SEPOLIA_RPC_URL }[Number(eid)];
+  const url = override || network.rpc;
   return async (method, params) => {
     const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(12_000) });

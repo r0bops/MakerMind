@@ -158,7 +158,7 @@ A venue is where the desk trades. A chain is where that venue runs. MakerMind wo
 | Tokenised stocks | HIMS squeeze backtest, a funded TSLA position and live NVDA prices on Robinhood Chain            |
 | Forex            | The same engine applies to non-dollar stablecoin pairs. There is no forex pair in this demo yet. |
 
-The desk holds a funded testnet position on each of the three chains and reads all three live. One exposure budget covers them all, so moving liquidity from one venue to another can never add up to more risk than you allowed. Tokens move between chains through owner-controlled bridge vaults over LayerZero V2: on 6 December 2026 a test token went from Robinhood Chain to Hedera and back, each leg approved by the owner and delivered in 44 seconds. [Bridge run and receipts](docs/BRIDGE_TESTNET.md#public-round-trip-6-december-2026)
+The desk holds a funded testnet position on each of the three chains and reads all three live. One exposure budget covers them all, so moving liquidity from one venue to another can never add up to more risk than you allowed. Tokens move between chains through owner-controlled bridge vaults over LayerZero V2. On 6 December 2026 a test token crossed all six routes between Hedera, Robinhood Chain and Ethereum Sepolia, each transfer approved by the owner and sent by a restricted executor, with automatic deliveries in 44 to 135 seconds. [Bridge run and receipts](docs/BRIDGE_TESTNET.md#public-round-trip-6-december-2026)
 
 On SaucerSwap the desk has two ways to trade, and it picks one for each action:
 
@@ -398,9 +398,10 @@ node packages/decision/reproduce-funded-desk.mjs
 # Exits with code 2 when the answer is HOLD. That is expected while the market is closed.
 npm run rwa:report
 
-# The LayerZero round trip between the Hedera and Robinhood Chain bridge vaults.
-# Needs a Robinhood Chain RPC that serves past state.
-MAKERMIND_RHC_RPC_URL=https://robinhood-testnet.drpc.org npm run bridge:verify
+# The LayerZero transfers between the bridge vaults on Hedera, Robinhood Chain and Sepolia.
+# Needs RPCs that serve past state.
+MAKERMIND_RHC_RPC_URL=https://robinhood-testnet.drpc.org \
+  MAKERMIND_SEPOLIA_RPC_URL=https://sepolia.gateway.tenderly.co npm run bridge:verify
 
 # Our v4 mint and our maths, checked against the official Uniswap SDKs
 npm run uniswap:sdk-check
