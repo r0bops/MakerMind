@@ -1,3 +1,4 @@
+import { topicMessages } from '../coordination.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { agentProfile, agentUaid, decodeProfile, executorUaid, profileChunk, resolveExecutorUaid } from '../testnet-identity.mjs';
@@ -34,4 +35,20 @@ test('an Analyst or Risk Officer profile names its role and its side of the HCS-
   assert.throws(() => agentProfile('executor', uaid, connection), /analyst or the risk/);
   const { memo, chunk } = profileChunk(profile);
   assert.deepEqual(decodeProfile(memo, chunk), profile);
+});
+
+test('profile history includes later topic pages and rejects a stalled cursor', async () => {
+  const pages = [];
+  const lookup = async (path) => {
+    pages.push(path);
+    if (path.endsWith('gte:1')) return {
+      messages: Array.from({ length: 100 }, (_, i) => ({ sequence_number: i + 1 })), links: { next: 'another page' },
+    };
+    assert.ok(path.endsWith('gte:101'));
+    return { messages: [{ sequence_number: 101 }], links: { next: null } };
+  };
+  const connection = { topic: '0.0.123' };
+  assert.equal((await topicMessages(connection, lookup)).at(-1).sequence_number, 101);
+  assert.equal(pages.length, 2);
+  await assert.rejects(topicMessages(connection, async () => ({ messages: [], links: { next: 'another page' } })), /did not advance/);
 });
