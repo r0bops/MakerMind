@@ -45,14 +45,69 @@ async function attribution(row, position, readDecision) {
     market.venue.positionNft === position.nft && market.venue.positionManager === position.manager ? 'this-position' : 'other-position';
 }
 
-export async function measurePositionDataSpend(position, { readLedger, readDecision, query }) {
+// Enumerate the buyer's native transfers, including empty time partitions.
+// The private ledger labels a purchase. Only the public history establishes
+// whether another payment to the same merchant could be missing from it.
+export async function signalTransferHistory(cutoff, query) {
+  const account = await query('accounts/' + SIGNAL_BUYER);
+  if (account?.account !== SIGNAL_BUYER || !timestamp.test(account.created_timestamp) || !timestamp.test(cutoff)) {
+    throw new Error('Missing buyer account history boundary');
+  }
+  const payments = new Map();
+  let lower = account.created_timestamp;
+  let exclusive = false;
+  for (let page = 0; page < 16 && lower <= cutoff; page++) {
+    const params = new URLSearchParams({ 'account.id': SIGNAL_BUYER, transactiontype: 'cryptotransfer', limit: '100', order: 'asc' });
+    params.append('timestamp', (exclusive ? 'gt:' : 'gte:') + lower);
+    params.append('timestamp', 'lte:' + cutoff);
+    const result = await query('transactions?' + params);
+    if (!Array.isArray(result?.transactions) || !result.links || !Object.hasOwn(result.links, 'next')) throw new Error('Incomplete transfer history');
+    let last;
+    for (const tx of result.transactions) {
+      const at = tx.consensus_timestamp;
+      if (!timestamp.test(at) || at < lower || (exclusive && at === lower) || (last && at <= last) || at > cutoff) {
+        throw new Error('Transfer history does not match the requested time window');
+      }
+      last = at;
+      if (typeof tx.result !== 'string' || !Number.isSafeInteger(tx.nonce) || typeof tx.scheduled !== 'boolean' ||
+          tx.name !== 'CRYPTOTRANSFER' || !Array.isArray(tx.transfers)) throw new Error('Incomplete native transfer record');
+      if (tx.result !== 'SUCCESS' || tx.nonce !== 0 || tx.scheduled) continue;
+      let debit = 0n, credit = 0n;
+      for (const row of tx.transfers) {
+        if (row.account !== SIGNAL_BUYER && row.account !== SIGNAL_MERCHANT) continue;
+        if (!Number.isSafeInteger(row.amount)) throw new Error('Invalid transfer amount in purchase history');
+        if (row.account === SIGNAL_BUYER) debit += BigInt(row.amount);
+        else credit += BigInt(row.amount);
+      }
+      if (debit < 0n && credit > 0n) {
+        if (!nativeId.test(tx.transaction_id) || payments.has(tx.transaction_id)) throw new Error('Ambiguous signal payment history');
+        payments.set(tx.transaction_id, at);
+      }
+    }
+    if (result.links.next === null) return { from: account.created_timestamp, through: cutoff, payments };
+    const next = new URL(result.links.next, mirror);
+    const cursors = next.searchParams.getAll('timestamp').filter(v => v.startsWith('gt:'));
+    const cursor = cursors[0]?.slice(3);
+    if (next.origin !== new URL(mirror).origin || next.pathname !== '/api/v1/transactions' || cursors.length !== 1 ||
+        !timestamp.test(cursor) || cursor <= lower || (last && cursor < last) || cursor > cutoff) throw new Error('Invalid transfer history cursor');
+    lower = cursor;
+    exclusive = true;
+  }
+  if (cutoff < account.created_timestamp) return { from: account.created_timestamp, through: cutoff, payments };
+  throw new Error('Incomplete transfer history at the requested cutoff');
+}
+
+export async function measurePositionDataSpend(position, { readLedger, readDecision, query, readHistory = signalTransferHistory }) {
   const cutoff = position?.asOf?.consensusTimestamp;
   if (!['rpc', 'cache'].includes(position?.source) || position.simulated === true || position.network?.chainId !== '296' || !timestamp.test(cutoff) || !position.vault || !position.serial || !position.nft || !position.manager) {
     throw new Error('A pinned Hedera position and consensus timestamp are required');
   }
-  const ledger = readLedger ? await readLedger() : null;
+  const [ledger, history] = await Promise.all([
+    readLedger ? readLedger().catch(() => null) : null,
+    readHistory(cutoff, query).catch(() => null),
+  ]);
   const rows = new Map(recorded.map(p => [p.transaction, p]));
-  let complete = ledger != null;
+  let complete = history != null;
   for (const p of ledger ?? []) {
     if (p.status !== 'settled') {
       complete = false;
@@ -63,6 +118,7 @@ export async function measurePositionDataSpend(position, { readLedger, readDecis
     }
     rows.set(p.transaction, p);
   }
+  const remaining = new Map(history?.payments);
   const payments = [];
   let attributed = 0n, verified = 0n;
   for (const row of rows.values()) {
@@ -71,6 +127,8 @@ export async function measurePositionDataSpend(position, { readLedger, readDecis
     });
     if (!timestamp.test(receipt.timestamp)) throw new Error('Invalid payment consensus timestamp');
     if (receipt.timestamp > cutoff) continue;
+    if (history && remaining.get(row.transaction) !== receipt.timestamp) complete = false;
+    remaining.delete(row.transaction);
     const ratePath = 'network/exchangerate?timestamp=' + receipt.timestamp;
     const cost = microUsd(row.amount, receipt.timestamp, await query(ratePath));
     const scope = await attribution(row, position, readDecision);
@@ -81,9 +139,12 @@ export async function measurePositionDataSpend(position, { readLedger, readDecis
     payments.push({ transaction: row.transaction, consensusTimestamp: receipt.timestamp, amountTinybars: row.amount,
       microUsd: String(cost), scope, decisionId: row.decisionId ?? null, rateSource: mirror + '/' + ratePath });
   }
-  return { status: complete ? 'reconciled' : 'partial', buyer: SIGNAL_BUYER, merchant: SIGNAL_MERCHANT,
+  if (remaining.size) complete = false;
+  return { status: complete ? 'reconciled' : 'partial', history: history ? {
+    from: history.from, through: history.through, candidatePayments: history.payments.size, unmatched: remaining.size,
+  } : null, buyer: SIGNAL_BUYER, merchant: SIGNAL_MERCHANT,
     asOf: cutoff, vault: position.vault, nft: position.nft, serial: position.serial,
-    scope: 'Public replay receipts and verified purchases for this NFT in the Analyst signal ledger',
+    scope: 'Analyst-to-merchant native x402 transfers through the position block; replay payments and verified costs for this NFT',
     verifiedMicroUsd: String(verified), attributedMicroUsd: String(attributed),
     positionCostMicroUsd: complete ? String(attributed) : null, payments };
 }
@@ -95,7 +156,7 @@ async function queryMirror(path) {
   const r = await fetch(mirror + '/' + path, { signal: AbortSignal.timeout(5000), redirect: 'error' });
   if (!r.ok) throw new Error('Hedera payment lookup failed');
   const value = await r.json();
-  if (value.current_rate || value.transactions?.some(row => row.result === 'SUCCESS' && row.nonce === 0)) {
+  if (value.current_rate || value.created_timestamp || path.startsWith('transactions/') && value.transactions?.some(row => row.result === 'SUCCESS' && row.nonce === 0)) {
     if (recentMirrorReads.size >= 256) recentMirrorReads.delete(recentMirrorReads.keys().next().value);
     recentMirrorReads.set(path, { value, expires: Date.now() + 300_000 });
   }

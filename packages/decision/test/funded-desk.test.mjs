@@ -4,7 +4,8 @@ import { buildFundedDesk } from '../funded-desk.mjs';
 
 import { readSaucerswapGas } from '../saucerswap-position.mjs';
 import { readRobinhoodGas } from '../robinhood-position.mjs';
-import { historicalGasCost } from '../funded-gas.mjs';
+import { id } from 'ethers';
+import { historicalGasCost, positionSwapCosts, receiptSwapCount } from '../funded-gas.mjs';
 import eth from '../../dashboard/test/fixtures/robinhood-position.json' with { type: 'json' };
 import hbar from '../../dashboard/test/fixtures/saucerswap-position.json' with { type: 'json' };
 
@@ -125,5 +126,37 @@ test('replay, unpinned or wrong-chain positions cannot contribute to the funded 
     assert.equal(desk.total.holdRaw, null);
     assert.equal(desk.total.net.afterGasRaw, undefined);
     assert.equal(desk.venues[1].valueRaw, saucerswap.valuation.totalReturnRaw);
+  }
+});
+
+test('tracked costs require complete swap logs and reconciled data spend for the same LP', () => {
+  const hash = '0x' + '1'.repeat(64), blockHash = '0x' + '2'.repeat(64), address = '0x' + '3'.repeat(40);
+  const receipt = { transactionHash: hash, status: '0x1', blockHash, logs: [
+    { address, topics: [id('Transfer(address,address,uint256)')] }] };
+  const costs = r => positionSwapCosts([{ hash, swapCount: receiptSwapCount(hash, r) }]);
+  const clean = costs(receipt);
+  assert.equal(clean.feeRaw, '0');
+  const asOf = { ...saucerswap.asOf, consensusTimestamp: '1796549654.807245682' };
+  const s = { ...saucerswap, vault: '0.0.1', nft: '0.0.2', serial: '493', asOf,
+    costs: { ...saucerswap.costs, swaps: clean }, net: { status: 'converted', netRaw: '-20' } };
+  const r = { ...robinhood, costs: { ...robinhood.costs, swaps: clean }, net: { status: 'converted', netRaw: '-4' } };
+  const dataSpend = { vault: s.vault, nft: s.nft, serial: s.serial, asOf: asOf.consensusTimestamp,
+    status: 'reconciled', positionCostMicroUsd: '2' };
+  const net = (swaps, spend = dataSpend) => buildFundedDesk({ robinhood: { ...r, costs: { ...r.costs, swaps } },
+    saucerswap: s, dataSpend: spend }).total.net;
+  assert.equal(net(clean).afterTrackedCostsRaw, '-26');
+  assert.equal(net(clean, { ...dataSpend, status: 'partial' }).afterTrackedCostsRaw, null);
+  assert.equal(net(costs({ ...receipt, logs: [] })).afterTrackedCostsRaw, null);
+  assert.equal(costs({ ...receipt, transactionHash: blockHash }).status, 'unverified');
+  for (const entry of [null, { ...receipt.logs[0], transactionHash: 9 }]) {
+    assert.equal(costs({ ...receipt, logs: [entry] }).status, 'unverified');
+  }
+  for (const signature of ['Swap(address,uint256,uint256,uint256,uint256,address)',
+    'Swap(address,address,int256,int256,uint160,uint128,int24)', 'Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)']) {
+    const swaps = costs({ ...receipt, logs: [{ address, topics: [id(signature)] }] });
+    assert.equal(swaps.swapCount, 1);
+    assert.equal(swaps.feeRaw, null);
+    assert.equal(net(swaps).afterTrackedCostsRaw, null);
+    assert.equal(net(swaps).afterGasRaw, '-24');
   }
 });

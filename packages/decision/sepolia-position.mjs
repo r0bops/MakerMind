@@ -1,4 +1,5 @@
 import { Interface, ZeroAddress, toBeHex, toQuantity } from 'ethers';
+import { positionSwapCosts, receiptSwapCount } from './funded-gas.mjs';
 import { formatRaw, valueInQuoteRaw } from './uniswap-math.mjs';
 
 import { sdkV3Position } from './uniswap-sdk.mjs';
@@ -176,9 +177,9 @@ async function positionGas(transactions, readReceipt, rpc, position, value) {
     if (used <= 0n || price < 0n) throw new Error('Invalid Sepolia gas receipt');
     const wei = used * price;
     total += wei;
-    receipts.push({ hash, blockHash, gasUsed: String(used), effectiveGasPrice: String(price), feeWei: String(wei) });
+    receipts.push({ hash, blockHash, swapCount: receiptSwapCount(hash, r), gasUsed: String(used), effectiveGasPrice: String(price), feeWei: String(wei) });
   }
-  return { wei: String(total), quoteRaw: String(value(0n, total)), receipts,
+  return { wei: String(total), quoteRaw: String(value(0n, total)), receipts, swaps: positionSwapCosts(receipts),
     basis: 'Owner-paid position-manager transaction fees, including pool setup in the mint transaction. ETH is marked as WETH at the observation block.' };
 }
 

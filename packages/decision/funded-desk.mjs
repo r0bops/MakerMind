@@ -42,11 +42,11 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
   const venues = [
     venueFromPosition({ id: 'robinhood', chainId: '46630', label: 'Robinhood Chain testnet', network: robinhood?.network ?? null,
       position: robinhood, valueKey: 'lpTotalRaw', holdKey: 'holdRaw', feesKey: 'lpFeesRaw',
-      costs: robinhood?.costs ? { asset: 'ETH', status: robinhood.costs.status, native: robinhood.costs.native } : null,
+      costs: robinhood?.costs ? { asset: 'ETH', status: robinhood.costs.status, native: robinhood.costs.native, swaps: robinhood.costs.swaps ?? null } : null,
       evidence: robinhood?.evidence ?? null }),
     venueFromPosition({ id: 'saucerswap', chainId: '296', label: 'Hedera testnet', network: saucerswap?.network ?? null,
       position: saucerswap, valueKey: 'totalReturnRaw', holdKey: 'holdRaw', feesKey: 'lpFeesRaw', collectedKey: 'collectedRaw',
-      costs: saucerswap?.costs ? { asset: 'HBAR', status: saucerswap.costs.status, native: saucerswap.costs.native } : null,
+      costs: saucerswap?.costs ? { asset: 'HBAR', status: saucerswap.costs.status, native: saucerswap.costs.native, swaps: saucerswap.costs.swaps ?? null } : null,
       evidence: saucerswap?.evidence ?? null }),
   ];
   const hedera = venues.find(venue => venue.id === 'saucerswap');
@@ -78,6 +78,9 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
   const differenceRaw = valueRaw != null && holdRaw != null ? String(valueRaw - holdRaw) : null;
   const netAfterGas = differenceRaw != null && robinhood?.net?.status === 'converted' && saucerswap?.net?.status === 'converted'
     ? sum([robinhood.net.netRaw, saucerswap.net.netRaw]) : null;
+  const hasSwapCoverage = configured.every(venue => venue.costs?.swaps?.status === 'no-swaps');
+  const afterTrackedCosts = hasSwapCoverage && netAfterGas != null && hedera.afterGasAndDataRaw != null
+    ? String(netAfterGas - BigInt(hedera.dataSpend.positionCostMicroUsd)) : null;
   const anyUnavailable = configured.some((venue) => ['unavailable', 'owner-mismatch'].includes(venue.status) || venue.valueRaw == null)
     || ['unavailable', 'owner-mismatch'].includes(ethereumVenue.status)
     || (ethereumVenue.valuation != null && ethereumVenue.valuation.status !== 'reconciled')
@@ -106,8 +109,10 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
       formatted: { value: valueRaw == null ? null : formatRaw(valueRaw, 6), hold: holdRaw == null ? null : formatRaw(holdRaw, 6),
         difference: differenceRaw == null ? null : formatRaw(differenceRaw, 6), fees: feesRaw == null ? null : formatRaw(feesRaw, 6) },
       costs: configured.map((venue) => venue.costs).filter(Boolean),
-      net: netAfterGas != null ? { status: 'converted', afterGasRaw: String(netAfterGas),
-        note: 'Includes gas from both venues. Swap and paid-data costs outside these receipts require separate attribution.' } : { status: 'missing-conversion',
+      net: netAfterGas != null ? { status: 'converted', afterGasRaw: String(netAfterGas), afterTrackedCostsRaw: afterTrackedCosts,
+        scope: 'Position transaction gas and swaps on both funded venues, plus position-linked HBAR payments from the registered Analyst to the signal merchant.',
+        note: afterTrackedCosts == null ? 'Gas is verified. Complete swap and paid-data attribution is required for the tracked-cost result.'
+          : 'All costs in the stated scope are reconciled.' } : { status: 'missing-conversion',
         note: 'Ethereum and Hedera gas are shown in ETH and HBAR. A time-aligned conversion to the stable-unit total is still required before reporting net performance.' },
     },
     notes: [

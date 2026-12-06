@@ -124,10 +124,13 @@ test('the operator CLI binds the paid proposal to the buyer and merchant journal
       const { pathname } = new URL(path);
       if (pathname.endsWith('/network/exchangerate')) return Response.json({ timestamp: '1796340000.000000000',
         current_rate: { expiration_time: decisionAt + 100, cent_equivalent: 5, hbar_equivalent: 1 } });
-      const id = pathname.split('/').at(-1);
+      if (pathname.includes('/accounts/')) return Response.json({ account: SIGNAL_BUYER, created_timestamp: '1796340000.000000000' });
+      const archive = ['0.0.9185802-1796346857-584932617', '0.0.9185802-1796354905-361806509'];
       const source = receipt.transactions[0];
-      return Response.json({ transactions: [{ ...source, transaction_id: id,
-        consensus_timestamp: id === transactionId ? source.consensus_timestamp : '1796341000.000000001' }] });
+      const transfers = [...archive, transactionId].map((id, i) => ({ ...source, transaction_id: id,
+        consensus_timestamp: id === transactionId ? source.consensus_timestamp : '1796341000.00000000' + i }));
+      if (pathname.endsWith('/transactions')) return Response.json({ transactions: transfers, links: { next: null } });
+      return Response.json({ transactions: transfers.filter(row => pathname.endsWith('/' + row.transaction_id)) });
     });
     const { vault, serial, nft, manager } = decision.snapshot.custody;
     const position = { source: 'rpc', network: { chainId: '296' }, vault, serial, nft, manager,

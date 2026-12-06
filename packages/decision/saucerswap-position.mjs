@@ -3,7 +3,7 @@
 // reduction collected 2.999999 of each to the vault, and the owner later withdrew those proceeds.
 // This module keeps the current LP, the collected flow and the opening basket separate so the
 // comparison is not overstated by counting either side twice.
-import { historicalGasCost } from './funded-gas.mjs';
+import { historicalGasCost, positionSwapCosts, receiptSwapCount } from './funded-gas.mjs';
 import { Interface, getAddress } from 'ethers';
 import {
   Q128, basePerQuoteScaled, feeGrowthInside, formatRaw, positionAmountsAt, quotePerBaseScaled,
@@ -180,6 +180,7 @@ function costRows(gas) {
   if (!gas) return { status: 'unavailable', native: null, transactions: [], missing: [], note: 'Hedera transaction receipts were not read.' };
   return {
     status: gas.status,
+    swaps: gas.swaps ?? null,
     native: { tinybar: String(gas.tinybar), hbar: formatRaw(gas.tinybar, 8, { trim: false }) },
     transactions: gas.transactions.map((item) => ({ ...item, tinybar: String(item.tinybar) })),
     missing: gas.missing,
@@ -399,16 +400,17 @@ export function buildSaucerswapSnapshot({
     } };
 }
 
-export async function readSaucerswapGas(mirror, transactions) {
+export async function readSaucerswapGas(mirror, transactions, rpc) {
   const rows = await Promise.all(transactions.map(async (item) => {
     try {
-      const record = await mirror(`transactions/${item.txId}`);
+      const [record, receipt] = await Promise.all([mirror(`transactions/${item.txId}`),
+        rpc ? rpc('eth_getTransactionReceipt', [item.hash]).catch(() => null) : null]);
       const matches = record?.transactions?.filter(entry => entry.transaction_id === item.txId &&
         entry.nonce === 0 && entry.scheduled === false && entry.result === 'SUCCESS');
       if (matches?.length !== 1) return { item, missing: true };
       const [parent] = matches;
       if (!Number.isSafeInteger(parent.charged_tx_fee) || parent.charged_tx_fee < 0) return { item, missing: true };
-      return { item, tinybar: BigInt(parent.charged_tx_fee), transaction: parent };
+      return { item, tinybar: BigInt(parent.charged_tx_fee), transaction: parent, swapCount: receiptSwapCount(item.hash, receipt) };
     } catch {
       return { item, missing: true };
     }
@@ -416,6 +418,7 @@ export async function readSaucerswapGas(mirror, transactions) {
   const found = rows.filter((row) => !row.missing);
   return {
     status: found.length === rows.length ? 'complete' : found.length ? 'partial' : 'unavailable',
+    swaps: positionSwapCosts(rows.map(row => ({ hash: row.item.hash, swapCount: row.swapCount }))),
     tinybar: sum(found.map((row) => row.tinybar)),
     transactions: found.map(({ item, tinybar, transaction }) => ({ id: item.id, label: item.label, txId: item.txId, hash: item.hash,
       block: String(item.block), tinybar, status: transaction.result })),
@@ -471,7 +474,7 @@ export async function readSaucerswapPosition({ rpc = defaultRpc, mirror = defaul
     mirror(`tokens/${SAUCERSWAP_POSITION.nft}/nfts/${SAUCERSWAP_POSITION.serial}`).catch(() => null),
     mirror(`accounts/${SAUCERSWAP_POSITION.vault}/tokens?limit=100`).catch(() => null),
     mirror(`blocks/${BigInt(block.number)}`).catch(() => null),
-    readSaucerswapGas(mirror, SAUCERSWAP_COSTS),
+    readSaucerswapGas(mirror, SAUCERSWAP_COSTS, rpc),
   ]);
   const after = await rpc('eth_getBlockByNumber', [pinned, false]);
   if (after?.hash !== block.hash) throw new Error('The canonical Hedera EVM block changed during the read');
