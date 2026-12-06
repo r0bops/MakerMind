@@ -312,7 +312,7 @@ Operators can enable **Inspect encrypted mainnet records** in the desk’s Activ
 
 ### Agent identity
 
-Every agent on the desk has an on-chain identity on Hedera, using the **HCS-14** agent identity standard. MakerMind does not use ERC-8004.
+The three testnet agents below have on-chain identities using the **HCS-14** agent identity standard. MakerMind does not use ERC-8004.
 
 | Agent            | Account                                                            | Public profile (HCS-11)                                          | What it signs                                                                                               |
 | ---------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -333,6 +333,15 @@ node packages/decision/testnet-identity.mjs verify 'uaid:did:zQ3shsP37V8UT9A6Mzb
 The live Analyst and Risk Officer sign their own proposals and verdicts on the HCS-10 connection. The Executor signs the separate decision audit records on topic `0.0.11720113`. For position #493, compare the proposal, Risk Officer approval and Executor receipt. [Analyst proposal](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/3) · [Risk Officer verdict](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/4) · [Executor audit receipt](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/10)
 
 [`testnet-identity.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/testnet-identity.mjs) · [`coordination.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/coordination.mjs) · [recorded identities](packages/decision/fixtures/hedera-live-agent-identities.json) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/identity.test.mjs)
+
+#### Hedera mainnet agent conversation
+
+On Hedera mainnet, two separately keyed accounts published paper decision **25**. The Analyst proposed **HOLD**. The Risk Officer replied to that proposal with **VETO** because the scenario price was stale. Both HCS submissions reached consensus. The paper desk made no trade. [Mainnet conversation topic 0.0.10979658](https://hashscan.io/mainnet/topic/0.0.10979658)
+
+| Agent | Mainnet account | HCS message | Mainnet transaction |
+| --- | --- | --- | --- |
+| Analyst | [0.0.10979647](https://hashscan.io/mainnet/account/0.0.10979647) | [#1 · HOLD proposal](https://mainnet-public.mirrornode.hedera.com/api/v1/topics/0.0.10979658/messages/1) | [Proposal receipt](https://hashscan.io/mainnet/transaction/0.0.10979647-1796574839-895421775) |
+| Risk Officer | [0.0.10979659](https://hashscan.io/mainnet/account/0.0.10979659) | [#2 · VETO replying to #1](https://mainnet-public.mirrornode.hedera.com/api/v1/topics/0.0.10979658/messages/2) | [Verdict receipt](https://hashscan.io/mainnet/transaction/0.0.10979659-1796574843-706283870) |
 
 ## Backtest results
 
