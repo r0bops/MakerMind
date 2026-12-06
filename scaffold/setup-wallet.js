@@ -25,6 +25,10 @@ const address = document.querySelector('#new-address');
 const download = document.querySelector('#export-key');
 const network = () => document.querySelector('input[name=network]:checked').value;
 
+for (const radio of document.querySelectorAll('input[name=network]')) {
+  radio.addEventListener('change', () => { document.querySelector('#hedera-portal').hidden = network() !== 'testnet'; });
+}
+
 document.querySelector('#new-agent').addEventListener('click', () => {
   document.querySelector('#fund-network').textContent = 'Hedera ' + network();
   if (address.value) updateAccountLink();

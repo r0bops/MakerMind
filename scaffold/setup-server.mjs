@@ -36,9 +36,10 @@ function page(profile = {}, message = '', failed = false) {
 <div class="row"><div><label for="owner">Owner wallet</label><small id="owner-help">Enter a public account or connect your wallet.</small></div>
 <div class="control"><input id="owner" name="owner" required pattern="${account}" aria-describedby="owner-help" value="${escape(profile.owner)}" placeholder="0.0.1234 or 0x…" spellcheck="false">
 <button type="button" id="connect">Connect wallet</button><small id="wallet-status" role="status"></small></div></div>
-<div class="row"><div><label for="agent">Agent account</label><small id="agent-help">Public Hedera ID or EVM address of the agent.</small></div>
+<div class="row"><div><label for="agent">Agent account</label><small id="agent-help">Enter the agent’s Hedera account ID (0.0.…), or its EVM address (0x…).</small></div>
 <div class="control"><input id="agent" name="agentAccount" required pattern="${account}" aria-describedby="agent-help" value="${escape(profile.agentAccount)}" placeholder="0.0.5678 or 0x…" spellcheck="false">
-<button type="button" id="new-agent" aria-haspopup="dialog">Create agent account</button>
+<button type="button" id="new-agent" aria-haspopup="dialog">Generate EVM wallet</button>
+<a id="hedera-portal" href="https://portal.hedera.com/" target="_blank" rel="noreferrer" ${profile.network === 'mainnet' ? 'hidden' : ''}>Create a testnet account on Hedera ↗</a>
 <small id="agent-status" role="status"></small></div></div>
 <div class="row"><div><label for="module">Agent module</label><small id="module-help">Local JavaScript file that exports <code>propose(context)</code>.</small></div>
 <input id="module" name="module" required aria-describedby="module-help" value="${escape(profile.module ?? example)}" spellcheck="false"></div>
@@ -46,7 +47,7 @@ ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + 
 <button type="submit">Save and run agent <span aria-hidden="true">→</span></button>
 </form></main>
 <dialog id="identity" aria-labelledby="identity-title">
-<h2 id="identity-title">Create agent account</h2>
+<h2 id="identity-title">Generate agent EVM wallet</h2>
 <p class="hint">Generate a wallet on this device and export its encrypted keystore.</p>
 <form id="generate" method="dialog">
 <label for="passphrase">Backup password</label>
@@ -57,7 +58,7 @@ ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + 
 <button type="submit">Generate wallet</button>
 </form>
 <div id="backup" hidden>
-<label for="new-address">New agent address</label><input id="new-address" readonly>
+<label for="new-address">Agent EVM address (0x…)</label><input id="new-address" readonly>
 <p>Download the encrypted JSON before funding. After saving setup, follow the funding instructions for <strong id="fund-network"></strong>. On testnet you can use the official Hedera faucet.</p>
 <a id="export-key" class="download">Download keystore and use address</a>
 <a id="account-link" target="_blank" rel="noreferrer">View account on HashScan ↗</a>
@@ -108,13 +109,14 @@ function recommendationPage(run) {
     const testnet = profile.network === 'testnet';
     return documentStart('Fund agent account', { funding: testnet }) + `<main class="result-page"><section>
 <p class="notice">Setup saved · Hedera ${network}</p><h1>Fund agent account</h1>
-<div class="run-result"><p>${testnet ? 'Paste your agent address into the official Hedera faucet and request test HBAR.' : 'Send HBAR on Hedera mainnet to activate your new agent address.'}</p>
+<div class="run-result"><p>${testnet ? 'Use the EVM address option on the official Hedera faucet to request test HBAR. Hedera assigns the short account ID (0.0.…) when it creates the account.' : 'Send HBAR on Hedera mainnet to activate your new agent address.'}</p>
 <p><code id="recipient">${recipient}</code></p>
-${testnet ? '<button type="button" id="copy-address" hidden>Copy address</button> <a href="https://portal.hedera.com/faucet" target="_blank" rel="noreferrer">Open official Hedera faucet ↗</a>' : ''}
+${testnet ? '<button type="button" id="copy-address" hidden>Copy EVM address</button> <a href="https://portal.hedera.com/faucet" target="_blank" rel="noreferrer">Open official Hedera faucet ↗</a>' : ''}
 </div>
 ${testnet ? '<p role="status" id="funding-status">After funding, check the account to continue.</p>' : ''}
 <form class="retry-run" method="post" action="/runs/${run.id}/resume"><button type="submit">Check account and run agent</button></form>
 <a href="https://hashscan.io/${network}/account/${recipient}" target="_blank" rel="noreferrer">View address on HashScan ↗</a>
+${testnet ? '<p>For a form that requires a 0.0.… ID, use an existing testnet agent account or <a href="https://portal.hedera.com/" target="_blank" rel="noreferrer">create a separate account on Hedera</a>. Enter that account’s ID in setup.</p>' : ''}
 <a href="/">Edit setup</a></section></main></body></html>`;
   }
   const content = pending
@@ -126,7 +128,7 @@ ${testnet ? '<p role="status" id="funding-status">After funding, check the accou
 <section aria-labelledby="run-title"><p class="notice">Setup saved · Hedera ${escape(profile.network)}</p>
 <h1 id="run-title">${pending ? 'Running your agent' : result ? 'Agent recommendation' : 'Agent run stopped'}</h1>
 <div class="run-result">${content}</div>
-<dl><dt>Owner</dt><dd>${escape(result?.owner ?? profile.owner)}</dd><dt>Agent</dt><dd>${escape(result?.agent ?? profile.agentAccount)}</dd></dl>
+<dl><dt>Owner</dt><dd>${escape(result?.owner ?? profile.owner)}</dd><dt>${result ? 'Agent account ID' : 'Agent'}</dt><dd>${escape(result?.agent ?? profile.agentAccount)}</dd></dl>
 <a href="/">${run.error ? 'Review setup and retry' : 'Back to setup'}</a></section></main></body></html>`;
 }
 
