@@ -158,6 +158,7 @@ function Walkthrough({ proof }) {
 }
 
 export default function Demo({ initialSwap = '', hederaDecision }) {
+  const [ready, setReady] = useState(false);
   const [proof, setProof] = useState(null);
   const [proofError, setProofError] = useState('');
   const [refresh, setRefresh] = useState(0);
@@ -167,6 +168,7 @@ export default function Demo({ initialSwap = '', hederaDecision }) {
   const [checking, setChecking] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
+    setReady(true);
     loadProof(null, controller.signal).then(setProof).catch((error) => {
       if (!controller.signal.aborted) setProofError(error.message);
     });
@@ -240,8 +242,8 @@ export default function Demo({ initialSwap = '', hederaDecision }) {
         <form onSubmit={checkSwap}>
           <label htmlFor="demo-swap">Hedera transaction hash</label>
           <div className="demo-form">
-            <input id="demo-swap" placeholder="Transaction hash or HashScan link" value={input} onChange={(event) => setInput(event.target.value)} />
-            <button type="submit" disabled={checking}>{checking ? 'Checking…' : 'Verify swap'}</button>
+            <input disabled={!ready} id="demo-swap" placeholder="Transaction hash or HashScan link" value={input} onChange={(event) => setInput(event.target.value)} />
+            <button type="submit" disabled={!ready || checking}>{checking ? 'Checking…' : 'Verify swap'}</button>
           </div>
         </form>
         {observationError && <p role="alert">{observationError}</p>}

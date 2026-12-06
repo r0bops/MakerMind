@@ -22,6 +22,12 @@ not in the repository. A fresh reduction first needs an eligible reference, acti
 and sign `approveReduction`; without that signature the recording shows the
 ESCALATE record and the earlier #495 settlement separately.
 
+### Hosted browser verification
+
+The live deployment reported revision `d913f743d3698e6c91f2bebdbca0579b7f1d76ab` on 6 December. Clean Chromium contexts at 1366×900 and 390×844 reached the funded desk, verified the 0.5 mmrUSDC swap, opened the recorded #495 reduction link and displayed the #530 escalation. A browser-local receipt outage exposed the retry control. The recorded decision stayed visible. [Release CI](https://github.com/r0bops/MakerMind/actions/runs/47622721800) · [Scaffold smoke test](https://github.com/r0bops/MakerMind/actions/runs/47622721706)
+
+Repeat the check against the final revision with `node packages/dashboard/scripts/verify-release.mjs "$RELEASE_URL" "$RELEASE_SHA"`. The script reads the deployed revision before and after both browser sessions and checks the reduction on Hedera’s testnet Mirror Node.
+
 ## Freeze check (13:00–14:00 UTC)
 
 ```sh
