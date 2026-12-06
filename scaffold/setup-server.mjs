@@ -81,7 +81,8 @@ async function agentSettings(profile, error = '', submitted = profile, edit = ''
   const desk = submitted.desk ?? defaultDesk;
   const run = [latestRun, deskRun].find(item => item?.result && !item.sample &&
     item.profile.network === profile.network && item.profile.owner === profile.owner &&
-    item.profile.agentAccount === profile.agentAccount);
+    item.profile.agentAccount === profile.agentAccount &&
+    item.profile.mainnet?.ethereumOwner === profile.mainnet?.ethereumOwner && item.profile.mainnet?.ownerAlias === profile.mainnet?.ownerAlias);
   const account = run?.result;
   const balance = account?.agentBalanceTinybar;
   const trial = balance == null ? '' : formatHbar(String(BigInt(balance) + 100000000n));
@@ -99,7 +100,9 @@ async function agentSettings(profile, error = '', submitted = profile, edit = ''
   <div class="account-context"><strong>Hedera ${escape(profile.network)}</strong>
   <span>Owner · ${escape(account?.owner || profile.owner)}</span>
   <span>Agent · ${escape(account?.agent || profile.agentAccount || 'Owner-only setup')}${balance == null ? '' : ' · ' + formatHbar(balance) + ' ℏ at last check'}</span></div>
+  ${account?.mainnet ? '<p class="hint">Verified Hedera owner alias · <code>' + escape(account.mainnet.ownerAlias) + '</code></p>' : ''}
   <p class="hint">The built-in pair is ready to run without an API key. You can change either role below.</p>
+  ${profile.mainnet ? '<p class="hint">Ethereum owner · ' + escape(profile.mainnet.ethereumOwner) + '<br>Prepare unsigned mainnet setup with <code>npm run mainnet:setup -- --operator</code>.</p>' : ''}
   <input type="hidden" name="revision" value="${revision(profile)}">
   <div class="role-grid"><div class="role-card"><label for="analyst">Analyst</label><small>Checks the position and proposes an action.</small><select id="analyst" name="analyst">
   ${modelOptions(analyst, 'starter', 'Rule-based position check')}</select>
@@ -145,14 +148,23 @@ ${sampleButton()}
 <label><input type="radio" name="network" value="testnet" ${profile.network !== 'mainnet' ? 'checked' : ''}><span>Testnet</span></label>
 <label><input type="radio" name="network" value="mainnet" ${profile.network === 'mainnet' ? 'checked' : ''}><span>Mainnet</span></label>
 </div></div>
-<div class="row"><div><label for="owner">Owner wallet</label><small id="owner-help">Enter a public account or connect your wallet.</small></div>
+<div class="row"><div><label for="owner">Hedera owner wallet</label><small id="owner-help">Enter a public account or connect your wallet.</small></div>
 <div class="control"><input id="owner" name="owner" required pattern="${account}" aria-describedby="owner-help" value="${escape(profile.owner)}" placeholder="0.0.1234 or 0x…" spellcheck="false">
 <button type="button" id="connect">Connect wallet</button><small id="wallet-status" role="status"></small></div></div>
-<div class="row"><div><label for="agent">Agent account</label><small id="agent-help">Optional for the testnet starter. You can run it with only the owner’s public account.</small></div>
+<div class="row"><div><label for="agent" id="agent-label">${profile.network === 'mainnet' ? 'Hedera agent / executor account' : 'Agent account'}</label><small id="agent-help">${profile.network === 'mainnet' ? 'For the two-venue pilot, enter the restricted executor’s public account. The owner must be a separate account.' : 'Optional for the testnet starter. You can run it with only the owner’s public account.'}</small></div>
 <div class="control"><input id="agent" name="agentAccount" pattern="${account}" aria-describedby="agent-help" value="${escape(profile.agentAccount)}" placeholder="0.0.5678 or 0x…" spellcheck="false">
 <button type="button" id="new-agent" aria-haspopup="dialog">Generate EVM wallet</button>
 <a id="hedera-portal" href="https://portal.hedera.com/register/" target="_blank" rel="noreferrer" ${profile.network === 'mainnet' ? 'hidden' : ''}>Create a testnet account on Hedera ↗</a>
 <small id="agent-status" role="status"></small></div></div>
+<fieldset id="mainnet-pilot" ${profile.network !== 'mainnet' ? 'hidden disabled' : ''}>
+<legend>Two-venue mainnet pilot (optional)</legend>
+<label for="ethereum-owner">Ethereum owner wallet</label>
+<input id="ethereum-owner" name="ethereumOwner" pattern="0x[0-9a-fA-F]{40}" placeholder="0x…" value="${escape(profile.mainnet?.ethereumOwner)}" spellcheck="false" aria-describedby="ethereum-help">
+<small id="ethereum-help">Public wallet that will hold the Uniswap position. Leave blank for a Hedera-only desk.</small>
+<label for="owner-alias">Hedera owner EVM alias (optional)</label>
+<input id="owner-alias" name="ownerAlias" pattern="0x[0-9a-fA-F]{40}" placeholder="Resolve from Hedera" value="${escape(profile.mainnet?.ownerAlias)}" spellcheck="false" aria-describedby="alias-help">
+<small id="alias-help">We look up the alias on Hedera mainnet. Enter one to verify it against the owner account.</small>
+</fieldset>
 ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + escape(message) + '</p>' : ''}
 <button type="submit">Check wallets and continue <span aria-hidden="true">→</span></button>
 </form></main>
@@ -438,6 +450,10 @@ const server = createServer(async (request, response) => {
       const wallet = Object.fromEntries(['network', 'owner', 'agentAccount'].map(key => [key, (form.get(key) ?? '').trim()]));
       const sameWallet = previous && Object.keys(wallet).every(key => wallet[key].toLowerCase() === String(previous[key] ?? '').toLowerCase());
       const profile = { ...(sameWallet ? previous : { module: example }), ...wallet };
+      const ethereumOwner = (form.get('ethereumOwner') ?? '').trim();
+      const ownerAlias = (form.get('ownerAlias') ?? '').trim();
+      if (wallet.network === 'mainnet' && (ethereumOwner || ownerAlias)) profile.mainnet = { ethereumOwner, ownerAlias };
+      else delete profile.mainnet;
       try { await saveProfile(profile); } catch (error) {
         return send(400, 'text/html; charset=utf-8', page(profile, error.message, true));
       }

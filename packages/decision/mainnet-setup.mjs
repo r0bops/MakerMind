@@ -326,17 +326,27 @@ export async function hederaRpc(method, params) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const [file, option, ...extra] = process.argv.slice(2);
+    const args = process.argv.slice(2);
+    const fromProfile = args[0] === '--operator';
+    if (fromProfile) args.shift();
+    const [file, option, ...extra] = args;
     assert(
       !extra.length && (!option || option === '--reserve'),
-      'Use npm run mainnet:setup -- [owner-config.json [--reserve]]'
+      'Use npm run mainnet:setup -- [--operator] [action-config.json [--reserve]]'
     );
-    const config = file ? JSON.parse(readFileSync(file)) : {};
+    const terms = file ? JSON.parse(readFileSync(file)) : {};
+    let config = terms, identities;
+    if (fromProfile) {
+      const { readPilotIdentities, pilotConfig } = await import('../../scaffold/operator-profile.mjs');
+      identities = await readPilotIdentities();
+      config = pilotConfig(identities, terms);
+    }
     const [hedera, ethereum] = await Promise.all([
       readSetupMarket(venues.hedera, hederaRpc),
       readSetupMarket(venues.ethereum, ethereumMainnetRpc),
     ]);
     const result = { mode: 'unsigned-rehearsal', policy: rehearsalPolicy, markets: { hedera, ethereum } };
+    if (identities) result.accounts = identities;
     const [ethTrade, usdcTrade] = await Promise.all(['XETHZUSD', 'USDCUSD'].map((pair) => readKrakenTrade(pair)));
     result.references = { ethTrade, usdcTrade };
     const qualify = () => ({

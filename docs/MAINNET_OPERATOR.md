@@ -12,6 +12,14 @@ This command checks chain IDs 295 and 1, the manager and factory, the registered
 
 The unsigned rehearsal uses $25 per selected position and $5 per resize, valued in USD from both trades. Token amounts use six decimals for USDC, eight for Hedera WETH and eighteen for Ethereum WETH. Network fees use native currency. The cap calculations cover the principal in the selected actions. For a two-venue move the PostgreSQL reservation counts the principal in both selected NFTs and the maximum destination deposit together.
 
+## Configure your own accounts in the scaffold
+
+Run `npm run setup:browser`, open [Wallet setup](http://127.0.0.1:4186/wallet), and select **Mainnet**. Enter the Hedera owner and separate restricted executor using their public account IDs or EVM addresses. Under **Two-venue mainnet pilot**, enter the public Ethereum wallet that will hold the Uniswap NFT. The wallet check resolves the Hedera EVM aliases from Mirror Node. You can enter the owner's expected alias to check it. **Check wallets and continue** saves the settings in the generated project's private, gitignored `.makermind/operator.json`.
+
+For terminal setup use `npm run setup:operator -- --network mainnet` interactively. For automation the same fields are `--owner`, `--agent-account`, `--ethereum-owner` and optional `--owner-alias`. The Ethereum address selects the two-venue pilot.
+
+Build the vault with `npm run foundry:build`, then run `npm run --silent mainnet:setup -- --operator` to recheck the accounts and markets and prepare the unsigned vault deployment. For further steps, pass an action file after `--operator` containing the vault, NFT and position terms described below. The saved profile supplies the wallet addresses and rejects conflicting addresses in the action file. Prepare the unsigned audit topic with `npm run --silent mainnet:audit -- topic --operator`.
+
 ## Prepare ownership and liquidity
 
 Build the pinned vault with `npm run foundry:build`. Run `npm run --silent mainnet:setup -- /private/owner-config.json` using the public addresses in your private config. The output contains unsigned calldata, the observation blocks, the evidence digest and the expiry. The following JSON shows the input shape. Replace placeholders, choose ticks on each pool's spacing, and set a future Unix deadline in seconds.

@@ -25,9 +25,32 @@ const address = document.querySelector('#new-address');
 const download = document.querySelector('#export-key');
 const network = () => document.querySelector('input[name=network]:checked').value;
 
-for (const radio of document.querySelectorAll('input[name=network]')) {
-  radio.addEventListener('change', () => { document.querySelector('#hedera-portal').hidden = network() !== 'testnet'; });
+// Preserve unsaved input per network while keeping the two sets of wallets separate.
+let shownNetwork = network();
+const walletDrafts = new Map();
+function updateNetworkFields() {
+  if (shownNetwork !== network()) {
+    const inputs = ['#owner', '#agent', '#ethereum-owner', '#owner-alias'].map(id => document.querySelector(id));
+    walletDrafts.set(shownNetwork, inputs.map(input => input.value));
+    const draft = walletDrafts.get(network());
+    inputs.forEach((input, i) => { input.value = draft?.[i] ?? ''; });
+    document.querySelector('#wallet-status').textContent = '';
+    document.querySelector('#agent-status').textContent = '';
+    shownNetwork = network();
+  }
+  const mainnet = network() === 'mainnet';
+  const pilot = document.querySelector('#mainnet-pilot');
+  pilot.hidden = !mainnet;
+  pilot.disabled = !mainnet;
+  document.querySelector('#hedera-portal').hidden = mainnet;
+  document.querySelector('#agent').required = mainnet;
+  document.querySelector('#agent-label').textContent = mainnet ? 'Hedera agent / executor account' : 'Agent account';
+  document.querySelector('#agent-help').textContent = mainnet
+    ? 'For the two-venue pilot, enter the restricted executor’s public account. The owner must be a separate account.'
+    : 'Optional for the testnet starter. You can run it with only the owner’s public account.';
 }
+for (const radio of document.querySelectorAll('input[name=network]')) radio.addEventListener('change', updateNetworkFields);
+updateNetworkFields();
 
 document.querySelector('#new-agent').addEventListener('click', () => {
   document.querySelector('#fund-network').textContent = 'Hedera ' + network();

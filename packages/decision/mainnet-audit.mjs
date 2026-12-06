@@ -120,7 +120,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const [mode, first, second, ...extra] = process.argv.slice(2);
     let result;
-    if (mode === 'topic' && first && second && !extra.length) result = await prepareAuditTopic(first, second);
+    if (mode === 'topic' && first === '--operator' && !second) {
+      const { readPilotIdentities } = await import('../../scaffold/operator-profile.mjs');
+      const accounts = await readPilotIdentities();
+      result = await prepareAuditTopic(accounts.ownerId, accounts.executorId);
+    } else if (mode === 'topic' && first && second && !extra.length) result = await prepareAuditTopic(first, second);
     else if (mode === 'proposal' && first && !second) {
       let key;
       try {
