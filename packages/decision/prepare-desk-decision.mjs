@@ -28,9 +28,11 @@ const prepared = prepareDeskDecision({
   action: plan.action ?? 'reduction',
   terms: plan.terms,
   mandate: plan.mandate,
+  authorization: plan.authorization,
   market: plan.market,
   snapshot: plan.snapshot,
   candidate: plan.candidate,
+  candidates: plan.candidates,
   coordination: plan.coordination,
   requestedExpiry: plan.expiresAt,
 });
