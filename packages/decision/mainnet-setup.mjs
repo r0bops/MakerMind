@@ -212,6 +212,7 @@ export async function prepareEthereumMint(market, config, rpc, now = Date.now) {
   assert(deadline > now() / 1000, 'Mint deadline expired');
   return {
     existingPrincipal,
+    range: [tickLower, tickUpper],
     action: tokenId ? 'increase' : 'mint',
     tokenId,
     status: !funded ? 'insufficient-inventory' : approvals.length ? 'allowance-required' : 'simulated',
@@ -403,6 +404,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         usdc <= BigInt(from.minimum[0]) && weth <= BigInt(from.minimum[1]) * 10n ** 10n,
         'Ethereum increase exceeds the protected source token amounts'
       );
+      const { attachPilotFeeCaps, scoreMainnetShift } = await import('./mainnet-decision.mjs');
+      result.feeEnvelope = await attachPilotFeeCaps(result, {
+        hedera: hederaRpc,
+        ethereum: ethereumMainnetRpc,
+        hbarTrade: await readKrakenTrade('HBARUSD'),
+      });
+      result.quant =
+        to.status === 'simulated' ? scoreMainnetShift(result, BigInt(result.feeEnvelope.totalUsdMicros)) : null;
       result.rebalance = {
         mode: 'pre-funded inventory',
         status: 'unsigned-proposal',
@@ -423,6 +432,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const deadlines = [
       Number(BigInt(hedera.head.timestamp)) + 120,
       Number(BigInt(ethereum.head.timestamp)) + 120,
+      ...(result.feeEnvelope ? [result.feeEnvelope.hbarTrade.observedAt + 120] : []),
       ethTrade.observedAt + 120,
       usdcTrade.observedAt + 120,
       ...[config.ethereum?.deadline, config.hedera?.mint?.deadline, config.hedera?.reduction?.deadline].filter(
@@ -431,8 +441,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     ];
     result.validUntil = Math.min(...deadlines);
     assert(result.validUntil > Date.now() / 1000, 'Rehearsal expired');
+    if (result.rebalance)
+      assert(
+        result.rebalance.deadline <= result.validUntil,
+        'Choose a deadline within the reference and block freshness window'
+      );
+    if (config.reviewAgents === true) {
+      assert(result.rebalance, 'Model review requires a two-venue proposal');
+      const { reviewMainnetShift } = await import('./mainnet-decision.mjs');
+      result.review = await reviewMainnetShift(result);
+    }
     result.evidenceHash = sha256(JSON.parse(JSON.stringify(result)));
     if (option === '--reserve') {
+      assert(
+        result.review?.outcome === 'OWNER_REVIEW' && result.validUntil > Date.now() / 1000,
+        'A current affirmative independent risk review is required to reserve'
+      );
       const { withMainnetLedger, reservePilotIncrease } = await import('./mainnet-ledger.mjs');
       const reserved = await withMainnetLedger((pool) =>
         reservePilotIncrease(pool, JSON.parse(JSON.stringify(result)))

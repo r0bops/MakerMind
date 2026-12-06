@@ -13,6 +13,20 @@ const addr = (value) => {
   return getAddress(value);
 };
 
+function protectedMinimum(expected, bps, saved) {
+  const floor = expected.map((n) => (n * BigInt(10000 - bps)) / 10000n);
+  if (saved === undefined) return floor;
+  assert(
+    Array.isArray(saved) &&
+      saved.length === 2 &&
+      saved.every(
+        (n, i) => typeof n === 'string' && /^\d+$/.test(n) && BigInt(n) >= floor[i] && BigInt(n) <= expected[i]
+      ),
+    'Original minimum outside the current slippage limits'
+  );
+  return saved.map(BigInt);
+}
+
 export function verifyVaultRuntime(runtime, compiled) {
   assert(isHexString(runtime) && runtime.length === compiled.object.length, 'Unexpected MandateVault runtime');
   const actual = Buffer.from(runtime.slice(2), 'hex'),
@@ -110,7 +124,7 @@ export async function prepareHederaVault(market, config, artifact, rpc, now = Da
     );
     const caps = [BigInt(usdcMaxRaw), BigInt(wethMaxRaw)];
     const expected = sdkV3DepositAmounts(market, { tickLower, tickUpper, caps });
-    const minimum = expected.map((n) => (n * BigInt(10000 - slippageBps)) / 10000n);
+    const minimum = protectedMinimum(expected, slippageBps, config.mint.minimum);
     assert(
       minimum.every((n) => n > 0n),
       'Mint needs positive minimum amounts'
@@ -207,7 +221,7 @@ export async function prepareHederaVault(market, config, artifact, rpc, now = Da
   assert(units > 0n, 'Reduction rounds to zero');
   const amounts = sdkPositionAmounts(units, market.sqrtPriceX96, Number(position[3]), Number(position[4]));
   const principal = sdkPositionAmounts(position[5], market.sqrtPriceX96, Number(position[3]), Number(position[4]));
-  const minimum = [amounts.amount0, amounts.amount1].map((n) => (n * BigInt(10000 - slippageBps)) / 10000n);
+  const minimum = protectedMinimum([amounts.amount0, amounts.amount1], slippageBps, config.reduction.minimum);
   assert(
     minimum.some((n) => n > 0n),
     'Reduction has no protected proceeds'
@@ -229,6 +243,7 @@ export async function prepareHederaVault(market, config, artifact, rpc, now = Da
   result.reduction = {
     serial,
     units: String(units),
+    range: [Number(position[3]), Number(position[4])],
     minimum: minimum.map(String),
     expected: [String(amounts.amount0), String(amounts.amount1)],
     existingPrincipal: [String(principal.amount0), String(principal.amount1)],

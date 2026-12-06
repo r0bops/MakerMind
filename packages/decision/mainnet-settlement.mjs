@@ -50,6 +50,15 @@ async function finalized(rpc, hash, expected, event) {
       BigInt(tx.value) === BigInt(expected.value),
     'Transaction differs from the rehearsal'
   );
+  if (expected.gas || expected.gasPrice) {
+    assert(
+      expected.gas &&
+        expected.gasPrice &&
+        BigInt(tx.gas) <= BigInt(expected.gas) &&
+        BigInt(receipt.effectiveGasPrice) <= BigInt(expected.gasPrice),
+      'Actual gas exceeds the reviewed envelope'
+    );
+  }
   const logs = receipt.logs.filter(
     (l) => getAddress(l.address) === getAddress(expected.to) && l.topics[0] === events.getEvent(event).topicHash
   );

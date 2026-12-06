@@ -4,6 +4,7 @@ import { Interface, ZeroHash, getAddress } from 'ethers';
 import { prepareEthereumMint, readSetupMarket, venues } from '../mainnet-setup.mjs';
 import { prepareHederaVault, verifyVaultRuntime } from '../mainnet-vault.mjs';
 import { checkReference, valueUsdMicros } from '../mainnet-rehearsal-policy.mjs';
+import { MINT_TERMS } from '../range-receipt.mjs';
 import { sdkSqrtRatioAtTick } from '../uniswap-sdk.mjs';
 
 const owner = '0x' + '1'.repeat(40),
@@ -174,4 +175,66 @@ test('Hedera rehearses the exact signer, nonce, calldata and custody before eith
   locked = true;
   await assert.rejects(prepareHederaVault(hedera, config, artifact, rpc, now), /heartbeat/);
   assert.throws(() => verifyVaultRuntime('0x6001', artifact.deployedBytecode), /code/);
+});
+
+test('SaucerSwap mint keeps the owner-approved tinybar cap when building the executor RPC value', async () => {
+  const abi = [
+    ...vaultAbi,
+    'function mintNonce() returns(uint256)',
+    'function approvedMint() returns(bytes32)',
+    'function approveMint(uint256,' + MINT_TERMS + ')',
+    'function executeMint(uint256,' + MINT_TERMS + ') payable returns(uint256)',
+  ];
+  const iface = new Interface(abi);
+  const mint = {
+    tickLower: -27000,
+    tickUpper: -26010,
+    usdcMaxRaw: '1000000',
+    wethMaxRaw: '70000',
+    feeTinybars: '100',
+    slippageBps: 10,
+    deadline: 180,
+  };
+  const config = { owner, vault, executor, mint };
+  const fields = {
+    owner,
+    executor,
+    feeTier: hedera.fee,
+    withdrawOnly: false,
+    heartbeatDeadline: 200,
+    positionManager: hedera.manager,
+    positionNft: hedera.nft,
+    token0: hedera.tokens[0],
+    token1: hedera.tokens[1],
+    mintNonce: 0,
+    approvedMint: ZeroHash,
+  };
+  const rpc = async (method, params) => {
+    if (method === 'eth_getCode') return '0x6000';
+    assert.equal(method, 'eth_call');
+    const [{ to, from, data, value }] = params;
+    if (to !== vault) {
+      const name = tokenAbi.parseTransaction({ data }).name;
+      const cap = to.toLowerCase() === hedera.tokens[0].toLowerCase() ? mint.usdcMaxRaw : mint.wethMaxRaw;
+      return tokenAbi.encodeFunctionResult(name, [cap]);
+    }
+    const { name, args } = iface.parseTransaction({ data });
+    if (name === 'approveMint' || name === 'executeMint') {
+      assert.equal(args[1].maxHbarFee, 100n);
+      assert.equal(from, name === 'approveMint' ? owner : executor);
+      assert.equal(BigInt(value), name === 'approveMint' ? 0n : 1000000000000n);
+      return iface.encodeFunctionResult(name, name === 'approveMint' ? [] : [17]);
+    }
+    return iface.encodeFunctionResult(name, [fields[name]]);
+  };
+  const compiled = { ...artifact, abi };
+  const draft = await prepareHederaVault(hedera, config, compiled, rpc, now);
+  assert.equal(draft.mint.simulation, 'owner-approval');
+  fields.approvedMint = draft.mint.digest;
+  fields.mintNonce++;
+  assert.equal((await prepareHederaVault(hedera, config, compiled, rpc, now)).mint.simulation, 'executor-mint');
+  await assert.rejects(
+    prepareHederaVault(hedera, { ...config, mint: { ...mint, feeTinybars: '101' } }, compiled, rpc, now),
+    /different mint/
+  );
 });

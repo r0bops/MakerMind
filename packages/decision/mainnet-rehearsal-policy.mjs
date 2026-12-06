@@ -44,7 +44,11 @@ export function checkReference(market, eth, usdc, now = Date.now) {
     decisionAt,
     policy: { ...rehearsalPolicy, source: market.pool, decimals: 8 },
   });
-  assert(verdict.valid, 'Unqualified mainnet price: ' + verdict.reason);
+  const gap =
+    verdict.divergenceBps === undefined
+      ? ''
+      : ' (' + verdict.divergenceBps + ' bps, limit ' + rehearsalPolicy.maxDivergenceBps + ')';
+  assert(verdict.valid, 'Unqualified mainnet price on chain ' + market.chainId + ': ' + verdict.reason + gap);
   return verdict;
 }
 export function valueUsdMicros(amounts, market, eth, usdc) {

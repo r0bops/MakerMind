@@ -22,7 +22,7 @@ test('mainnet pilot keeps both positions and one reservation until both exact re
     executor = addr(),
     mintOwner = addr(),
     digest = hash();
-  const tx = (chainId, from, to, data) => ({ chainId, from, to, data, value: '0x0' });
+  const tx = (chainId, from, to, data) => ({ chainId, from, to, data, value: '0x0', gas: '0x100', gasPrice: '0x2' });
   const approve = tx(295, owner, vault, '0x0100'),
     execute = tx(295, executor, vault, '0x0200'),
     mint = tx(1, mintOwner, venues.ethereum.manager, '0x0300');
@@ -36,6 +36,19 @@ test('mainnet pilot keeps both positions and one reservation until both exact re
       deadline: validUntil,
     },
     validUntil,
+    quant: { usdMicros: { versusHold: '1' } },
+    review: {
+      outcome: 'OWNER_REVIEW',
+      analyst: { model: 'jev-1.14', choice: 'SHIFT', executeProbability: 0.9 },
+      risk: {
+        model: 'gemini-decision-1',
+        verdict: 'APPROVE',
+        evidenceMatch: 0.9,
+        executionSafe: 0.9,
+        policyBreach: 0.1,
+      },
+      verdict: { status: 'APPROVE' },
+    },
     markets: {
       hedera: { ...venues.hedera, head: { number: '0x4' } },
       ethereum: { ...venues.ethereum, head: { number: '0x4' } },
@@ -72,6 +85,7 @@ test('mainnet pilot keeps both positions and one reservation until both exact re
   ]);
   let finalized = 10,
     alter = false;
+  let gasPrice = '0x2';
   function reader(chainId) {
     let selected;
     const build = (id, height, expected, event, args) => {
@@ -129,12 +143,13 @@ test('mainnet pilot keeps both positions and one reservation until both exact re
           ? { number: toQuantity(finalized) }
           : { number: arg, hash: '0x' + String(Number(BigInt(arg))).repeat(64), timestamp: arg };
       selected = receipts.get(arg);
-      if (method === 'eth_getTransactionReceipt') return selected.row;
+      if (method === 'eth_getTransactionReceipt') return { ...selected.row, effectiveGasPrice: gasPrice };
       assert.equal(method, 'eth_getTransactionByHash');
       return alter && chainId === 1 ? { ...selected.tx, input: '0xffff' } : selected.tx;
     };
   }
   const readers = { ethereum: reader(1), hedera: reader(295) };
+  await assert.rejects(reservePilotIncrease(db, { ...report, review: { outcome: 'HOLD' } }), /review required/);
   await Promise.all([reservePilotIncrease(db, report), reservePilotIncrease(db, report)]);
   const budget = pilotBudget(report),
     held = await readExposureBudget(db, budget.owner);
@@ -150,6 +165,10 @@ test('mainnet pilot keeps both positions and one reservation until both exact re
   await assert.rejects(reconcilePilot(report, hashes, readers), /differs/);
   assert.deepEqual(await readExposureBudget(db, budget.owner), held);
   alter = false;
+  gasPrice = '0x3';
+  await assert.rejects(settlePilotReservation(db, report, hashes, readers), /gas exceeds/);
+  assert.deepEqual(await readExposureBudget(db, budget.owner), held);
+  gasPrice = '0x2';
   const proof = await settlePilotReservation(db, report, hashes, readers);
   assert.equal(proof.state, 'settled');
   const after = await readExposureBudget(db, budget.owner);

@@ -6,6 +6,8 @@ import { Pool } from 'pg';
 import { transaction } from './postgres.mjs';
 import { prepareExposureStorage } from './exposure-budget.mjs';
 import { rehearsalPolicy, valueUsdMicros } from './mainnet-rehearsal-policy.mjs';
+import { DECISION_MODELS } from './decision-models.mjs';
+import { RISK_OFFICER_MODEL } from './risk-officer-review.mjs';
 import { sha256 } from './trail.mjs';
 
 const schema = readFileSync(new URL('./migrations/008-mainnet-pilot.sql', import.meta.url), 'utf8');
@@ -58,6 +60,21 @@ export async function withMainnetLedger(work) {
   }
 }
 export async function reservePilotIncrease(pool, report) {
+  const review = report.review;
+  assert(
+    review?.outcome === 'OWNER_REVIEW' &&
+      review.analyst?.model === DECISION_MODELS[0].model &&
+      review.analyst.choice === 'SHIFT' &&
+      review.analyst.executeProbability >= 0.5 &&
+      review.risk?.model === RISK_OFFICER_MODEL.model &&
+      review.risk.verdict === 'APPROVE' &&
+      review.risk.evidenceMatch >= 0.5 &&
+      review.risk.executionSafe >= 0.5 &&
+      review.risk.policyBreach < 0.5 &&
+      review.verdict?.status === 'APPROVE' &&
+      BigInt(report.quant?.usdMicros?.versusHold ?? 0) > 0n,
+    'Positive Quant and independent risk review required to reserve'
+  );
   const b = pilotBudget(report);
   return transaction(pool, async (db) => {
     await db.query("SELECT pg_advisory_xact_lock(hashtext('mainnet-pilot-enrolment'))");
