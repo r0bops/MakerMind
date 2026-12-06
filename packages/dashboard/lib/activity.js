@@ -78,6 +78,8 @@ export function decisionTrace(events) {
   return [...groups.values()].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
+const riskVerbs = new Map([['APPROVE', 'approved'], ['VETO', 'vetoed'], ['ESCALATE', 'escalated']]);
+
 export function eventText(event) {
   const p = event.payload ?? {};
   const scope = event.network === 'local-replay' || event.source === 'decision-replay' ? ' · model replay' : '';
@@ -91,7 +93,7 @@ export function eventText(event) {
       }
       return `${event.actor} scored ${p.action ?? 'an alternative'} at ${p.score ?? '—'}`;
     }
-    case 'risk.verdict': return `${event.actor} ${p.status === 'VETO' ? 'vetoed' : 'approved'} ${p.action ?? 'the proposal'}${p.reason ? ` · ${p.reason}` : ''}`;
+    case 'risk.verdict': return `${event.actor} ${riskVerbs.get(p.status) ?? 'reported an unknown verdict for'} ${p.action ?? 'the proposal'}${p.reason ? ` · ${p.reason}` : ''}`;
     case 'payment.settled': return `${event.actor} paid ${p.amount ?? '—'} ${p.asset ?? ''} for ${p.resource ?? 'data'}`;
     case 'position.changed': return p.newSerial ? `Range replaced · NFT ${p.oldSerial} → ${p.newSerial} · ticks ${p.lower} to ${p.upper}`
       : p.change === 'reduce' ? `${event.actor} withdrew ${p.removed ?? '—'} from ${p.venue ?? 'the venue'} to the vault`
@@ -136,6 +138,10 @@ export function eventMessage(event, { spend = null, cap = null } = {}) {
   const links = eventLinks(event);
   if (event.type === 'proposal') return say(eventText(event), { from: event.actor, to: 'Quant', kind: 'info', label: 'PROPOSAL' }, { links });
   if (event.type === 'score') return say(eventText(event), { from: event.actor === 'Quant engine' ? 'Quant' : event.actor, to: 'Risk Officer', kind: 'info', label: 'SCORES' }, { links });
+  if (event.type === 'risk.verdict' && !['APPROVE', 'VETO'].includes(p.status)) {
+    if (p.status !== 'ESCALATE') return say(eventText(event), null, { links });
+    return say(eventText(event), { from: event.actor, to: 'Owner', kind: 'info', label: 'ESCALATE' }, { ask: true, links });
+  }
   if (event.type === 'risk.verdict') return p.status === 'VETO'
     ? say(eventText(event), { from: event.actor === 'Risk Officer' ? 'Risk Officer' : event.actor, to: 'Analyst', kind: 'veto', label: 'VETO' }, { veto: true, links })
     : say(eventText(event), { from: event.actor === 'Risk Officer' ? 'Risk Officer' : event.actor, to: 'Owner', kind: 'info', label: 'APPROVED' }, { links });

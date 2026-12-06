@@ -4,6 +4,7 @@ import { openBridgeActivityReader, openVenueShiftActivityReader } from '../../de
 import { readAgentMessage, verifyConnection } from '../../decision/coordination.mjs';
 import { openSignalBudgetReader } from '../../decision/signal-budget-reader.mjs';
 import { SIGNAL_BUYER, SIGNAL_MERCHANT, validateSignalTransfer } from '../../decision/signal-receipt.mjs';
+import { deskExpiryMillis } from '../../decision/desk-expiry.mjs';
 import { hasRecordSignature } from '../../decision/trail.mjs';
 import { openWorkerActivityReader } from '../../decision/worker-activity.mjs';
 import inventory from '../../decision/fixtures/hedera-inventory-run.json' with { type: 'json' };
@@ -56,22 +57,35 @@ function changeDescription(proposal) {
   return Number.isSafeInteger(bps) && bps > 0 && bps <= 10000 ? `the ${bps / 100}% reduction` : 'the liquidity action';
 }
 
-function agentEvent(row, proposals) {
+export function agentEvent(row, proposals) {
   if (typeof row.message !== 'string' || row.message.length > 1400) return [];
   const message = readAgentMessage(row, COORDINATION);
-  if (!message || !HASH.test(message.action) || !Number.isSafeInteger(message.expiresAt) ||
-      Number(row.consensus_timestamp) > message.expiresAt) return [];
+  if (!message || !HASH.test(message.action)) return [];
+  const expires = deskExpiryMillis(message.expiresAt);
+  const published = Number(row.consensus_timestamp) * 1000;
+  if (!Number.isFinite(expires) || !Number.isFinite(published) || published > expires) return [];
+  const bound = message.decisionId !== undefined;
+  if (bound && (typeof message.decisionId !== 'string' || !message.decisionId ||
+      typeof message.candidate !== 'string' || !message.candidate ||
+      !DECIMAL.test(message.nonce) || !HASH.test(message.calldataHash) ||
+      !HASH.test(message.evidenceDigest) || !HASH.test(message.quant?.sha256) ||
+      !/^[a-f0-9]{40}$/.test(message.quant?.commit))) return [];
+  const decisionId = bound ? message.decisionId : message.action;
   if (message.type === 'PROPOSAL') {
-    const event = fromMessage(row, message.action, 'proposal', 'Analyst', { action: changeDescription(message) }, undefined, 'shared-hcs-topic');
+    const event = fromMessage(row, decisionId, 'proposal', 'Analyst', { action: bound ? message.candidate : changeDescription(message) }, undefined, 'shared-hcs-topic');
     proposals.set(row.sequence_number, message);
     if (proposals.size > 256) proposals.delete(proposals.keys().next().value);
     return [event];
   }
   const proposal = proposals.get(message.proposalSequence);
   if (proposal?.action !== message.action || proposal.expiresAt !== message.expiresAt ||
-      !['APPROVE', 'VETO'].includes(message.status)) return [];
-  return [fromMessage(row, message.action, 'risk.verdict', 'Risk Officer', {
-    action: changeDescription(proposal), status: message.status, reason: message.reason,
+      proposal.decisionId !== message.decisionId || !['APPROVE', 'VETO', 'ESCALATE'].includes(message.status)) return [];
+  if (bound && (proposal.candidate !== message.candidate || proposal.nonce !== message.nonce ||
+      proposal.calldataHash !== message.calldataHash || proposal.evidenceDigest !== message.evidenceDigest ||
+      proposal.quant.version !== message.quant.version || proposal.quant.sha256 !== message.quant.sha256 ||
+      proposal.quant.commit !== message.quant.commit)) return [];
+  return [fromMessage(row, decisionId, 'risk.verdict', 'Risk Officer', {
+    action: bound ? proposal.candidate : changeDescription(proposal), status: message.status, reason: message.reason,
   }, undefined, 'shared-hcs-topic')];
 }
 

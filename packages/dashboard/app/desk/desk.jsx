@@ -242,8 +242,9 @@ function useBacktest(mode, replayRevision) {
       if (event.analyst) {
         proposals.set(event.analyst.id, event.analyst);
         rows.push({ id: `${order}a`, at, actor: 'Analyst', text: event.analyst.reason, flow: { from: 'Analyst', to: 'Quant', kind: 'info', label: 'PROPOSAL' } });
-        rows.push({ id: `${order}r`, at: at + 1, actor: 'Risk Officer', veto: event.risk.verdict === 'VETO', text: `${event.risk.verdict === 'VETO' ? 'Veto' : 'Approved'}. ${event.risk.reason}`,
-          flow: event.risk.verdict === 'VETO' ? { from: 'Risk Officer', to: 'Analyst', kind: 'veto', label: 'VETO' } : { from: 'Risk Officer', to: 'Owner', kind: 'info', label: 'APPROVED' } });
+        const review = eventMessage({ type: 'risk.verdict', actor: 'Risk Officer',
+          payload: { status: event.risk.verdict, reason: event.risk.reason, action: 'the proposal' } });
+        rows.push({ id: `${order}r`, at: at + 1, actor: 'Risk Officer', ...review });
         continue;
       }
       const terms = proposals.get(event.id)?.terms ?? {};
