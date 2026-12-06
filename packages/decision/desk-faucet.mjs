@@ -4,6 +4,7 @@ import { AccountId, Client, Hbar, PrivateKey, TokenMintTransaction, TransferTran
 import { Contract, JsonRpcProvider, Wallet, getAddress, parseEther, verifyMessage } from 'ethers';
 import { Interface } from 'ethers';
 import { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage, poolPrice, sepoliaPoolPrice } from './desk-capital.mjs';
+import { fundRobinhood } from './desk-robinhood.mjs';
 
 export { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage };
 const capital = CAPITAL_TOKEN;
@@ -22,11 +23,15 @@ export function authenticateFunding(body) {
   }
   const assetValue = Number(body?.assetValue ?? 0);
   const sepoliaValue = Number(body?.sepoliaValue ?? 0);
+  const robinhoodValue = Number(body?.robinhoodValue ?? 0);
   if (!Number.isInteger(sepoliaValue) || sepoliaValue < 0 || sepoliaValue > amount / 2) reject('The part delivered on Sepolia must be at most half of the capital.', 400);
-  if (!Number.isInteger(assetValue) || assetValue < 0 || assetValue > (amount - sepoliaValue) / 2) reject('The part delivered as the asset must be at most half of the Hedera capital.', 400);
+  if (!Number.isInteger(robinhoodValue) || robinhoodValue < 0 || robinhoodValue > amount / 2) reject('The part delivered on Robinhood Chain must be at most half of the capital.', 400);
+  const elsewhere = sepoliaValue + robinhoodValue;
+  if (elsewhere > amount) reject('The parts delivered on other chains add up to more than the capital.', 400);
+  if (!Number.isInteger(assetValue) || assetValue < 0 || assetValue > (amount - elsewhere) / 2) reject('The part delivered as the asset must be at most half of the Hedera capital.', 400);
   try {
     const address = getAddress(body.address);
-    if (verifyMessage(faucetClaimMessage(address, amount, assetValue, sepoliaValue), body.signature) === address) return { address, amount, assetValue, sepoliaValue };
+    if (verifyMessage(faucetClaimMessage(address, amount, assetValue, sepoliaValue, robinhoodValue), body.signature) === address) return { address, amount, assetValue, sepoliaValue, robinhoodValue };
   } catch { /* Invalid wallet proof. */ }
   return reject('Sign the funding request with the receiving wallet.', 403);
 }
@@ -86,21 +91,22 @@ const inFlight = new Map();
 
 /** Mints the requested test dollars and sends them, with a little HBAR for fees, to a wallet that holds none yet. */
 export async function fundDesk(body, { env = process.env, request = fetch } = {}) {
-  const { address, amount, assetValue, sepoliaValue } = authenticateFunding(body);
+  const { address, amount, assetValue, sepoliaValue, robinhoodValue } = authenticateFunding(body);
   if (!/^0\.0\.\d+$/.test(env.MAKERMIND_FAUCET_ID ?? '') || !env.MAKERMIND_FAUCET_KEY) reject('The desk faucet is offline.', 503);
   if (inFlight.has(address)) return inFlight.get(address);
   const work = (async () => {
     // The Sepolia share is its own grant, so a retry after a partial failure completes only what is missing.
     const sepolia = sepoliaValue ? await fundSepolia(address, sepoliaValue, env).catch((error) => ({ network: capital.sepolia.network, error: error.message || 'Sepolia funding failed.' })) : null;
+    const robinhood = robinhoodValue ? await fundRobinhood(address, robinhoodValue, env).catch((error) => ({ network: capital.robinhood.network, error: error.message || 'Robinhood Chain funding failed.' })) : null;
     const held = await fundedBalance(address, request);
-    if (held) return { address, token: capital.token, symbol: capital.symbol, amount: held, already: true, sepolia };
+    if (held) return { address, token: capital.token, symbol: capital.symbol, amount: held, already: true, sepolia, robinhood };
     const client = Client.forTestnet().setOperator(env.MAKERMIND_FAUCET_ID, PrivateKey.fromStringECDSA(env.MAKERMIND_FAUCET_KEY.replace(/^0x/, '')))
       .setMaxAttempts(3).setRequestTimeout(30_000);
     try {
       // Part of the capital arrives as the asset, valued at the pool's own price, so nothing has to be swapped first.
       const price = assetValue ? await readPoolPrice(request) : null;
       const assetUnits = assetValue ? Math.floor(assetValue / price * 10 ** capital.asset.decimals) : 0;
-      const units = (amount - sepoliaValue - assetValue) * UNIT;
+      const units = (amount - sepoliaValue - robinhoodValue - assetValue) * UNIT;
       const mint = await new TokenMintTransaction().setTokenId(capital.token).setAmount(units).setMaxTransactionFee(new Hbar(5)).execute(client);
       await mint.getReceipt(client);
       if (assetUnits) await (await new TokenMintTransaction().setTokenId(capital.asset.token).setAmount(assetUnits).setMaxTransactionFee(new Hbar(5)).execute(client)).getReceipt(client);
@@ -114,7 +120,7 @@ export async function fundDesk(body, { env = process.env, request = fetch } = {}
       await transfer.getReceipt(client);
       return { address, token: capital.token, symbol: capital.symbol, amount, hbar: FAUCET_LIMITS.hbar,
         dollars: units / UNIT, asset: assetUnits ? { symbol: capital.asset.symbol, amount: assetUnits / 10 ** capital.asset.decimals, value: assetValue, price } : null,
-        sepolia, mint: explorer(mint.transactionId.toString()), transfer: explorer(transfer.transactionId.toString()) };
+        sepolia, robinhood, mint: explorer(mint.transactionId.toString()), transfer: explorer(transfer.transactionId.toString()) };
     } finally { client.close(); }
   })();
   inFlight.set(address, work);

@@ -43,6 +43,7 @@ const LIMITS = [
 const walletTools = () => Promise.all([import('../../lib/judge-wallet'), import('../../lib/desk-position')]).then(([wallets, positions]) => ({ ...wallets, ...positions }));
 const positionLink = (serial) => `https://hashscan.io/testnet/token/${CAPITAL_TOKEN.pool.positionNft}/${serial}`;
 const uniswapPositionLink = (id) => `https://app.uniswap.org/positions/v3/ethereum_sepolia/${id}`;
+const robinhoodPositionLink = (id) => `${CAPITAL_TOKEN.robinhood.explorer}/token/${CAPITAL_TOKEN.robinhood.positionManager}/instance/${id}`;
 const STEPS = ['Name', 'Capital', 'Asset', 'Venues', 'Goal', 'Rules', 'Agents', 'Review', 'Wallet'];
 const money = (value) => Math.round(value).toLocaleString('en-US');
 const toSlider = (value) => Math.log10(value / 1000) / 3 * 100;
@@ -130,15 +131,18 @@ export default function DeskSetup({ quantHash = null }) {
   const deskName = name.trim() || 'My desk';
   // The desk signs on-chain actions with this wallet. The key is kept for this browser tab only, and it is a testnet key.
   const launch = () => { try { if (owner.current) window.sessionStorage.setItem('makermind.session.key', owner.current.privateKey); } catch { /* the desk will ask for the password */ }
-    saveSetup({ name: deskName, capital, asset, shares, goal, guardrail, approval, rules, wallet: wallet ? { ...wallet, position: positions.saucerswap ?? null, uniswap: positions.uniswap ?? null } : null, source: 'simulation' }); window.location.href = `/desk/live?asset=${asset}`; };
+    saveSetup({ name: deskName, capital, asset, shares, goal, guardrail, approval, rules, wallet: wallet ? { ...wallet, position: positions.saucerswap ?? null, uniswap: positions.uniswap ?? null, robinhoodPosition: positions.robinhood ?? null } : null, source: 'simulation' }); window.location.href = `/desk/live?asset=${asset}`; };
   const at = STEPS[step];
   // The wallet is made in this browser and encrypted with the password. The faucet mints the chosen capital to it.
   // Half of the SaucerSwap share arrives as the asset, so the wallet can open a balanced position there without swapping.
   const assetValue = asset === 'nvda' && shares.saucerswap ? Math.floor(capital * shares.saucerswap / 2) : 0;
   // The Uniswap share is delivered on Ethereum Sepolia, half of it as the asset, and opened there from the same wallet.
   const sepoliaValue = asset === 'nvda' && shares.uniswap ? Math.floor(capital * shares.uniswap) : 0;
+  // The Robinhood Chain share is delivered there the same way and opened as a Uniswap v4 position.
+  const robinhoodValue = asset === 'nvda' && shares.robinhood ? Math.floor(capital * shares.robinhood) : 0;
   const LEGS = {
     saucerswap: { ready: (grant) => !!grant.asset, open: async (grant) => (await walletTools()).openSaucerPosition(owner.current, { dollars: grant.asset.value, asset: grant.asset.amount }, setProgress) },
+    robinhood: { ready: (grant) => !!grant.robinhood?.asset, open: async (grant) => (await walletTools()).openRobinhoodPosition(owner.current, { dollars: grant.robinhood.dollars, asset: grant.robinhood.asset.amount }, setProgress) },
     uniswap: { ready: (grant) => !!grant.sepolia?.asset, open: async (grant) => (await walletTools()).openUniswapPosition(owner.current, { dollars: grant.sepolia.dollars, asset: grant.sepolia.asset.amount }, setProgress) },
   };
   const openPosition = async (venue, grant) => {
@@ -157,11 +161,12 @@ export default function DeskSetup({ quantHash = null }) {
       localStorage.setItem('makermind.judge.last', walletId.current);
       const amount = Math.min(FAUCET_LIMITS.max, Math.max(FAUCET_LIMITS.min, Math.round(capital)));
       const onSepolia = Math.min(sepoliaValue, Math.floor(amount / 2));
-      const part = Math.min(assetValue, Math.floor((amount - onSepolia) / 2));
+      const onRobinhood = Math.min(robinhoodValue, Math.floor(amount / 2), amount - onSepolia);
+      const part = Math.min(assetValue, Math.floor((amount - onSepolia - onRobinhood) / 2));
       setProgress('Funding it from the MakerMind faucet');
-      const signature = await owner.current.signMessage(faucetClaimMessage(owner.current.address, amount, part, onSepolia));
+      const signature = await owner.current.signMessage(faucetClaimMessage(owner.current.address, amount, part, onSepolia, onRobinhood));
       const response = await fetch('/api/desk/faucet', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ address: owner.current.address, amount, assetValue: part, sepoliaValue: onSepolia, signature }), signal: AbortSignal.timeout(180_000) });
+        body: JSON.stringify({ address: owner.current.address, amount, assetValue: part, sepoliaValue: onSepolia, robinhoodValue: onRobinhood, signature }), signal: AbortSignal.timeout(180_000) });
       grant = await response.json();
       if (!response.ok) throw new Error(grant.error);
       setWallet(grant); setPassword('');
@@ -264,10 +269,13 @@ export default function DeskSetup({ quantHash = null }) {
             {wallet.sepolia && <div><dt>On Ethereum Sepolia</dt><dd>{wallet.sepolia.error ? <span className="missed">{wallet.sepolia.error}</span>
               : wallet.sepolia.asset ? <>{money(wallet.sepolia.dollars)} {wallet.symbol} and {wallet.sepolia.asset.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} {wallet.sepolia.asset.symbol}
                 <a href={wallet.sepolia.transaction} target="_blank" rel="noreferrer">Funding transaction ↗</a></> : 'Already funded'}</dd></div>}
-            {[['saucerswap', 'SaucerSwap position', 'Hedera'], ['uniswap', 'Uniswap position', 'Ethereum Sepolia']].filter(([venue]) => LEGS[venue].ready(wallet)).map(([venue, label, chain]) => {
+            {wallet.robinhood && <div><dt>On Robinhood Chain</dt><dd>{wallet.robinhood.error ? <span className="missed">{wallet.robinhood.error}</span>
+              : wallet.robinhood.asset ? <>{money(wallet.robinhood.dollars)} {wallet.symbol} and {wallet.robinhood.asset.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} {wallet.robinhood.asset.symbol}
+                <a href={wallet.robinhood.transaction} target="_blank" rel="noreferrer">Funding transaction ↗</a></> : 'Already funded'}</dd></div>}
+            {[['saucerswap', 'SaucerSwap position', 'Hedera'], ['robinhood', 'Uniswap v4 position', 'Robinhood Chain'], ['uniswap', 'Uniswap v3 position', 'Ethereum Sepolia']].filter(([venue]) => LEGS[venue].ready(wallet)).map(([venue, label, chain]) => {
               const position = positions[venue];
               const link = !position ? null : venue === 'saucerswap' ? (position.serial != null ? [positionLink(position.serial), `Position #${position.serial}`] : null)
-                : position.id ? [uniswapPositionLink(position.id), `Position #${position.id}`] : null;
+                : position.id ? [(venue === 'robinhood' ? robinhoodPositionLink : uniswapPositionLink)(position.id), `Position #${position.id}`] : null;
               return <div key={venue}><dt>{label}<small>{chain}</small></dt><dd>{position
                 ? <>{link ? <a href={link[0]} target="_blank" rel="noreferrer">{link[1]} ↗</a> : 'Position opened'}
                   <span>{money(position.dollars)} {wallet.symbol} and {position.asset.toLocaleString('en-US', { maximumFractionDigits: 2 })} {CAPITAL_TOKEN.asset.symbol}, in a ±3% range</span>

@@ -39,5 +39,24 @@
     "positionManager": "0x1238536071E1c677A632429e3655c799b22cDA52",
     "faucet": "0x8173C93ECB80e98992AB4633827760486F43008d",
     "eth": "0.003"
+  },
+  "robinhood": {
+    "network": "Robinhood Chain testnet",
+    "chainId": 46630,
+    "rpc": "https://rpc.testnet.chain.robinhood.com",
+    "venue": "Uniswap v4",
+    "usd": "0xda5a8d3e05d61bb76a338e17937258a3495d696f",
+    "asset": "0x3a022a659d925c7ded6778c6aab3edb594d805f9",
+    "currency0": "0x3a022a659d925c7ded6778c6aab3edb594d805f9",
+    "currency1": "0xda5a8d3e05d61bb76a338e17937258a3495d696f",
+    "fee": 3000,
+    "tickSpacing": 60,
+    "tick": 49048,
+    "sqrtPriceX96": "920216723285377890188432934458",
+    "positionManager": "0x58daec3116aae6d93017baaea7749052e8a04fa7",
+    "permit2": "0x000000000022d473030f116ddee9f6b43ac78ba3",
+    "faucet": "0x8173C93ECB80e98992AB4633827760486F43008d",
+    "eth": "0.0002",
+    "explorer": "https://explorer.testnet.chain.robinhood.com"
   }
 }

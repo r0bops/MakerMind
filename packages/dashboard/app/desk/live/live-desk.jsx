@@ -467,14 +467,15 @@ export default function LiveDesk({ initialAsset }) {
         <Logo size={24} />
         <Modes mode="live" />
         <div className="event"><span className="flag live">LIVE</span>{view.canAct && <span className={'flag ' + (view.armed ? 'live' : 'rec')}>{view.armed ? 'ON-CHAIN' : 'LOCKED'}</span>}<b>{view.setup?.name ?? 'Your desk'}</b><small>{assetOf(assetId).pair} · concentrated liquidity on {view.ready ? view.venues.filter(({ value }) => value > 1).length : 3} venues</small></div>
-        {(wallet?.position?.serial != null || wallet?.uniswap?.id) && <div className="positions" aria-label="Your liquidity positions">
-          <span>Liquidity positions <Info>These are the real positions your wallet opened during setup, on public testnets. When the desk withdraws, redeploys or moves liquidity between SaucerSwap and Uniswap, it signs the same change on these positions with your wallet. Range changes, hedges and the Robinhood Chain share are simulated.</Info></span>
-          {wallet?.position?.serial != null && <a href={`https://hashscan.io/testnet/token/0.0.1310436/${wallet.position.serial}`} target="_blank" rel="noreferrer"><img src="/logos/saucerswap.png" alt="" />SaucerSwap LP #{wallet.position.serial} ↗</a>}
-          {wallet?.uniswap?.id && <a href={`https://app.uniswap.org/positions/v3/ethereum_sepolia/${wallet.uniswap.id}`} target="_blank" rel="noreferrer"><img src="/logos/uniswap.svg" alt="" />Uniswap LP #{wallet.uniswap.id} ↗</a>}
-        </div>}
         {view.canAct && !view.armed && <Unlock onUnlock={view.unlock} />}
         <PoweredByHedera />
       </header>
+        {(wallet?.position?.serial != null || wallet?.uniswap?.id || wallet?.robinhoodPosition?.id) && <div className="positions" aria-label="Your liquidity positions">
+          <span>LP positions <Info>These are the real positions your wallet opened during setup, on public testnets. When the desk withdraws, redeploys or moves liquidity between SaucerSwap and Uniswap, it signs the same change on these positions with your wallet. The Robinhood Chain position is real too; the desk does not yet act on it. Range changes and hedges are simulated.</Info></span>
+          {wallet?.position?.serial != null && <a href={`https://hashscan.io/testnet/token/0.0.1310436/${wallet.position.serial}`} target="_blank" rel="noreferrer"><img src="/logos/saucerswap.png" alt="" />SaucerSwap #{wallet.position.serial} ↗</a>}
+          {wallet?.uniswap?.id && <a href={`https://app.uniswap.org/positions/v3/ethereum_sepolia/${wallet.uniswap.id}`} target="_blank" rel="noreferrer"><img src="/logos/uniswap.svg" alt="" />Uniswap #{wallet.uniswap.id} ↗</a>}
+          {wallet?.robinhoodPosition?.id && <a href={`https://explorer.testnet.chain.robinhood.com/token/0x58daec3116aae6d93017baaea7749052e8a04fa7/instance/${wallet.robinhoodPosition.id}`} target="_blank" rel="noreferrer"><img src="/logos/robinhood.svg" alt="" />Robinhood #{wallet.robinhoodPosition.id} ↗</a>}
+        </div>}
 
       {view.ready && <div className="chartdock">
         <div className="modes small" role="tablist" aria-label="Chart">

@@ -9,10 +9,12 @@ export const hederaAddress = (id) => `0x${BigInt(id.split('.')[2]).toString(16).
 
 // `assetValue` is the part of the Hedera capital, in whole mUSD, that arrives as the asset token so the wallet can open a balanced
 // SaucerSwap position. `sepoliaValue` is the part of the capital delivered on Ethereum Sepolia instead, half of it as the asset.
-export const faucetClaimMessage = (address, amount, assetValue = 0, sepoliaValue = 0) =>
+// `robinhoodValue` is the part delivered on Robinhood Chain testnet, half of it as the asset.
+export const faucetClaimMessage = (address, amount, assetValue = 0, sepoliaValue = 0, robinhoodValue = 0) =>
   ['MakerMind desk funding', 'Hedera testnet (296)', address.toLowerCase(), `${amount} ${capital.symbol}`,
     ...(assetValue ? [`${assetValue} of it as ${capital.asset.symbol}`] : []),
-    ...(sepoliaValue ? [`${sepoliaValue} of it on Ethereum Sepolia`] : [])].join('\n');
+    ...(sepoliaValue ? [`${sepoliaValue} of it on Ethereum Sepolia`] : []),
+    ...(robinhoodValue ? [`${robinhoodValue} of it on Robinhood Chain testnet`] : [])].join('\n');
 
 /** mUSD per one asset token, from the pool's current square-root price. */
 export function poolPrice(sqrtPriceX96) {
