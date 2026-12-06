@@ -3,6 +3,7 @@
 import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote, readUniswapEthQuote } from '../../../../lib/venue-quotes.js';
 import { assessEthUsd } from '../../../../lib/eth-usd-reference.js';
 import { readEthereumPosition } from '../../../../../decision/ethereum-position.mjs';
+import { ethereumMainnetRpc } from '../../../../../decision/ethereum-mainnet.mjs';
 import { readTradingApiQuote, unavailableTradingQuote } from '../../../../../decision/uniswap-trading-api.mjs';
 import { readKrakenTrade } from '../../../../../decision/kraken-trade.mjs';
 import { assetOf } from '../../../../lib/assets.js';
@@ -86,9 +87,9 @@ export async function GET(request) {
     }
     const indexed = (await json(`${GECKO}/${venue.network}/pools/${venue.pool}`)).data;
     if (venue.kind === 'uniswap-v3-eth') {
-      const url = venue.chainId === 1 ? 'https://ethereum-rpc.publicnode.com' : 'https://rpc.mainnet.chain.robinhood.com';
+      const rpc = venue.chainId === 1 ? ethereumMainnetRpc : mainnetRpc('https://rpc.mainnet.chain.robinhood.com');
       return { id, at, network: quoteNetworks[id], source: 'uniswap-v3-mainnet-rpc', label: venue.label,
-        ...await readUniswapEthQuote(indexed, venue, mainnetRpc(url)) };
+        ...await readUniswapEthQuote(indexed, venue, rpc) };
     }
     const { attributes: a } = indexed;
     // Some pools list the dollar token first; take the price of the asset itself.

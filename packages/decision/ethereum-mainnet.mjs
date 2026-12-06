@@ -1,7 +1,8 @@
 import { isHexString, toQuantity } from 'ethers';
 
 export async function ethereumMainnetRpc(method, params) {
-  const response = await fetch('https://ethereum-rpc.publicnode.com', {
+  const endpoint = process.env.MAKERMIND_ETHEREUM_RPC_URL || 'https://ethereum-rpc.publicnode.com';
+  const response = await fetch(endpoint, {
     method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000),
     headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });
