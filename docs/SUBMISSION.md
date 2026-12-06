@@ -12,7 +12,7 @@ Deadline: **Sunday 6 December 2026, 17:00 UTC**. Freeze code at **13:00 UTC** an
 | Wallet-free judge view | `/demo` shows price, quote, session, models, risk, receipts | Playwright demo suite |
 | Fresh Hedera decision record | **ESCALATE** on #530. Models split on a mapped price benchmark. The vault needs an eligible reference before a reduction can proceed. Also a separate Robinhood HOLD record. | [Hedera seq 14](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14) · [seq 15](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15) · [Robinhood seq 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) |
 | Fresh Hedera settlement | Requires a fresh eligible reference, a positive risk-approved reduction, an active heartbeat and exact owner approval. Executor supports the deployed explicit-approval path. | [Fresh runbook](FRESH_SETTLEMENT.md) · [Ready snapshot](evidence/hedera-decision-snapshot-2026-12-05-late.json) |
-| Stretch #57 paid signal | Code links a purchase to a decision ID; a new live purchase still needs the funded x402 buyer key and database | [X402_SIGNAL.md](X402_SIGNAL.md) |
+| Stretch #57 paid signal | Two recorded testnet purchases have receipts. The current window offer is unpaid. A fresh purchase requires an owner-funded data allowance and a matching desk decision. | [X402_SIGNAL.md](X402_SIGNAL.md) |
 | Historical clean-checkout test | The test at `f3b9705` verified the build and `/demo` without private configuration. The integration at `ca08250` passed the scaffold, dashboard and wallet CI suites. | [Integration checks](https://github.com/r0bops/MakerMind/pull/80/checks) |
 
 The demo vault `0.0.11721194` is withdraw-only. The deployed revision exposes
@@ -24,13 +24,13 @@ ESCALATE record and the earlier #495 settlement separately.
 
 ### Hosted browser verification
 
-On 6 December the hosted deployment reported `404ace99b7c28aec31c18098eb4246ae9231a314` before and after the browser checks. The merged template and desk also passed [release CI](https://github.com/r0bops/MakerMind/actions/runs/47628476935) and the [Scaffold HBAR smoke test](https://github.com/r0bops/MakerMind/actions/runs/47628476855). Clean Chromium contexts at 1366×900 and 390×844 reached the funded desk, verified the 0.5 mmrUSDC swap, opened the recorded #495 reduction link and displayed the #530 escalation. A browser-local receipt outage exposed the retry control. The recorded decision stayed visible. [Release CI](https://github.com/r0bops/MakerMind/actions/runs/47622721800) · [Scaffold smoke test](https://github.com/r0bops/MakerMind/actions/runs/47622721706)
+On 6 December the hosted deployment reported `404ace99b7c28aec31c18098eb4246ae9231a314` before and after the browser checks. The merged template and desk also passed [release CI](https://github.com/r0bops/MakerMind/actions/runs/47628476935) and the [Scaffold HBAR smoke test](https://github.com/r0bops/MakerMind/actions/runs/47628476855). Clean Chromium contexts at 1366×900 and 390×844 reached the funded desk, verified the 0.5 mmrUSDC swap, opened the recorded #495 reduction link and displayed the #530 escalation. A browser-local receipt outage exposed the retry control. The recorded decision stayed visible.
 
 Repeat the check against the final revision with `node packages/dashboard/scripts/verify-release.mjs "$RELEASE_URL" "$RELEASE_SHA"`. The script reads the deployed revision before and after both browser sessions and checks the reduction on Hedera’s testnet Mirror Node.
 
-### Recording for the earlier release
+### Recording for the deployed revision
 
-The captioned, silent walkthrough of deployed revision `d913f743d3698e6c91f2bebdbca0579b7f1d76ab` runs 2:25.76. It shows the #495 settlement and HashScan receipt, the separate #530 escalation, the Robinhood testnet desk and a USDC depeg replay. The submission owner has the local H.264 file, `MakerMind-judge-d913f74.mp4`, at 1440×810. SHA-256: `af2da6cd9cf1059b9c4645ec91ebe766b84ca3fc72b143da181c40205bec7f9f`. Check the release revision before submission and refresh the recording if a different build is selected.
+The captioned, silent walkthrough of released main revision `404ace99b7c28aec31c18098eb4246ae9231a314` runs 2:25.32. It shows the #495 settlement and HashScan receipt, the separate #530 escalation, the Robinhood testnet desk and a USDC depeg replay. The submission owner has the local H.264 file, `MakerMind-judge-404ace9.mp4`, at 1440×810. SHA-256: `1539bbe7e901c72a0a4092679d28f79ca6e4b3a0b8b2e774cc698f9c56322bd4`. Check the release revision before submission and refresh the recording if a different build is selected.
 
 ## Freeze check (13:00–14:00 UTC)
 
