@@ -9,8 +9,8 @@
 //
 // The deterministic checks remain mandatory. They run first, are returned with
 // the model answer, and cannot be overridden by an affirmative model vote.
-import { reductionFeeBudget, scoreFundedReduction } from './hedera-decision-score.mjs';
-import { isExecutableReferenceKind, marketDigest, VERIFIED_MARKET } from './hedera-market.mjs';
+import { hasPositiveReductionScore } from './desk-risk.mjs';
+import { isExecutableReferenceKind } from './hedera-market.mjs';
 import { deskProposalPayload } from './desk-preparation.mjs';
 import { inspectDecisionFreshness } from './desk-freshness.mjs';
 import { MODEL_PROMPT_VERSION, SYSTEM_ONE_ENDPOINT, loadOpenCodeKey } from './decision-models.mjs';
@@ -244,23 +244,6 @@ export function deriveRiskVerdict({ state, answer }) {
       checks };
   }
   return { status: 'APPROVE', reason: `WITHIN_POLICY: safe ${probability(answer.executionSafe)}; ${evidence}`, checks };
-}
-
-function hasPositiveReductionScore(decision, now) {
-  const { candidate, snapshot, terms, market = VERIFIED_MARKET } = decision;
-  if (candidate?.eligible !== true || candidate.scoreInput?.version !== 2 ||
-      decision.quant?.version !== 'quant-scoring-v2') return false;
-  try {
-    if (snapshot?.marketDigest !== marketDigest(market)) return false;
-    const feeBudget = reductionFeeBudget(market, snapshot.feeExchangeRate, now);
-    if (!feeBudget) return false;
-    const { input, output } = scoreFundedReduction({ liquidity: BigInt(terms.liquidity), pool: snapshot.pool,
-      custody: snapshot.custody, reference: snapshot.reference, feeBudget });
-    return sha256(input) === sha256(candidate.scoreInput) && output.versusHold === candidate.score &&
-      BigInt(output.versusHold) > 0n;
-  } catch {
-    return false;
-  }
 }
 
 export function deterministicDeskChecks({ decision, proposal, now = Math.floor(Date.now() / 1000) } = {}) {

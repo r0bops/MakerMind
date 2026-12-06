@@ -2,7 +2,20 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sha256 } from '../trail.mjs';
 import { deskActionBinding } from '../coordination.mjs';
-import { assertLiveRisk, assertStoredRisk, checkDeskVerdict, expectedRiskBinding } from '../desk-risk.mjs';
+import { assertLiveRisk, assertStoredRisk, checkDeskVerdict, expectedRiskBinding, hasPositiveReductionScore } from '../desk-risk.mjs';
+
+import { decisionAt, scoredFixture, snapshotFixture } from './support/snapshot-evidence.mjs';
+
+test('the executor reproduces the stored score with the persisted market and current fee budget', () => {
+  const market = { ...snapshotFixture.market, reference: { kind: 'direct', source: 'test:exact-pair', mapping: 'Synthetic pair' } };
+  const { snapshot, candidate } = scoredFixture(market);
+  const row = { snapshot, candidate, terms: snapshotFixture.terms, quant: { version: 'quant-scoring-v2' }, proposal: { market } };
+  assert.equal(hasPositiveReductionScore(row, decisionAt), true);
+  assert.equal(hasPositiveReductionScore(row, snapshot.feeExchangeRate.expiration_time), false);
+  assert.equal(hasPositiveReductionScore({ ...row, candidate: { ...candidate, score: '999999999' } }, decisionAt), false);
+  assert.equal(hasPositiveReductionScore({ ...row, terms: { ...row.terms, liquidity: '5' } }, decisionAt), false);
+  assert.equal(hasPositiveReductionScore({ ...row, proposal: {} }, decisionAt), false);
+});
 
 const now = 1_800_000_000;
 const decision = {

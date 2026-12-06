@@ -14,7 +14,7 @@ import { claimDeskSubmission, openDeskDecisionStore, readSignedDeskSubmission,
 import { assertDecisionCurrent, assertExecutableDeskReference, inspectDecisionFreshness } from './desk-freshness.mjs';
 import { prepareDeskDecision } from './desk-preparation.mjs';
 import { REDUCTION_ABI, executionCalldata, nativeTransactionId, reconcileDeskSubmission } from './desk-recovery.mjs';
-import { assertLiveRisk, verifyDeskRisk } from './desk-risk.mjs';
+import { assertLiveRisk, hasPositiveReductionScore, verifyDeskRisk } from './desk-risk.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const RELAY = process.env.MAKERMIND_HEDERA_RPC_URL ?? 'https://testnet.hashio.io/api';
@@ -138,6 +138,8 @@ async function enforceRisk(decision) {
   assert(decision.candidate?.id && decision.candidate?.calldata, 'Live execution requires a scored candidate and calldata');
   assert(decision.coordination?.topic, 'Live execution requires the HCS-10 coordination record');
   const live = await verifyDeskRisk(decision);
+  assert(hasPositiveReductionScore(decision), 'The funded reduction no longer has a reproducible positive score after costs');
+  assertDecisionCurrent(decision);
   return assertLiveRisk({ decision, live });
 }
 
@@ -165,6 +167,7 @@ async function buildDraft(plan) {
     mandate: { expiry: Number(checked.expiry) }, market, snapshot, candidate,
     candidates: plan.candidates, coordination, requestedExpiry: plan.expiresAt,
   });
+  assert(hasPositiveReductionScore(draft), 'An operator proposal requires a reproducible positive funded score after costs');
   if (delegated) await simulateMandate(draft, checked);
   else await rpc('eth_call', [{ from: checked.chainOwner, to: checked.address, data: approvalCalldata(draft) }, 'latest']);
   const risk = await verifyDeskRisk(draft);

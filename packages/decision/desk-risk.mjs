@@ -5,12 +5,32 @@
 // decision: the same decision ID, exact terms, candidate, expected calldata,
 // Quant fingerprint, snapshot digest and expiry. A veto, missing record, stale
 // approval or changed term stops execution before signing.
+import { reductionFeeBudget, scoreFundedReduction } from './hedera-decision-score.mjs';
+import { marketDigest, VERIFIED_MARKET } from './hedera-market.mjs';
 import { deskActionBinding, readDeskCoordination } from './coordination.mjs';
 import { deskExpiryMillis } from './desk-expiry.mjs';
 import { sha256 } from './trail.mjs';
 
 const ACCOUNT = /^0\.0\.\d+$/;
 const same = (left, right) => String(left ?? '').toLowerCase() === String(right ?? '').toLowerCase();
+
+export function hasPositiveReductionScore(decision, now = Date.now() / 1000) {
+  const { candidate, snapshot, terms } = decision;
+  const market = decision.market ?? decision.proposal?.market ?? VERIFIED_MARKET;
+  if (candidate?.eligible !== true || candidate.scoreInput?.version !== 2 ||
+      decision.quant?.version !== 'quant-scoring-v2') return false;
+  try {
+    if (snapshot?.marketDigest !== marketDigest(market)) return false;
+    const feeBudget = reductionFeeBudget(market, snapshot.feeExchangeRate, now);
+    if (!feeBudget) return false;
+    const { input, output } = scoreFundedReduction({ liquidity: BigInt(terms.liquidity), pool: snapshot.pool,
+      custody: snapshot.custody, reference: snapshot.reference, feeBudget });
+    return sha256(input) === sha256(candidate.scoreInput) && output.versusHold === candidate.score &&
+      BigInt(output.versusHold) > 0n;
+  } catch {
+    return false;
+  }
+}
 
 export function expectedRiskBinding(decision) {
   return deskActionBinding(decision);
