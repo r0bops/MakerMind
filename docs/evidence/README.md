@@ -26,4 +26,4 @@ The #530 decision scores reproduce with `npm run verify:hedera-scores --prefix p
 
 The HCS messages are readable through the Mirror Node at `https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/{sequence}` and through [HashScan](https://hashscan.io/testnet/topic/0.0.11720113).
 
-The remaining owner/operator step for a fresh #530 reduction is documented in [FRESH_SETTLEMENT.md](../FRESH_SETTLEMENT.md). A market-qualified quote is not a settlement. The #530 decision is an ESCALATE; the only funded Hedera settlement in this repository is the earlier #495 recorded run.
+The remaining owner/operator step for a fresh #530 reduction is documented in [FRESH_SETTLEMENT.md](../FRESH_SETTLEMENT.md). A market-qualified quote is not a settlement. The #530 decision is an ESCALATE. Earlier funded Hedera testnet executions include the [#493 inventory reduction](../DECISION_REPLAY.md#settlement-into-the-vault) and the [two #495 depeg exits](../DECISION_REPLAY.md#live-desk-exits-during-the-depeg-replay).

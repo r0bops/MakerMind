@@ -134,3 +134,15 @@ dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
 }
 .result-page:has(.agent-settings) { max-width: 960px; }
 .role-card select { font-size: 14px; }
+.entry-links { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.entry-links a { color: var(--mint); }
+.account-context, .reserve-preview { display: grid; gap: 6px; padding: 14px 16px; background: #141b1b; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.account-context span { color: var(--muted); font-size: 14px; }
+.reserve-preview { margin: 12px 0 20px; }
+.reserve-preview div { display: flex; flex-wrap: wrap; gap: 8px; }
+.reserve-preview button { margin: 0; padding: 8px 12px; width: auto; background: transparent; color: var(--mint); }
+.proof-steps { padding-left: 1.5em; }
+.proof-steps li { padding: 5px 0 10px 4px; border-bottom: 1px solid var(--line); }
+.proof-steps a { font-weight: 600; }
+.proof-steps span { display: block; color: var(--muted); }
+#verification:not(:empty) { margin: 12px 0; }

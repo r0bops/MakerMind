@@ -506,6 +506,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
           <OwnerLink className="stat" vault={view.snapshot?.vault}>Vault controls · revoke execution</OwnerLink>
         </> : <>
           <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>
+          {scaffoldReplay && <a className="setup" href="/execution">Recorded testnet execution</a>}
           {scaffoldReplay && back.nextIndex >= 0 && <button type="button" className="setup" onClick={() => back.setIndex(back.nextIndex)}>Next agent decision</button>}
           <input className="scrub"  type="range" min="0" max={back.length - 1} value={back.index} onChange={(event) => back.setIndex(Number(event.target.value))} aria-label="Timeline" />
           <time>{stamp(back.now)} UTC</time>

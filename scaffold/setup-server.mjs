@@ -6,6 +6,8 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { defaultDesk, example, prepareProfile, readProfile, saveProfile, units, writePreparedProfile } from './operator-profile.mjs';
 
+import { proof, checkSettlement } from './execution-evidence.mjs';
+import { validReserve } from './reserve-rule.mjs';
 import { findModel, models, providerKeys, providers, saveProviderKeys, validKey } from './model-providers.mjs';
 
 const port = Number(process.env.MAKERMIND_SETUP_PORT || 4186);
@@ -16,7 +18,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 function documentStart(title, { setup = false, refresh = false, funding = false, agents = false } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${refresh ? '<meta http-equiv="refresh" content="2">' : ''}
-<title>${title} · MakerMind</title><link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/setup.css">${setup ? '<script src="/wallet.js" defer></script>' : ''}${agents ? '<script src="/agents.js" defer></script>' : ''}${funding ? '<script src="/funding.js" defer></script>' : ''}</head>
+<title>${title} · MakerMind</title><link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/setup.css">${setup ? '<script src="/wallet.js" defer></script>' : ''}${agents ? '<script type="module" src="/agents.js"></script>' : ''}${funding ? '<script src="/funding.js" defer></script>' : ''}</head>
 <body><header><div class="bar">
 <a class="wordmark" href="/" aria-label="MakerMind setup home"><img src="/brand.svg" alt="" width="39" height="39"><span>MAKER<strong>MIND</strong></span></a>
 <span class="scaffold"><img src="/hedera.svg" alt="" width="20" height="20">Scaffold HBAR</span>
@@ -41,7 +43,27 @@ function entry(profile) {
   <h1>Liquidity <em>desk</em></h1><p>Watch how the agents respond to a market event, or run them with your own Hedera accounts.</p>
   <div class="entry-choices"><a class="choice primary" href="/desk?mode=depeg&amp;demo=1"><strong>Explore demo desk <span aria-hidden="true">→</span></strong><small>Historical replay · no wallet or API key needed</small></a>
   <a class="choice" href="${destination}"><strong>${label} <span aria-hidden="true">→</span></strong><small>${profile?.desk ? 'Your saved wallets and agents' : 'Choose wallets, configure agents and review their decisions'}</small></a></div>
-  ${profile?.owner ? '<a href="/wallet">Edit wallet setup</a>' : ''}</section><img class="entry-art" src="/depth.webp" alt="" width="1200" height="800"></main></body></html>`;
+  <div class="entry-links"><a href="/execution">Inspect a recorded testnet execution →</a> ${profile?.owner ? '<a href="/wallet">Edit wallet setup</a>' : ''}</div></section><img class="entry-art" src="/depth.webp" alt="" width="1200" height="800"></main></body></html>`;
+}
+
+function executionPage(check) {
+  const { settlement } = proof;
+  const steps = [
+    ['Analyst proposal', 'Reduce the USDC/tSTOCK position by 60%.', proof.proposal],
+    ['Risk Officer verdict', 'Approved within the mandate’s 60% limit.', proof.verdict],
+    ['Owner approval', 'The owner signed the exact reduction terms.', proof.approval],
+    ['Executor transaction', 'The vault reduced the liquidity of position #493.', settlement.hashscan],
+  ];
+  return documentStart('Recorded execution') + `<main class="result-page"><section>
+    <a href="/">← Setup home</a><p class="hint">Recorded execution · Hedera testnet</p>
+    <h1>A 60% liquidity reduction</h1>
+    <p>This example used a replayed market signal and settled on SaucerSwap V2 with testnet funds. It belongs to the example vault.</p>
+    <ol class="proof-steps">${steps.map(([role, detail, url]) => '<li><a href="' + url + '">' + role + ' ↗</a><span>' + detail + '</span></li>').join('')}</ol>
+    <h2>Settlement receipt</h2><p>Position #493 · Liquidity units fell from ${Number(settlement.before.liquidity).toLocaleString('en-US')} to ${Number(settlement.after.liquidity).toLocaleString('en-US')}.</p>
+    <p><a href="${proof.contract}">Contract result ↗</a> · <a href="${proof.audit}">HCS audit receipt ↗</a></p>
+    <a class="next-example" href="/execution?check=1#verification">Check public receipts</a>
+    <p id="verification" role="status">${check || ''}</p>
+    <a href="/desk?mode=depeg&amp;demo=1">Explore the historical replay →</a></section></main></body></html>`;
 }
 
 const modelModule = 'scaffold/model-agents.mjs';
@@ -55,8 +77,14 @@ function modelOptions(selected, local, localLabel) {
     groups.join('') + '<optgroup label="Your code">' + option('custom', 'Custom module') + '</optgroup>';
 }
 
-async function agentSettings(profile, error = '', submitted = profile, editCustody = false) {
+async function agentSettings(profile, error = '', submitted = profile, edit = '') {
   const desk = submitted.desk ?? defaultDesk;
+  const run = [latestRun, deskRun].find(item => item?.result && !item.sample &&
+    item.profile.network === profile.network && item.profile.owner === profile.owner &&
+    item.profile.agentAccount === profile.agentAccount);
+  const account = run?.result;
+  const balance = account?.agentBalanceTinybar;
+  const trial = balance == null ? '' : formatHbar(String(BigInt(balance) + 100000000n));
   const analystCustom = ![example, modelModule].includes(submitted.module);
   const riskCustom = Boolean(desk.riskModule && desk.riskModule !== modelModule);
   const analyst = submitted.module === modelModule ? desk.analystModel ?? 'jev' : analystCustom ? 'custom' : 'starter';
@@ -68,13 +96,17 @@ async function agentSettings(profile, error = '', submitted = profile, editCusto
     '<input id="key-' + id + '" name="key-' + id + '" type="password" autocomplete="new-password" maxlength="2048" spellcheck="false">').join('');
   return documentStart('Configure agents', { agents: true }) + `<main class="result-page"><form method="post" action="/agents" class="agent-settings">
   ${progress(1)}<h1>Configure agents</h1>
+  <div class="account-context"><strong>Hedera ${escape(profile.network)}</strong>
+  <span>Owner · ${escape(account?.owner || profile.owner)}</span>
+  <span>Agent · ${escape(account?.agent || profile.agentAccount || 'Owner-only setup')}${balance == null ? '' : ' · ' + formatHbar(balance) + ' ℏ at last check'}</span></div>
   <p class="hint">The built-in pair is ready to run without an API key. You can change either role below.</p>
   <input type="hidden" name="revision" value="${revision(profile)}">
   <div class="role-grid"><div class="role-card"><label for="analyst">Analyst</label><small>Checks the position and proposes an action.</small><select id="analyst" name="analyst">
   ${modelOptions(analyst, 'starter', 'Rule-based position check')}</select>
   </div><div class="role-card risk"><label for="risk">Risk Officer</label><small>Reviews the proposal against your reserve.</small><select id="risk" name="reviewer">
   ${modelOptions(risk, 'rules', 'Rule-based reserve and owner review')}</select>
-  </div></div><details id="advanced" ${error || editCustody || analystCustom || riskCustom ? 'open' : ''}><summary>Advanced settings</summary>
+  <a id="edit-reserve" href="#reserve">Adjust reserve rule →</a>
+  </div></div><details id="advanced" ${error || ['custody', 'reserve'].includes(edit) || analystCustom || riskCustom ? 'open' : ''}><summary>Advanced settings</summary>
   <small>Provider keys, custom modules, custody and limits.</small>
   <small>Both built-in agents run without a key. An LLM selection sends the public desk context to its provider when you save.</small>
   <details id="providers" ${error && error.includes('key') ? 'open' : ''}><summary>Provider API keys</summary>
@@ -85,6 +117,11 @@ async function agentSettings(profile, error = '', submitted = profile, editCusto
   <h2>Desk settings</h2>
   <label for="reserve">Minimum agent balance (HBAR)</label><input id="reserve" name="reserveHbar" inputmode="decimal" required value="${escape(desk.reserveHbar)}">
   <small>The Risk Officer vetoes the proposal if the balance falls below this reserve.</small>
+  ${balance == null ? '<small>Check an active agent wallet in Wallet setup to preview this rule.</small>' :
+    `<div class="reserve-preview" data-balance="${escape(balance)}" data-saved="${escape(profile.desk?.reserveHbar ?? defaultDesk.reserveHbar)}">
+    <strong>Preview the reserve rule</strong><small>Last checked balance · ${formatHbar(balance)} ℏ</small>
+    <p role="status" id="reserve-outcome"></p><div>${validReserve(trial) ? '<button type="button" id="try-veto" value="' + trial + '">Try a veto</button>' : ''}
+    <button type="button" id="restore-reserve">Restore saved reserve</button></div><small>Save to run the agents against a fresh balance.</small></div>`}
   ${profile.network === 'testnet' ? '<label for="custody">LP custody account (optional)</label><input id="custody" name="custodyAccount" placeholder="0.0.…" value="' + escape(desk.custodyAccount) + '"><small>The starter checks this account for SaucerSwap V2 position NFTs. Leave blank to check the owner.</small>' : ''}
   <label for="fee">Quant replay fee per exit (USD)</label><input id="fee" name="replayFeeUsd" inputmode="decimal" required value="${escape(desk.replayFeeUsd)}">
   <small>The deterministic Quant replay deducts this fee for each simulated exit.</small>
@@ -273,6 +310,10 @@ const server = createServer(async (request, response) => {
   try {
     const redirect = location => { response.writeHead(303, { Location: location, 'Cache-Control': 'no-store' }); response.end(); };
     const pathname = request.url.split('?')[0];
+    if (request.method === 'GET' && pathname === '/execution') {
+      const check = new URL(request.url, origin).searchParams.get('check') === '1' ? await checkSettlement() : '';
+      return send(200, 'text/html; charset=utf-8', executionPage(check));
+    }
     if (request.method === 'GET' && ['/agents', '/desk', '/operator-state'].includes(pathname)) {
       const query = new URL(request.url, origin).searchParams;
       if (pathname === '/desk' && query.getAll('mode').length === 1 && ['depeg', 'hims'].includes(query.get('mode')) && query.get('demo') === '1') {
@@ -280,7 +321,7 @@ const server = createServer(async (request, response) => {
       }
       const profile = await readProfile();
       if (!profile) return redirect('/wallet');
-      if (pathname === '/agents') return send(200, 'text/html; charset=utf-8', await agentSettings(profile, '', profile, query.get('edit') === 'custody'));
+      if (pathname === '/agents') return send(200, 'text/html; charset=utf-8', await agentSettings(profile, '', profile, query.get('edit')));
       if (!profile.desk) return redirect('/agents');
       if (pathname === '/desk') return await serveDesk(request, response);
       const run = deskRun && revision(profile) === revision(deskRun.profile) ? deskRun : null;
@@ -308,7 +349,7 @@ const server = createServer(async (request, response) => {
       return send(200, 'text/html; charset=utf-8', page(await readProfile() ?? {},
         request.url === '/?saved' ? 'Settings saved. You can run the agent below.' : ''));
     }
-    const assets = { '/setup.css': ['setup.css', 'text/css'], '/agents.js': ['setup-agents.js', 'text/javascript'], '/wallet.js': ['setup-wallet.js', 'text/javascript'],
+    const assets = { '/reserve-rule.mjs': ['reserve-rule.mjs', 'text/javascript'], '/setup.css': ['setup.css', 'text/css'], '/agents.js': ['setup-agents.js', 'text/javascript'], '/wallet.js': ['setup-wallet.js', 'text/javascript'],
       '/funding.js': ['setup-funding.js', 'text/javascript'],
       '/ethers.js': ['../packages/decision/node_modules/ethers/dist/ethers.min.js', 'text/javascript'],
       '/brand.svg': ['../packages/dashboard/app/icon.svg', 'image/svg+xml'],

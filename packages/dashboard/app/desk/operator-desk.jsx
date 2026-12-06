@@ -92,8 +92,9 @@ export default function OperatorDesk() {
         {desk && <form method="post" action="/desk/refresh"><input type="hidden" name="revision" value={desk.revision}/>
           <button className="lp-open" disabled={desk.pending}>{desk.pending ? 'Running agents…' : result ? 'Run agents again' : 'Run agents'}</button></form>}
       </section>}</div>
-      <footer className="hud bottom"><span className="stat">Agent reserve <b>{desk?.reserve ?? '—'} ℏ</b></span>
+      <footer className="hud bottom"><a className="stat" href="/agents?edit=reserve#reserve">Agent reserve <b>{desk?.reserve ?? '—'} ℏ</b></a>
         <span className="stat">Execution <b>Disabled</b></span>
+        <a className="setup" href="/execution">Recorded execution</a>
         {desk?.replay && <a className="setup" href={desk.replay}>Fee-adjusted replay · ${desk.fee} per exit</a>}</footer>
     </section>
     <aside className="talk"><header><b>Decision trail</b><small>Current operator run</small></header>

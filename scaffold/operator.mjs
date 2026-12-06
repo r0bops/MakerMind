@@ -1,6 +1,7 @@
 // Local entry point for a project generated with Scaffold HBAR.
 import { resolve } from 'node:path';
-import { example, isTestnetStarter, networks, readProfile, saveProfile, units } from './operator-profile.mjs';
+import { belowReserve } from './reserve-rule.mjs';
+import { example, isTestnetStarter, networks, readProfile, saveProfile } from './operator-profile.mjs';
 import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -81,7 +82,7 @@ async function run(profile, accountsOnly = false) {
       typeof proposal.reason !== 'string' || !proposal.reason.trim()) throw new Error('Return an action and a reason as nonempty strings.');
   result.proposal = { action: proposal.action, reason: proposal.reason };
   if (profile.desk) {
-    if (BigInt(agent?.balanceTinybar ?? 0) < units(profile.desk.reserveHbar, 8)) {
+    if (belowReserve(agent?.balanceTinybar ?? 0, profile.desk.reserveHbar)) {
       result.risk = { verdict: 'VETO', reason: 'Agent balance is below the configured HBAR reserve.' };
     } else if (profile.desk.riskModule) {
       try {

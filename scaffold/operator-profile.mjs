@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve } from 'node:path';
 
+import { validReserve } from './reserve-rule.mjs';
+export { units } from './reserve-rule.mjs';
+
 const profilePath = resolve('.makermind/operator.json');
 export const networks = {
   testnet: 'https://testnet.mirrornode.hedera.com',
@@ -10,11 +13,6 @@ export const networks = {
 export const example = 'scaffold/example-agent.mjs';
 
 export const defaultDesk = Object.freeze({ riskModule: '', reserveHbar: '0', replayFeeUsd: '0.012', custodyAccount: '' });
-
-export function units(value, decimals) {
-  const [integer, fraction = ''] = value.split('.');
-  return BigInt(integer + fraction.padEnd(decimals, '0'));
-}
 
 export function isTestnetStarter(profile) {
   return profile.network === 'testnet' && typeof profile.module === 'string' && resolve(profile.module) === resolve(example);
@@ -32,7 +30,7 @@ function validate(profile) {
   if (profile.desk !== undefined) {
     const { riskModule, reserveHbar, replayFeeUsd, custodyAccount } = profile.desk;
     if (typeof riskModule !== 'string') throw new Error('Enter a local Risk Officer module path or leave it blank.');
-    if (typeof reserveHbar !== 'string' || !/^\d{1,10}(?:\.\d{1,8})?$/.test(reserveHbar)) throw new Error('Enter a nonnegative HBAR reserve with at most eight decimal places.');
+    if (!validReserve(reserveHbar)) throw new Error('Enter a nonnegative HBAR reserve with at most eight decimal places.');
     if (typeof replayFeeUsd !== 'string' || !/^\d{1,6}(?:\.\d{1,6})?$/.test(replayFeeUsd)) throw new Error('Enter a nonnegative replay fee with at most six decimal places.');
     if (custodyAccount !== '' && (profile.network !== 'testnet' || !/^0\.0\.[1-9]\d{0,18}$/.test(custodyAccount))) throw new Error('Enter a numeric Hedera testnet custody account.');
   }
