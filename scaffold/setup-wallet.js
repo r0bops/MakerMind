@@ -108,3 +108,87 @@ download.addEventListener('click', () => {
 document.querySelector('#agent').addEventListener('input', () => {
   document.querySelector('#agent-status').textContent = '';
 });
+
+const importDialog = document.querySelector('#wallet-import');
+const importFile = document.querySelector('#import-file');
+const importInfo = document.querySelector('#import-info');
+const applyImport = document.querySelector('#apply-import');
+let importedWallet;
+
+document.querySelector('#import-wallet').addEventListener('click', () => importDialog.showModal());
+document.querySelector('#cancel-import').addEventListener('click', () => importDialog.close());
+
+function resetImport() {
+  importedWallet = null;
+  applyImport.disabled = true;
+  importInfo.textContent = '';
+  document.querySelector('#import-role').hidden = true;
+}
+
+importDialog.addEventListener('close', () => {
+  resetImport();
+  importFile.value = '';
+  document.querySelector('#import-as').value = 'agent';
+});
+
+importFile.addEventListener('change', async () => {
+  resetImport();
+  const file = importFile.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 1024 * 1024) throw new Error('Choose a wallet or operator JSON smaller than 1 MB.');
+    const data = JSON.parse(await file.text());
+    const { getAddress, ZeroAddress } = await import('/ethers.js');
+    if (!importDialog.open || importFile.files[0] !== file) return;
+    function evm(value) {
+      try {
+        if (/^0x[0-9a-f]{40}$/i.test(value) && getAddress(value) !== ZeroAddress) return getAddress(value);
+      } catch { /* a mixed-case address must pass the checksum */ }
+      throw new Error('The file contains an invalid wallet address.');
+    }
+    function account(value) {
+      return typeof value === 'string' && /^0\.0\.[1-9]\d{0,18}$/.test(value) ? value : evm(value);
+    }
+    if (data?.version === 3 && (data.crypto || data.Crypto)?.ciphertext && typeof data.address === 'string') {
+      const wallet = evm(data.address.startsWith('0x') ? data.address : '0x' + data.address);
+      importedWallet = { wallet };
+      document.querySelector('#import-role').hidden = false;
+      importInfo.textContent = 'Public address · ' + wallet + '\nNetwork · Hedera ' + network();
+    } else if (['testnet', 'mainnet'].includes(data?.network) && data.owner) {
+      const owner = account(data.owner);
+      const agent = data.agentAccount ? account(data.agentAccount) : '';
+      if (data.network === 'mainnet' && (!agent || agent.toLowerCase() === owner.toLowerCase()))
+        throw new Error('The mainnet profile needs a separate agent wallet.');
+      const ethereum = data.network === 'mainnet' && data.mainnet ? evm(data.mainnet.ethereumOwner) : '';
+      const alias = data.network === 'mainnet' && data.mainnet?.ownerAlias ? evm(data.mainnet.ownerAlias) : '';
+      importedWallet = { network: data.network, owner, agent, ethereum, alias };
+      importInfo.textContent = 'Hedera ' + data.network + '\nOwner · ' + owner + (agent ? '\nAgent · ' + agent : '') +
+        (ethereum ? '\nEthereum owner · ' + ethereum : '') + (alias ? '\nHedera owner alias · ' + alias : '');
+    } else {
+      throw new Error('Choose an encrypted EVM wallet JSON or a MakerMind operator.json.');
+    }
+    applyImport.disabled = false;
+  } catch (error) {
+    if (importDialog.open && importFile.files[0] === file)
+      importInfo.textContent = error instanceof SyntaxError ? 'Could not read this JSON file.' : error.message;
+  }
+});
+
+applyImport.addEventListener('click', () => {
+  if (!importedWallet) return;
+  let role = 'owner';
+  if (importedWallet.wallet) {
+    role = document.querySelector('#import-as').value;
+    document.getElementById(role).value = importedWallet.wallet;
+    if (role === 'owner') document.querySelector('#owner-alias').value = '';
+  } else {
+    document.querySelector('input[name=network][value=' + importedWallet.network + ']').checked = true;
+    updateNetworkFields();
+    for (const [id, key] of [['owner', 'owner'], ['agent', 'agent'], ['ethereum-owner', 'ethereum'], ['owner-alias', 'alias']])
+      document.getElementById(id).value = importedWallet[key];
+  }
+  importDialog.close();
+  document.querySelector(role === 'owner' ? '#wallet-status' : '#agent-status').textContent =
+    'Wallet details imported. Review the fields and choose Check wallets and continue.';
+  document.getElementById(role).focus();
+});

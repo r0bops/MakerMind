@@ -91,7 +91,10 @@ dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
 .result-page a { display: inline-block; padding-block: 12px; color: var(--mint); }
 .retry-run { padding: 0; border: 0; background: transparent; }
 .run-result p + p { margin-top: 12px; }
-#hedera-portal { color: var(--mint); font-size: 14px; padding-block: 6px; }
+.wallet-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.wallet-heading .hint { margin: 4px 0 0; }
+.control .setup-link { justify-self: start; }
+.setup-link[target="_blank"] span { color: var(--mint); font-size: 16px; }
 .sample-form { padding: 0; border: 0; background: transparent; margin-top: 14px; justify-items: start; }
 .result-page .next-example { padding: 12px 16px; border-radius: 7px; background: var(--mint); color: #0b1c12; text-decoration: none; font-weight: 600; }
 .result-page dd a { padding: 0; }
@@ -134,8 +137,34 @@ dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
 }
 .result-page:has(.agent-settings) { max-width: 960px; }
 .role-card select { font-size: 14px; }
-.entry-links { display: flex; flex-wrap: wrap; gap: 10px 24px; }
-.entry-links a { color: var(--mint); }
+.entry-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.entry-links a, .setup-link, .agent-settings .setup-link, .role-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid #36413d;
+  border-radius: 8px;
+  background: #101614;
+  color: #d6e4dc;
+  font-size: 14px;
+  font-weight: 550;
+  text-decoration: none;
+}
+.entry-links a::after, .setup-link:not([target="_blank"])::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid var(--mint);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+:is(.entry-links a, .setup-link, .role-actions button):is(:hover, :focus-visible) { background: #19251f; border-color: #709780; }
+@media (max-width: 420px) {
+  .entry-links { display: grid; }
+}
 .account-context, .reserve-preview { display: grid; gap: 6px; padding: 14px 16px; background: #141b1b; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
 .account-context span { color: var(--muted); font-size: 14px; }
 .reserve-preview { margin: 12px 0 20px; }
@@ -150,3 +179,72 @@ dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
 #mainnet-pilot { min-width: 0; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; }
 #mainnet-pilot legend { padding: 0 6px; color: var(--mint); }
 #mainnet-pilot label { display: block; margin: 12px 0 6px; font-weight: 600; }
+
+#fund-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+#fund-preview:empty { display: none; }
+#fund-authorize[hidden], #fund-check[hidden], #fund-retry[hidden], #recover-label[hidden] { display: none; }
+
+.wallet-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.wallet-actions button[type=submit] { margin: 0; }
+#import-wallet, #cancel-import { color: var(--mint); background: transparent; }
+#wallet-import select { padding: 10px; border-radius: 7px; font: inherit; color: var(--ink); background: #151820; }
+#import-info { margin: 14px 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-line; }
+.sample-form .wallet-actions { flex-wrap: nowrap; align-items: stretch; max-width: 100%; }
+@media (max-width: 360px) {
+  .sample-form .wallet-actions button { padding-inline: 8px; }
+}
+
+/* Shared navigation, disclosure, and action hierarchy for the local setup. */
+body { background: radial-gradient(ellipse at 12% 2%, #0c1412, transparent 38rem), var(--bg); min-height: 100vh; }
+header { background: #080b0d; }
+a { color: var(--mint); text-underline-offset: .22em; }
+.bar { min-height: 64px; }
+.steps { gap: 8px; margin-bottom: 20px; }
+.steps [aria-current] { background: #1e3229; padding: 5px 10px; border-radius: 5px; }
+.steps [aria-current]::before { display: none; }
+.result-page > section, form.agent-settings { box-shadow: 0 18px 48px #0003; }
+.result-page > section > h1 { margin-block: 10px 16px; }
+.result-page section > p { line-height: 1.55; }
+.result-page .setup-nav, .dialog-footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 18px; gap: 12px; }
+.dialog-footer #apply-import { background: var(--mint); color: #0b1c12; }
+dialog { box-shadow: 0 20px 64px #0009; }
+dialog::backdrop { backdrop-filter: blur(3px); }
+dialog input[type=file] { padding: 12px; }
+dialog input::file-selector-button { background: #26312e; color: var(--ink); border: 1px solid #42524a; border-radius: 4px; padding: 7px; }
+form.agent-settings { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.agent-settings .wallet-summary { margin: 0; border-block: 1px solid var(--line); padding: 12px 0; }
+.wallet-summary .account-context { margin-top: 12px; }
+.agent-settings .fund-link { justify-self: start; margin-top: 12px; }
+.role-actions, .agent-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.role-actions:not(:has(> :not([hidden]))) { display: none; }
+.agent-nav { justify-content: space-between; }
+.agent-nav .back-link::after { order: -1; transform: rotate(225deg); }
+.model-connection .endpoint-settings { margin: 12px 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px 14px; }
+.model-connection .endpoint-settings legend { padding-inline: 4px; }
+.role-grid { margin-top: 16px; align-items: start; }
+.role-card { border-top: 2px solid #6ba78b; background: #121b19; }
+.role-card.risk { border-top: 2px solid #b29970; }
+.model-connection { min-width: 0; margin: 16px 0 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
+.model-connection legend { font-size: 13px; color: var(--muted); padding-right: 8px; }
+.agent-settings .model-connection label { display: block; margin: 10px 0 5px; font-size: 14px; }
+.model-connection select { margin: 0; }
+.model-connection .destination { overflow-wrap: anywhere; }
+.model-connection .key-status { color: #b9c8bf; }
+[hidden], .agent-settings .model-connection [hidden] { display: none !important; }
+#targets { background: #12171a; padding: 18px; }
+#targets label:first-child { margin-top: 0; }
+#targets button { margin-top: 18px; }
+#fund-preview:not(:empty), .receipt-detail, #recipient { display: block; background: #111b18; border-left: 2px solid #559678; padding: 13px 16px; margin-block: 12px; line-height: 1.6; }
+.fund-owner { overflow-wrap: anywhere; color: var(--muted); }
+.entry-art { mask-image: radial-gradient(ellipse at center, black 42%, transparent 76%); }
+.proof-steps { list-style-position: inside; padding-left: 0; }
+.proof-steps li::marker { color: var(--mint); font-family: ui-monospace, monospace; }
+@media (max-width: 560px) {
+  .bar { min-height: 54px; }
+  .steps { margin-bottom: 12px; }
+  .result-page { padding-inline: 14px; }
+  .result-page > section, form.agent-settings { padding: 20px 16px; }
+  .agent-settings select { font-size: 16px; }
+  .result-page dl { grid-template-columns: 1fr; gap: 4px; }
+  .result-page dd { margin-bottom: 10px; }
+}

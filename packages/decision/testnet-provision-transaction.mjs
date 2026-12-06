@@ -26,7 +26,7 @@ function persist(path, record) {
 
 export async function sendProvisionTransaction(client, path, tx, {
   historical = historicalProvisionReceipt, submit = (client, tx) => tx.execute(client),
-  getReceipt = receipt, now = Date.now,
+  getReceipt = receipt, now = Date.now, journalKind = 'hedera-testnet-provision',
 } = {}) {
   const payer = client.operatorAccountId.toString();
   const saved = readJournal(path);
@@ -35,14 +35,14 @@ export async function sendProvisionTransaction(client, path, tx, {
   if (saved === undefined) {
     tx.freezeWith(client);
     txId = tx.transactionId.toString();
-    persist(path, { kind: 'hedera-testnet-provision', txId, nodes: tx.nodeAccountIds.map(String), digest: digest(tx) });
+    persist(path, { kind: journalKind, txId, nodes: tx.nodeAccountIds.map(String), digest: digest(tx) });
   } else {
     const legacy = typeof saved === 'string';
     txId = legacy ? saved : saved?.txId;
     const id = TransactionId.fromString(txId);
     if (id.accountId.toString() !== payer || id.scheduled || id.nonce) throw new Error('Unexpected provisioning transaction ID');
     if (!legacy) {
-      if (saved.kind !== 'hedera-testnet-provision') throw new Error('Invalid provisioning journal');
+      if (saved.kind !== journalKind) throw new Error('Invalid provisioning journal');
       tx.setTransactionId(id).setNodeAccountIds(saved.nodes.map(node => AccountId.fromString(node))).freezeWith(client);
       if (digest(tx) !== saved.digest) throw new Error('Provisioning terms differ from the journal');
     }

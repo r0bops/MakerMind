@@ -1,6 +1,6 @@
 import { isHexString, toQuantity } from 'ethers';
 
-export async function ethereumMainnetRpc(method, params) {
+export async function ethereumMainnetRpc(method, params, { allowPending = false } = {}) {
   const endpoint = process.env.MAKERMIND_ETHEREUM_RPC_URL || 'https://ethereum-rpc.publicnode.com';
   const response = await fetch(endpoint, {
     method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000),
@@ -8,7 +8,7 @@ export async function ethereumMainnetRpc(method, params) {
   });
   if (!response.ok) throw new Error('Ethereum mainnet RPC returned HTTP ' + response.status);
   const body = await response.json();
-  if (body.error || body.result == null) throw new Error('Ethereum mainnet RPC could not read ' + method);
+  if (body.error || (body.result == null && !(allowPending && body.result === null))) throw new Error('Ethereum mainnet RPC could not read ' + method);
   return body.result;
 }
 
