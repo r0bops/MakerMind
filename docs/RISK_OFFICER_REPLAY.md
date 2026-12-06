@@ -14,3 +14,11 @@ The rules chose to sell in both windows. The Officer vetoed both recommendations
 ```sh
 node packages/decision/risk-officer-replay.mjs
 ```
+
+The desk’s USDC depeg and HIMS replay views include **Compare replay outcomes**. Each compares the same 10,000 USD initial portfolio against holding, a fixed-range LP and a rule-based LP. The maximum drawdown uses every minute’s mark before chart downsampling. Network and swap costs use the settings in each replay. Data purchases and unobserved execution costs are excluded. The separate March 15–16 inventory hedge comparison uses its own starting balance and includes the case without the Risk Officer.
+
+Regenerate the displayed outputs from the tracked candle files and held-out Kraken trades:
+
+```sh
+node packages/decision/historical-backtest.mjs data --series | node packages/dashboard/scripts/build-backtests.mjs
+```

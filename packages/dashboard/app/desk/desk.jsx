@@ -280,6 +280,7 @@ function useBacktest(mode, replayRevision) {
   const nextIndex = nextEvent ? run.series.findIndex(row => row[0] >= Date.parse(nextEvent.at)) : -1;
   const result = run.strategies;
   return {
+    strategies: result, riskHoldout: run.riskHoldout,
     reviewInput: { scenario: mode, asset: mode === 'depeg' ? 'USDC' : 'HIMS', action: proposal?.analyst.terms.type.toLowerCase() ?? 'keep',
       status: proposal?.risk.verdict === 'VETO' ? 'vetoed' : fill ? 'filled' : proposal ? 'approved' : 'waiting',
       step: index, time: now, price: point[2], value, hold: point[3], targetBps: proposal?.analyst.terms.reduceBps ?? proposal?.analyst.terms.targetBaseBps },
@@ -521,6 +522,18 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
       messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send ?? (() => {})}
       placeholder={view.verified ? 'pause · resume · refresh' : 'play · pause · 2×'}>
       {mode !== 'live' && back.ready && <div className="replay-agents">
+        <details className="replay-comparison"><summary>Compare replay outcomes</summary>
+          <p>Same starting inventory, price window and cutoff. All values are modeled in USD. Drawdown is measured from each portfolio’s running peak at one-minute marks.</p>
+          <div className="comparison-scroll" role="region" aria-label="Replay results" tabIndex={0}><table>
+            <thead><tr>{['Strategy', 'Final USD', 'Max drawdown', 'Fees earned', 'Network cost', 'Swap cost'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+            <tbody>{Object.entries({ makerMind: 'MakerMind', hold: 'Hold tokens', static: 'Fixed-range LP', rule: 'Rule-based LP' }).map(([id, label]) => {
+              const row = back.strategies[id];
+              return <tr key={id}><th scope="row">{label}</th><td>{money(row.final.value, 2)}</td><td>{row.maxDrawdownPct.toFixed(2) + '%'}</td>
+                <td>{money(row.feeIncome, 2)}</td><td>{money(row.networkCost, 2)}</td><td>{money(row.swapCost, 2)}</td></tr>;
+            })}</tbody></table></div>
+          <p>Swap cost models execution loss. Data purchases are excluded. Fees and fills use the recorded pool observations and modeled liquidity share.</p>
+          {back.riskHoldout && <p><strong>Held-out hedge · March 15–16, 2023.</strong> On the same stablecoin inventory and prices, the rules proposed a sale and finished at {money(back.riskHoldout.values.rules, 2)}. The Risk Officer held because the smaller stress move did not cover costs, finishing at {money(back.riskHoldout.values.riskOfficer, 2)}. This separate hedge replay starts with about $56.</p>}
+        </details>
         <b>Agent decisions · recorded replay</b>
         {['Analyst', 'Quant', 'Risk Officer', 'Executor'].map(role => <p key={role}><strong>{role}</strong> · {back.latest[role] ?? 'No event yet at this time.'}</p>)}
         {!scaffoldReplay && back.nextIndex >= 0 && <button type="button" onClick={() => back.setIndex(back.nextIndex)}>Next agent decision</button>}

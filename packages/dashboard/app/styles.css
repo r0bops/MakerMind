@@ -1133,3 +1133,11 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 
 .worker-identity { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 14px; font-size: 12px; }
 .worker-identity a { color: var(--worker-accent); }
+
+.replay-agents .replay-comparison { min-width: 0; padding: 8px 0; }
+.replay-comparison summary { cursor: pointer; font-weight: 600; }
+.replay-comparison p { margin: 8px 0; }
+.replay-comparison .comparison-scroll { max-width: 100%; overflow-x: auto; }
+.replay-comparison table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.replay-comparison th, .replay-comparison td { padding: 5px 6px; text-align: right; }
+.replay-comparison th:first-child { text-align: left; }
