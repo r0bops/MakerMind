@@ -12,7 +12,7 @@ export default function Home() {
     <header><PoweredByHedera /></header>
     <section>
       <Logo size={40} />
-      <p className="line">Plug-and-play Multi-agent <span>market making desk</span> with custom goals and controls for independent LPs and bootstrapped DeFi protocols.</p>
+      <p className="line">Plug-and-play Multi-agent <span>market making desk</span> with custom goals and controls for <span className="last">independent LPs and bootstrapped DeFi protocols.</span></p>
       <div className="reach"><Row label="Venues" items={VENUES} /><Row label="Chains" items={CHAINS} /></div>
       <nav><a className="primary" href="/onboard">Create your desk</a><TemplateSetup /></nav>
     </section>

@@ -1,7 +1,8 @@
 // Opens a real SaucerSwap V2 position from the owner's own wallet, in the mNVDA / mUSD pool on Hedera testnet.
-import { Contract, Interface } from 'ethers';
+import { Contract, Interface, JsonRpcProvider } from 'ethers';
 import { CAPITAL_TOKEN, hederaAddress } from '../../decision/desk-capital.mjs';
-import { testnet } from './judge-wallet';
+
+const testnet = () => new JsonRpcProvider('https://testnet.hashio.io/api', 296, { staticNetwork: true });
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const { pool } = CAPITAL_TOKEN;
@@ -17,7 +18,12 @@ export const positionLink = (serial) => `https://hashscan.io/testnet/token/${poo
 async function send(signer, tx, fallbackGas) {
   let gasLimit = fallbackGas;
   try { gasLimit = (await signer.estimateGas(tx)) * 13n / 10n; } catch { /* Keep the fallback. */ }
-  const sent = await signer.sendTransaction({ ...tx, gasLimit });
+  // A wallet funded a moment ago can take a few seconds to be known to the relay.
+  let sent = null;
+  for (let attempt = 0; !sent; attempt += 1) {
+    try { sent = await signer.sendTransaction({ ...tx, gasLimit }); }
+    catch (error) { if (attempt >= 8 || !/resource not found/i.test(JSON.stringify(error.error ?? error.message))) throw error; await new Promise((resolve) => setTimeout(resolve, 2500)); }
+  }
   const receipt = await sent.wait(1, 120_000);
   if (receipt?.status !== 1) throw new Error('A transaction did not confirm on Hedera.');
   return receipt.hash;
@@ -66,7 +72,6 @@ const v3Manager = new Interface(['function mint((address token0,address token1,u
 
 /** Opens a Uniswap v3 position on Ethereum Sepolia from the same wallet. `dollars` and `asset` are whole-token amounts. */
 export async function openUniswapPosition(wallet, { dollars, asset, halfWidth = 0.03 }, onStep = () => {}) {
-  const { JsonRpcProvider } = await import('ethers');
   const provider = new JsonRpcProvider(sepolia.rpc, sepolia.chainId, { staticNetwork: true });
   try {
     const signer = wallet.connect(provider);

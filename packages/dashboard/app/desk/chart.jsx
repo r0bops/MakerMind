@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Info } from '../brand';
 
 // Two charts for the desk. Both say in words what they show.
-const W = 560, H = 150, LEFT = 8, RIGHT = 74, TOP = 18, BOTTOM = 22;
+const W = 560, BASE_H = 150, H = BASE_H, LEFT = 8, RIGHT = 74, TOP = 18, BOTTOM = 22;
 const UP = '#3ddc97', DOWN = '#f26d85';
 const plotRight = W - RIGHT;
 
@@ -24,7 +24,8 @@ function toCandles(points, bucketMs, [from, to]) {
   return { first, count: last - first, list: [...candles.values()].filter(({ slot }) => slot >= first && slot < last && (slot + 1) * bucketMs <= lastTime) };
 }
 
-export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain, ranges, markers = [], digits = 2, last, scenario, timeLabel }) {
+export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain, ranges, markers = [], digits = 2, last, scenario, timeLabel, height }) {
+  const H = height ?? BASE_H;
   const { first, count, list } = toCandles(points, bucketMs, domain);
   const active = ranges.filter((range) => range.active);
   const values = (yDomain ?? list.flatMap(({ high, low }) => [high, low]).concat(last ?? [])).concat(active.flatMap(({ lower, upper }) => [lower, upper]));
@@ -88,7 +89,8 @@ export function PriceChart({ title, subtitle, points, bucketMs, domain, yDomain,
 // The same position seen as an option on volatility: income per hour at each level of volatility.
 // Fees are fixed; the expected loss grows with the square of volatility. Below break-even the
 // position earns, above it the position pays.
-function VolatilityPayoff({ fees, loss, hourlyVol, breakEven }) {
+function VolatilityPayoff({ fees, loss, hourlyVol, breakEven, height }) {
+  const H = height ?? BASE_H;
   const k = hourlyVol > 0 ? loss / hourlyVol ** 2 : 0;
   const top = Math.max(0.03, breakEven * 2.4, hourlyVol * 1.25), right = W - 60;
   const net = (vol) => fees - k * vol ** 2;
@@ -111,7 +113,8 @@ function VolatilityPayoff({ fees, loss, hourlyVol, breakEven }) {
   </svg>;
 }
 
-export function PayoffChart({ curve, price, lower, upper, breakEven, hourlyVol, fees = 0, loss = 0 }) {
+export function PayoffChart({ curve, price, lower, upper, breakEven, hourlyVol, fees = 0, loss = 0, height }) {
+  const H = height ?? BASE_H;
   const [against, setAgainst] = useState('price');
   const xs = [curve[0].price, curve.at(-1).price];
   const values = curve.flatMap((row) => [row.desk, row.hold]);
@@ -130,7 +133,7 @@ export function PayoffChart({ curve, price, lower, upper, breakEven, hourlyVol, 
       <span className="toggle"><button type="button" className={against === 'price' ? 'on' : ''} onClick={(event) => { event.stopPropagation(); setAgainst('price'); }}>Price</button>
         <button type="button" className={against === 'vol' ? 'on' : ''} onClick={(event) => { event.stopPropagation(); setAgainst('vol'); }}>Volatility</button></span>
       <em className={paying ? 'good' : 'bad'}>{paying ? 'Earning' : 'Losing'}</em></figcaption>
-    {against === 'vol' ? <><VolatilityPayoff fees={fees} loss={loss} hourlyVol={hourlyVol} breakEven={breakEven} />
+    {against === 'vol' ? <><VolatilityPayoff fees={fees} loss={loss} hourlyVol={hourlyVol} breakEven={breakEven} height={height} />
       <p className="key"><span><i style={{ background: '#3ddc97' }} />earns</span><span><i style={{ background: '#f26d85' }} />pays</span></p></> : <>
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Payoff of the liquidity position against holding">
       {[0, 0.5, 1].map((step) => { const value = low + (high - low) * step; return <g key={step}><line x1={LEFT} x2={right} y1={y(value)} y2={y(value)} className="grid" />
