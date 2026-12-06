@@ -1,5 +1,7 @@
-import { DECISION_MODELS, decisionQuestions, queryDecisionModel } from '../packages/decision/decision-models.mjs';
+import { decisionQuestions, queryDecisionModel } from '../packages/decision/decision-models.mjs';
 import { deriveRiskVerdict, queryRiskOfficer, riskOfficerQuestions } from '../packages/decision/risk-officer-review.mjs';
+import { queryDirectBenchmarkModel, queryDirectBenchmarkRisk } from '../packages/decision/direct-benchmark-models.mjs';
+import { findModel, providerKeys } from './model-providers.mjs';
 import { propose as checkPosition } from './example-agent.mjs';
 
 function evidence({ network, owner, agent, desk }) {
@@ -13,12 +15,16 @@ export async function propose(context) {
     { id: 'ESCALATE', description: 'Request operator review of the account or position data.' },
   ]);
   questions.decision.instructions = 'Review this read-only LP setup. Choose HOLD for observation or ESCALATE when an operator should investigate. No executable price quote is provided.';
+  const model = findModel(context.desk.analystModel ?? 'jev');
   try {
-    const vote = await queryDecisionModel({ model: DECISION_MODELS.find(model => model.id === 'jev'),
-      apiKey: process.env.OPENCODE_API_KEY, questions, state: JSON.stringify({ ...evidence(context), positionCheck: check.reason }) });
+    const key = (await providerKeys())[model.provider];
+    const state = JSON.stringify({ ...evidence(context), positionCheck: check.reason });
+    const vote = model.provider === 'opencode'
+      ? await queryDecisionModel({ model, apiKey: key, questions, state })
+      : await queryDirectBenchmarkModel({ model, key, questions, state, workspace: process.env.ANTHROPIC_WORKSPACE_ID });
     return { action: vote.choice, reason: vote.label + ' selected ' + vote.choice + '. ' + check.reason };
   } catch {
-    return { action: 'ESCALATE', reason: 'Jev did not return a valid decision. Check the project’s OPENCODE_API_KEY and provider status.' };
+    return { action: 'ESCALATE', reason: (model?.label ?? 'The selected model') + ' could not return a valid decision. Check the provider key and model access.' };
   }
 }
 
@@ -27,11 +33,16 @@ export async function review(context) {
   const questions = riskOfficerQuestions(state);
   questions.evidence_match.instructions = 'Does the public account and custody evidence support this exact advisory proposal?';
   questions.execution_safe.instructions = 'Is this proposed read-only response appropriate under the configured balance reserve? No trade is authorized.';
+  const model = findModel(context.desk.riskModel ?? 'gemini');
   try {
-    const answer = await queryRiskOfficer({ state: JSON.stringify(state), questions, apiKey: process.env.OPENCODE_API_KEY });
+    const key = (await providerKeys())[model.provider];
+    const input = JSON.stringify(state);
+    const answer = model.provider === 'opencode'
+      ? await queryRiskOfficer({ model, state: input, questions, apiKey: key })
+      : await queryDirectBenchmarkRisk({ model, state: input, questions, key, workspace: process.env.ANTHROPIC_WORKSPACE_ID });
     const { status, reason } = deriveRiskVerdict({ state, answer });
     return { verdict: status === 'APPROVE' ? 'PASS' : status, reason };
   } catch {
-    return { verdict: 'ESCALATE', reason: 'Gemini did not return a valid review. Check the project’s OPENCODE_API_KEY and provider status.' };
+    return { verdict: 'ESCALATE', reason: (model?.label ?? 'The selected model') + ' could not return a valid review. Check the provider key and model access.' };
   }
 }

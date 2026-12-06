@@ -22,7 +22,7 @@ export async function propose({ owner, agent, network, desk: settings }) {
     if (position && (position.deleted !== false || position.token_id !== desk.position.nft ||
       position.account_id !== holder || !Number.isSafeInteger(position.serial_number))) throw new Error('Unverified NFT');
   } catch {
-    return { action: 'HOLD', reason: 'Both accounts are active. The SaucerSwap position lookup was unavailable, so the starter could not verify an LP position.' };
+    return { action: 'ESCALATE', reason: 'Both accounts are active. The SaucerSwap position lookup was unavailable, so the starter could not verify an LP position.' };
   }
   return {
     action: 'HOLD',

@@ -2,7 +2,9 @@ import { fork } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { defaultDesk, example, readProfile, saveProfile, units } from './operator-profile.mjs';
+import { defaultDesk, example, prepareProfile, readProfile, saveProfile, units, writePreparedProfile } from './operator-profile.mjs';
+
+import { findModel, models, providerKeys, providers, saveProviderKeys, validKey } from './model-providers.mjs';
 
 const port = Number(process.env.MAKERMIND_SETUP_PORT || 4186);
 const host = '127.0.0.1:' + port;
@@ -25,20 +27,38 @@ function sampleButton() {
 
 const modelModule = 'scaffold/model-agents.mjs';
 const revision = profile => createHash('sha256').update(JSON.stringify(profile)).digest('hex');
-function agentSettings(profile, error = '', submitted = profile) {
+function modelOptions(selected, local, localLabel) {
+  const option = (id, label) => '<option value="' + escape(id) + '"' + (selected === id ? ' selected' : '') + '>' + escape(label) + '</option>';
+  const groups = Object.entries(providers).map(([id, provider]) =>
+    '<optgroup label="' + provider.label + '">' + models.filter(model => model.provider === id)
+      .map(model => option(model.id, model.label)).join('') + '</optgroup>');
+  return '<optgroup label="Built-in · no API key">' + option(local, localLabel) + '</optgroup>' +
+    groups.join('') + '<optgroup label="Your code">' + option('custom', 'Custom module') + '</optgroup>';
+}
+
+async function agentSettings(profile, error = '', submitted = profile) {
   const desk = submitted.desk ?? defaultDesk;
   const analystCustom = ![example, modelModule].includes(submitted.module);
   const riskCustom = Boolean(desk.riskModule && desk.riskModule !== modelModule);
+  const analyst = submitted.module === modelModule ? desk.analystModel ?? 'jev' : analystCustom ? 'custom' : 'starter';
+  const risk = desk.riskModule === modelModule ? desk.riskModel ?? 'gemini' : riskCustom ? 'custom' : 'rules';
+  const existing = await providerKeys();
+  const fields = Object.entries(providers).map(([id, { label }]) =>
+    '<label for="key-' + id + '">' + label + ' API key</label><small>' +
+    (existing[id] ? 'Key configured. Leave blank to keep it.' : 'No key configured.') + '</small>' +
+    '<input id="key-' + id + '" name="key-' + id + '" type="password" autocomplete="new-password" maxlength="2048" spellcheck="false">').join('');
   return documentStart('Configure agents') + `<main class="result-page"><form method="post" action="/agents" class="agent-settings">
   <p class="notice">Wallet → Agents → Desk · Hedera ${escape(profile.network)}</p>
   <h1>Configure agents</h1><p class="hint">Choose the logic and data for your local, read-only desk.</p>
   <dl><dt>Owner wallet</dt><dd>${escape(profile.owner)}</dd><dt>Agent wallet</dt><dd>${escape(profile.agentAccount || 'Read-only starter')}</dd></dl>
   <input type="hidden" name="revision" value="${revision(profile)}">
   <label for="analyst">Analyst</label><select id="analyst" name="analyst">
-  <option value="starter">Starter position check</option><option value="model" ${submitted.module === modelModule ? 'selected' : ''}>Jev · OpenCode Go</option><option value="custom" ${analystCustom ? 'selected' : ''}>Custom module</option></select>
+  ${modelOptions(analyst, 'starter', 'Rule-based position check')}</select>
   <label for="risk">Risk Officer</label><select id="risk" name="reviewer">
-  <option value="rules">Built-in owner review policy</option><option value="model" ${desk.riskModule === modelModule ? 'selected' : ''}>Gemini · OpenCode Go</option><option value="custom" ${riskCustom ? 'selected' : ''}>Custom module</option></select>
-  <small>Model selections call OpenCode on save using OPENCODE_API_KEY from your project’s .env. Local defaults work without a key.</small>
+  ${modelOptions(risk, 'rules', 'Rule-based reserve and owner review')}</select>
+  <small>Both built-in agents run without a key. An LLM selection sends the public desk context to its provider when you save.</small>
+  <details ${error && error.includes('key') ? 'open' : ''}><summary>Provider API keys</summary>
+  <small>Enter a key once for both roles. Keys are saved on this computer with owner-only file permissions.</small>${fields}</details>
   <details ${analystCustom || riskCustom ? 'open' : ''}><summary>Custom module paths</summary>
   <label for="analyst-file">Analyst file · exports propose(context)</label><input id="analyst-file" name="module" value="${escape(analystCustom ? submitted.module : '')}">
   <label for="risk-file">Risk file · exports review(context)</label><input id="risk-file" name="riskModule" value="${escape(riskCustom ? desk.riskModule : '')}"></details>
@@ -109,10 +129,11 @@ let saving = false;
 function startRecommendation(profile, id = randomUUID(), sample = false, accountsOnly = false) {
   const run = { id, profile, sample, accountsOnly, pending: true };
   latestRun = run;
+  const timeout = !accountsOnly && (profile.module === modelModule || profile.desk?.riskModule === modelModule) ? 100000 : 60000;
   try {
     const child = fork(new URL('./operator.mjs', import.meta.url), [accountsOnly ? 'check-profile' : 'run-profile', JSON.stringify(profile)], {
       execArgv: ['--env-file-if-exists=.env'], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-      timeout: 60000, killSignal: 'SIGKILL',
+      timeout, killSignal: 'SIGKILL',
     });
     child.once('message', message => {
       if (message?.result && (run.accountsOnly || message.result.proposal)) run.result = message.result;
@@ -125,7 +146,7 @@ function startRecommendation(profile, id = randomUUID(), sample = false, account
     child.once('error', () => { run.error = 'Could not start the agent process.'; run.pending = false; });
     child.once('exit', (_code, signal) => {
       if (!run.pending) return;
-      run.error = signal === 'SIGKILL' ? 'The agent exceeded the 60-second limit.' : 'The agent exited before returning a recommendation.';
+      run.error = signal === 'SIGKILL' ? 'The agent exceeded the ' + timeout / 1000 + '-second limit.' : 'The agent exited before returning a recommendation.';
       run.pending = false;
     });
   } catch {
@@ -193,7 +214,7 @@ ${result ? '<dt>Owner balance</dt><dd>' + escape(formatHbar(result.ownerBalanceT
 ${result?.agentBalanceTinybar != null ? '<dt>Agent balance</dt><dd>' + escape(formatHbar(result.agentBalanceTinybar)) + ' ℏ · <a href="https://hashscan.io/' + escape(profile.network) + '/account/' + escape(result.agent) + '" target="_blank" rel="noreferrer">Verify account ↗</a></dd>' : ''}</dl>
 ${result && !result.agent && profile.agentAccount ? '<details><summary>Optional testnet funding</summary><a href="https://portal.hedera.com/faucet?address=' + encodeURIComponent(profile.agentAccount) + '" target="_blank" rel="noreferrer">Open Hedera faucet with agent address ↗</a></details>' : ''}
 ${run.accountsOnly && result ? '<p><a class="next-example" href="/agents">Configure agents →</a></p>' : ''}
-${personal ? '<dl><dt>Analyst module</dt><dd>' + escape(profile.module) + '</dd><dt>Risk policy</dt><dd>' + escape(profile.desk.riskModule || 'Built-in owner review') + '</dd><dt>HBAR reserve</dt><dd>' + escape(profile.desk.reserveHbar) + ' ℏ</dd><dt>Executor</dt><dd>Disabled · read-only desk</dd></dl><a href="/agents">Edit agents and settings</a>' : ''}
+${personal ? '<dl><dt>Analyst</dt><dd>' + escape(profile.module === modelModule ? findModel(profile.desk.analystModel ?? 'jev')?.label : profile.module) + '</dd><dt>Risk policy</dt><dd>' + escape(profile.desk.riskModule === modelModule ? findModel(profile.desk.riskModel ?? 'gemini')?.label : profile.desk.riskModule || 'Built-in owner review') + '</dd><dt>HBAR reserve</dt><dd>' + escape(profile.desk.reserveHbar) + ' ℏ</dd><dt>Executor</dt><dd>Disabled · read-only desk</dd></dl><a href="/agents">Edit agents and settings</a>' : ''}
 ${result && !run.accountsOnly ? '<p><a class="next-example" href="/runs/' + run.id + '/replay">Run LP decision replay →</a></p><small>Explore the March 2023 USDC depeg with simulated liquidity.</small>' : ''}
 <a href="/">${run.error ? 'Review setup and retry' : 'Back to setup'}</a></section></main></body></html>`;
 }
@@ -210,7 +231,7 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && ['/agents', '/desk'].includes(request.url)) {
       const profile = await readProfile();
       if (!profile) return redirect('/');
-      if (request.url === '/agents') return send(200, 'text/html; charset=utf-8', agentSettings(profile));
+      if (request.url === '/agents') return send(200, 'text/html; charset=utf-8', await agentSettings(profile));
       if (!deskRun || revision(profile) !== revision(deskRun.profile)) return redirect('/agents');
       return send(200, 'text/html; charset=utf-8', recommendationPage(deskRun));
     }
@@ -264,7 +285,7 @@ const server = createServer(async (request, response) => {
     let size = 0;
     for await (const chunk of request) {
       size += chunk.length;
-      if (size > 8192) return send(413, 'text/plain', 'Form exceeds the size limit.');
+      if (size > 32768) return send(413, 'text/plain', 'Form exceeds the size limit.');
       chunks.push(chunk);
     }
     const form = new URLSearchParams(Buffer.concat(chunks).toString());
@@ -274,16 +295,35 @@ const server = createServer(async (request, response) => {
       const previous = await readProfile();
       if (request.url === '/agents') {
         if (!previous) return redirect('/');
-        if (form.get('revision') !== revision(previous)) return send(409, 'text/html; charset=utf-8', agentSettings(previous, 'Wallet or settings changed. Review this profile before saving.'));
+        if (form.get('revision') !== revision(previous)) return send(409, 'text/html; charset=utf-8', await agentSettings(previous, 'Wallet or settings changed. Review this profile before saving.'));
         const desk = Object.fromEntries(Object.keys(defaultDesk).map(key => [key, (form.get(key) ?? '').trim()]));
-        const analyst = form.get('analyst'), reviewer = form.get('reviewer');
-        if (!['starter', 'model', 'custom'].includes(analyst) || !['rules', 'model', 'custom'].includes(reviewer) ||
-            (reviewer === 'custom' && !desk.riskModule)) return send(400, 'text/html; charset=utf-8', agentSettings(previous, 'Choose both roles and provide a file for each custom module.'));
-        desk.riskModule = reviewer === 'custom' ? desk.riskModule : reviewer === 'model' ? modelModule : '';
-        const module = analyst === 'custom' ? (form.get('module') ?? '').trim() : analyst === 'model' ? modelModule : example;
+        const analyst = form.get('analyst') === 'model' ? 'jev' : form.get('analyst');
+        const reviewer = form.get('reviewer') === 'model' ? 'gemini' : form.get('reviewer');
+        const analystModel = findModel(analyst);
+        const riskModel = findModel(reviewer);
+        if ((!analystModel && !['starter', 'custom'].includes(analyst)) ||
+            (!riskModel && !['rules', 'custom'].includes(reviewer)) ||
+            (reviewer === 'custom' && !desk.riskModule)) {
+          return send(400, 'text/html; charset=utf-8', await agentSettings(previous, 'Choose both roles and provide a file for each custom module.'));
+        }
+        desk.riskModule = riskModel ? modelModule : reviewer === 'custom' ? desk.riskModule : '';
+        if (analystModel) desk.analystModel = analyst;
+        if (riskModel) desk.riskModel = reviewer;
+        const module = analystModel ? modelModule : analyst === 'custom' ? (form.get('module') ?? '').trim() : example;
         const profile = { ...previous, module, desk };
-        try { await saveProfile(profile); } catch (error) {
-          return send(400, 'text/html; charset=utf-8', agentSettings(previous,
+        const updates = Object.keys(providers).map(id => [id, (form.get('key-' + id) ?? '').trim()]).filter(([, key]) => key);
+        const existing = { ...await providerKeys(), ...Object.fromEntries(updates) };
+        const missing = [analystModel, riskModel].find(model => model && !existing[model.provider]);
+        if (missing || updates.some(([, key]) => !validKey(key))) {
+          const message = missing ? 'Add the ' + providers[missing.provider].label + ' API key or select a built-in agent.' : 'Enter a valid single-line API key.';
+          return send(400, 'text/html; charset=utf-8', await agentSettings(previous, message, profile));
+        }
+        try {
+          await prepareProfile(profile);
+          await saveProviderKeys(updates);
+          await writePreparedProfile(profile);
+        } catch (error) {
+          return send(400, 'text/html; charset=utf-8', await agentSettings(previous,
             error.code === 'ENOENT' ? 'Check the path to the Analyst and Risk Officer files.' : error.message, profile));
         }
         deskRun = startRecommendation(profile);

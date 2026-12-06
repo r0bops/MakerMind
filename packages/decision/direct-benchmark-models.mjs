@@ -6,17 +6,21 @@ export const DIRECT_ENDPOINTS = Object.freeze({
   anthropic: 'https://api.anthropic.com/v1/messages',
 });
 
+export function directModels(env = process.env) {
+  return [
+    { id: 'openai-luna', label: 'GPT-6 Luna (OpenAI)', model: 'gpt-6-luna', provider: 'openai' },
+    { id: 'claude-haiku', label: 'Claude Haiku', model: env.MAKERMIND_CLAUDE_HAIKU ?? 'claude-haiku-5-5', provider: 'anthropic' },
+    { id: 'claude-sonnet', label: 'Claude Sonnet', model: env.MAKERMIND_CLAUDE_SONNET ?? 'claude-sonnet-5-5', provider: 'anthropic' },
+  ];
+}
+
 export function directBenchmarkConfig() {
   let file = {};
   try { file = parseEnv(readFileSync(new URL('../../.env', import.meta.url), 'utf8')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   const env = { ...file, ...process.env };
   return {
-    models: [
-      { id: 'openai-luna', label: 'GPT-6 Luna (OpenAI)', model: 'gpt-6-luna', provider: 'openai' },
-      { id: 'claude-haiku', label: 'Claude Haiku', model: env.MAKERMIND_CLAUDE_HAIKU ?? 'claude-haiku-5-5', provider: 'anthropic' },
-      { id: 'claude-sonnet', label: 'Claude Sonnet', model: env.MAKERMIND_CLAUDE_SONNET ?? 'claude-sonnet-5-5', provider: 'anthropic' },
-    ],
+    models: directModels(env),
     keys: { openai: env.OPENAI_API_KEY, anthropic: env.ANTHROPIC_API_KEY },
     workspace: env.ANTHROPIC_WORKSPACE_ID,
   };

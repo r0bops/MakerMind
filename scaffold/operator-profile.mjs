@@ -48,7 +48,7 @@ export async function readProfile() {
   }
 }
 
-export async function saveProfile(profile) {
+export async function prepareProfile(profile) {
   validate(profile);
   const entry = resolve(profile.module);
   if (!(await stat(entry)).isFile()) throw new Error('The agent module must be a file.');
@@ -58,6 +58,9 @@ export async function saveProfile(profile) {
     profile.desk.riskModule = relative(process.cwd(), reviewer);
   }
   profile.module = relative(process.cwd(), entry);
+}
+
+export async function writePreparedProfile(profile) {
   await mkdir(dirname(profilePath), { recursive: true, mode: 0o700 });
   const temp = profilePath + '.' + randomUUID();
   try {
@@ -66,4 +69,9 @@ export async function saveProfile(profile) {
   } finally {
     await rm(temp, { force: true });
   }
+}
+
+export async function saveProfile(profile) {
+  await prepareProfile(profile);
+  await writePreparedProfile(profile);
 }
