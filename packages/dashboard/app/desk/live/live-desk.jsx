@@ -13,18 +13,18 @@ import { ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, half
 // The on-chain code and the wallet are loaded only when the desk has a real position to act on.
 const chain = () => import('../../../lib/desk-actions');
 
-const AGENTS = [
+export const AGENTS = [
   { id: 'Analyst', label: 'Analyst', role: 'market and data', tone: 'analyst' },
   { id: 'Quant', label: 'Quant', role: 'scores actions', tone: 'quant' },
   { id: 'Risk Officer', label: 'Risk Officer', role: 'guardrail, veto', tone: 'risk' },
   { id: 'Owner', label: 'You', role: 'owner', tone: 'owner' },
   { id: 'Executor', label: 'Executor', role: 'moves capital', tone: 'executor' },
 ];
-const TONE = Object.fromEntries(AGENTS.map(({ id, tone }) => [id, tone]));
-const money = (value, digits = 0) => value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-const pct = (value, digits = 1) => `${(value * 100).toFixed(digits)}%`;
+export const TONE = Object.fromEntries(AGENTS.map(({ id, tone }) => [id, tone]));
+export const money = (value, digits = 0) => value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const pct = (value, digits = 1) => `${(value * 100).toFixed(digits)}%`;
 const clock = (at) => new Date(at).toISOString().slice(11, 19);
-const REPORT = { from: 'Executor', to: 'all', kind: 'info', label: 'SETTLED' };
+export const REPORT = { from: 'Executor', to: 'all', kind: 'info', label: 'SETTLED' };
 const STEP_MS = 2100, PASS_MS = 6000;
 const BIG_TRADE = -0.025;  // how far a large sell moves the pool price in the big-trade scenario
 const FORECAST = 0.03;   // the hourly volatility the quant model agent predicts when the forecast is injected
@@ -102,7 +102,14 @@ function summarise(story) {
   };
 }
 
-function Chat({ messages, chips, onSend, placeholder }) {
+// Live desk and the two recorded events, as one switch at the top of the desk.
+export const MODES = { live: 'Live', depeg: 'USDC depeg', hims: 'HIMS squeeze' };
+export function Modes({ mode }) {
+  return <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, label]) => <a key={id} href={id === 'live' ? '/desk/live' : `/desk/live?mode=${id}`} className={mode === id ? 'on' : ''} aria-current={mode === id ? 'page' : undefined}>
+    {id === 'live' && <i className="livedot" aria-hidden="true" />}{label}</a>)}</nav>;
+}
+
+export function Chat({ messages, chips, onSend, placeholder }) {
   const [text, setText] = useState('');
   const box = useRef(null);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [messages.length]);
@@ -402,14 +409,14 @@ function useLive(assetId) {
   };
 }
 
-function Report({ report, onClose }) {
+export function Report({ report, onClose }) {
   const deployed = (desk) => desk.venues.reduce((sum, venue) => sum + positionValue(venue.position, desk.price), 0);
   const loss = (desk) => economics(desk, report.forecast).lvr;
   const facts = report.facts ?? [['Liquidity in the pools', <>{money(deployed(report.before))} → <b>{money(deployed(report.after))}</b></>],
     ['Expected loss at this volatility', <>{money(loss(report.before), 1)} → <b>{money(loss(report.after), 1)}</b> an hour</>]];
   return <div className="desk-report" role="dialog" aria-modal="true" aria-labelledby="desk-report-title">
     <div>
-      <small>What your desk just did</small>
+      <small>{report.kicker ?? 'What your desk just did'}</small>
       <h2 id="desk-report-title">{report.title ? report.title.map((part, index) => Array.isArray(part) ? <b key={index}>{part[0]}</b> : part)
         : <>Volatility forecast <b>{pct(report.forecast, 1)}</b> an hour. Your break-even is <b>{pct(report.breakEven, 2)}</b>.</>}</h2>
       <ol>{report.lines.map(([who, what]) => <li key={who + what} className={TONE[who === 'You' ? 'Owner' : who] ?? ''}><b>{who}</b> {what}</li>)}</ol>
@@ -458,6 +465,7 @@ export default function LiveDesk({ initialAsset }) {
 
       <header className="hud top">
         <Logo size={24} />
+        <Modes mode="live" />
         <div className="event"><span className="flag live">LIVE</span>{view.canAct && <span className={'flag ' + (view.armed ? 'live' : 'rec')}>{view.armed ? 'ON-CHAIN' : 'LOCKED'}</span>}<b>{view.setup?.name ?? 'Your desk'}</b><small>{assetOf(assetId).pair} · concentrated liquidity on {view.ready ? view.venues.filter(({ value }) => value > 1).length : 3} venues</small></div>
         {(wallet?.position?.serial != null || wallet?.uniswap?.id) && <div className="positions" aria-label="Your liquidity positions">
           <span>Liquidity positions <Info>These are the real positions your wallet opened during setup, on public testnets. When the desk withdraws, redeploys or moves liquidity between SaucerSwap and Uniswap, it signs the same change on these positions with your wallet. Range changes, hedges and the Robinhood Chain share are simulated.</Info></span>
