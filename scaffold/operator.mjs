@@ -57,9 +57,9 @@ async function readAccount(network, id, role) {
 
 async function run(profile) {
   if (!profile) throw new Error('Run npm run setup:operator first.');
+  const [owner, agent] = await Promise.all([readAccount(profile.network, profile.owner, 'owner'), readAccount(profile.network, profile.agentAccount, 'agent')]);
   const { propose } = await import(pathToFileURL(resolve(profile.module)).href);
   if (typeof propose !== 'function') throw new Error('Export a propose(context) function from ' + profile.module + '.');
-  const [owner, agent] = await Promise.all([readAccount(profile.network, profile.owner, 'owner'), readAccount(profile.network, profile.agentAccount, 'agent')]);
   const context = { network: profile.network, owner, agent };
   const proposal = await propose(context);
   if (!proposal || typeof proposal.action !== 'string' || !proposal.action.trim() ||

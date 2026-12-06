@@ -9,10 +9,10 @@ const host = '127.0.0.1:' + port;
 const origin = 'http://' + host;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function documentStart(title, { setup = false, refresh = false } = {}) {
+function documentStart(title, { setup = false, refresh = false, funding = false } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${refresh ? '<meta http-equiv="refresh" content="2">' : ''}
-<title>${title} · MakerMind</title><link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/setup.css">${setup ? '<script src="/wallet.js" defer></script>' : ''}</head>
+<title>${title} · MakerMind</title><link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/setup.css">${setup ? '<script src="/wallet.js" defer></script>' : ''}${funding ? '<script src="/funding.js" defer></script>' : ''}</head>
 <body><header><div class="bar">
 <a class="wordmark" href="/" aria-label="MakerMind setup home"><img src="/brand.svg" alt="" width="39" height="39"><span>MAKER<strong>MIND</strong></span></a>
 <span class="scaffold"><img src="/hedera.svg" alt="" width="20" height="20">Scaffold HBAR</span>
@@ -58,7 +58,7 @@ ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + 
 </form>
 <div id="backup" hidden>
 <label for="new-address">New agent address</label><input id="new-address" readonly>
-<p>Download the encrypted JSON before funding. Send HBAR to this address on <strong id="fund-network"></strong> to create its Hedera account.</p>
+<p>Download the encrypted JSON before funding. After saving setup, follow the funding instructions for <strong id="fund-network"></strong>. On testnet you can use the official Hedera faucet.</p>
 <a id="export-key" class="download">Download keystore and use address</a>
 <a id="account-link" target="_blank" rel="noreferrer">View account on HashScan ↗</a>
 </div>
@@ -71,8 +71,8 @@ ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + 
 let latestRun;
 let saving = false;
 
-function startRecommendation(profile) {
-  const run = { id: randomUUID(), profile, pending: true };
+function startRecommendation(profile, id = randomUUID()) {
+  const run = { id, profile, pending: true };
   latestRun = run;
   try {
     const child = fork(new URL('./operator.mjs', import.meta.url), ['run-profile', JSON.stringify(profile)], {
@@ -105,17 +105,16 @@ function recommendationPage(run) {
   if (run.needsFundingCheck) {
     const recipient = escape(profile.agentAccount);
     const network = escape(profile.network);
-    const faucet = profile.network === 'testnet'
-      ? '<a href="https://portal.hedera.com/faucet" target="_blank" rel="noreferrer">Open testnet HBAR faucet ↗</a>' : '';
-    const fields = ['network', 'owner', 'agentAccount', 'module'].map(key =>
-      '<input type="hidden" name="' + key + '" value="' + escape(profile[key]) + '">').join('');
-    return documentStart('Check agent funding') + `<main class="result-page"><section>
-<p class="notice">Setup saved · Hedera ${network}</p><h1>Check agent funding</h1>
-<div class="run-result"><p>Hedera ${network} has no indexed account for this address yet.</p>
-<p><code>${recipient}</code></p>
-<p>If you just created this wallet, send HBAR to the address on Hedera ${network}. If you already sent it, wait for indexing and check again.</p></div>
-${faucet} <a href="https://hashscan.io/${network}/account/${recipient}" target="_blank" rel="noreferrer">View address on HashScan ↗</a>
-<form class="retry-run" method="post" action="/profile">${fields}<button type="submit">Check account and run agent</button></form>
+    const testnet = profile.network === 'testnet';
+    return documentStart('Fund agent account', { funding: testnet }) + `<main class="result-page"><section>
+<p class="notice">Setup saved · Hedera ${network}</p><h1>Fund agent account</h1>
+<div class="run-result"><p>${testnet ? 'Paste your agent address into the official Hedera faucet and request test HBAR.' : 'Send HBAR on Hedera mainnet to activate your new agent address.'}</p>
+<p><code id="recipient">${recipient}</code></p>
+${testnet ? '<button type="button" id="copy-address" hidden>Copy address</button> <a href="https://portal.hedera.com/faucet" target="_blank" rel="noreferrer">Open official Hedera faucet ↗</a>' : ''}
+</div>
+${testnet ? '<p role="status" id="funding-status">After funding, check the account to continue.</p>' : ''}
+<form class="retry-run" method="post" action="/runs/${run.id}/resume"><button type="submit">Check account and run agent</button></form>
+<a href="https://hashscan.io/${network}/account/${recipient}" target="_blank" rel="noreferrer">View address on HashScan ↗</a>
 <a href="/">Edit setup</a></section></main></body></html>`;
   }
   const content = pending
@@ -134,7 +133,7 @@ ${faucet} <a href="https://hashscan.io/${network}/account/${recipient}" target="
 const server = createServer(async (request, response) => {
   function send(status, type, body) {
     response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" });
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src https://testnet.mirrornode.hedera.com; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" });
     response.end(body);
   }
   if (request.headers.host !== host) return send(403, 'text/plain', 'Open ' + origin);
@@ -150,6 +149,7 @@ const server = createServer(async (request, response) => {
         request.url === '/?saved' ? 'Settings saved. You can run the agent below.' : ''));
     }
     const assets = { '/setup.css': ['setup.css', 'text/css'], '/wallet.js': ['setup-wallet.js', 'text/javascript'],
+      '/funding.js': ['setup-funding.js', 'text/javascript'],
       '/ethers.js': ['../packages/decision/node_modules/ethers/dist/ethers.min.js', 'text/javascript'],
       '/brand.svg': ['../packages/dashboard/app/icon.svg', 'image/svg+xml'],
       '/hedera.svg': ['../packages/dashboard/public/logos/hedera.svg', 'image/svg+xml'],
@@ -158,9 +158,16 @@ const server = createServer(async (request, response) => {
       const [file, type] = assets[request.url];
       return send(200, type, await readFile(new URL(file, import.meta.url)));
     }
-    if (request.method !== 'POST' || request.url !== '/profile') return send(404, 'text/plain', 'Page not found.');
+    const resume = latestRun && request.url === '/runs/' + latestRun.id + '/resume';
+    if (request.method !== 'POST' || (request.url !== '/profile' && !resume)) return send(404, 'text/plain', 'Page not found.');
     if (request.headers.origin !== origin || request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
       return send(403, 'text/plain', 'Save the form from ' + origin);
+    }
+    if (resume) {
+      if (saving) return send(409, 'text/plain', 'Another setup is being saved.');
+      if (latestRun.needsFundingCheck) startRecommendation(latestRun.profile, latestRun.id);
+      response.writeHead(303, { Location: '/runs/' + latestRun.id, 'Cache-Control': 'no-store' });
+      return response.end();
     }
     const chunks = [];
     let size = 0;

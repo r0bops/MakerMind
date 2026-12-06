@@ -75,7 +75,7 @@ generate.addEventListener('submit', async event => {
 
 download.addEventListener('click', () => {
   document.querySelector('#agent').value = address.value;
-  document.querySelector('#agent-status').textContent = 'Backup download requested. After funding, check the address on HashScan.';
+  document.querySelector('#agent-status').textContent = 'Backup download requested. Save setup to check the account and continue.';
   document.querySelector('#new-agent').textContent = 'Agent backup and funding';
 });
 document.querySelector('#agent').addEventListener('input', () => {
