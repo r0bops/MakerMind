@@ -14,3 +14,70 @@ document.querySelector('#connect').addEventListener('click', async event => {
     button.disabled = false;
   }
 });
+
+const identity = document.querySelector('#identity');
+const generate = document.querySelector('#generate');
+const backup = document.querySelector('#backup');
+const passphrase = document.querySelector('#passphrase');
+const repeat = document.querySelector('#repeat-password');
+const status = document.querySelector('#identity-status');
+const address = document.querySelector('#new-address');
+const download = document.querySelector('#export-key');
+const network = () => document.querySelector('input[name=network]:checked').value;
+
+document.querySelector('#new-agent').addEventListener('click', () => {
+  document.querySelector('#fund-network').textContent = 'Hedera ' + network();
+  if (address.value) updateAccountLink();
+  identity.showModal();
+});
+document.querySelector('#close-identity').addEventListener('click', () => identity.close());
+identity.addEventListener('close', () => {
+  generate.reset();
+  repeat.setCustomValidity('');
+});
+repeat.addEventListener('input', () => repeat.setCustomValidity(''));
+
+function updateAccountLink() {
+  document.querySelector('#account-link').href = 'https://hashscan.io/' + network() + '/account/' + address.value;
+}
+
+generate.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (passphrase.value !== repeat.value) {
+    repeat.setCustomValidity('Enter the same password in both fields.');
+    repeat.reportValidity();
+    return;
+  }
+  const button = generate.querySelector('button');
+  if (button.disabled) return;
+  button.disabled = true;
+  const password = passphrase.value;
+  status.textContent = 'Encrypting the new wallet…';
+  try {
+    const { Wallet } = await import('/ethers.js');
+    const wallet = Wallet.createRandom();
+    const json = await wallet.encrypt(password);
+    address.value = wallet.address;
+    download.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    download.download = 'makermind-agent-' + wallet.address + '.json';
+    updateAccountLink();
+    generate.reset();
+    generate.hidden = true;
+    backup.hidden = false;
+    status.textContent = '';
+    if (identity.open) download.focus();
+  } catch {
+    status.textContent = 'Could not create the keystore. Check that npm install completed in the project and try again.';
+  } finally {
+    button.disabled = false;
+  }
+});
+
+download.addEventListener('click', () => {
+  document.querySelector('#agent').value = address.value;
+  document.querySelector('#agent-status').textContent = 'Backup download requested. After funding, check the address on HashScan.';
+  document.querySelector('#new-agent').textContent = 'Agent backup and funding';
+});
+document.querySelector('#agent').addEventListener('input', () => {
+  document.querySelector('#agent-status').textContent = '';
+});

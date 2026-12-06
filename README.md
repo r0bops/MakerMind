@@ -373,7 +373,9 @@ npm run foundry:test
 npm run next:dev
 ```
 
-Browser setup runs on your computer. For the terminal wizard, use `npm run setup:operator`. Both accept a network (testnet by default), your public owner wallet, your agent’s public Hedera account, and a JavaScript module. You can enter a Hedera account ID or EVM address. Re-run setup to change the choices stored in the ignored `.makermind/operator.json`. Your module exports `propose({ network, owner, agent })` and returns `{ action, reason }`. Each account includes its ID, EVM address, tinybar balance, observation time and Mirror Node source. Use `.env` for any API credentials your module needs.
+Browser setup runs on your computer. For the terminal wizard, use `npm run setup:operator`. Both accept a network (testnet by default), your public owner wallet, your agent’s public Hedera account, and a JavaScript module. You can enter a Hedera account ID or EVM address. In browser setup, **Create agent account** generates an ECDSA wallet locally. Choose a backup password and select **Download keystore and use address**. Keep the encrypted JSON and password so you can restore the wallet. Send HBAR to the new address on the selected Hedera network, then open the HashScan link to confirm its account number before running your agent. Existing accounts can be entered directly. [Hedera auto account creation](https://docs.hedera.com/learn/core-concepts/accounts/auto-account-creation)
+
+Re-run setup to change the choices stored in the ignored `.makermind/operator.json`. Your module exports `propose({ network, owner, agent })` and returns `{ action, reason }`. Each account includes its ID, EVM address, tinybar balance, observation time and Mirror Node source. Use `.env` for any API credentials your module needs.
 
 `npm run agent:run` reads the two accounts and prints your agent’s recommendation. The included example returns HOLD. Vault deployment, delegation and transaction submission are separate operator actions. The hosted judge desk continues to use the team’s demo configuration.
 

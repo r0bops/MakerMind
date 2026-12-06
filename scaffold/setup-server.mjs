@@ -31,12 +31,34 @@ function page(profile = {}, message = '', failed = false) {
 <div class="control"><input id="owner" name="owner" required pattern="${account}" aria-describedby="owner-help" value="${escape(profile.owner)}" placeholder="0.0.1234 or 0x…" spellcheck="false">
 <button type="button" id="connect">Connect wallet</button><small id="wallet-status" role="status"></small></div></div>
 <div class="row"><div><label for="agent">Agent account</label><small id="agent-help">Public Hedera ID or EVM address of the agent.</small></div>
-<input id="agent" name="agentAccount" required pattern="${account}" aria-describedby="agent-help" value="${escape(profile.agentAccount)}" placeholder="0.0.5678 or 0x…" spellcheck="false"></div>
+<div class="control"><input id="agent" name="agentAccount" required pattern="${account}" aria-describedby="agent-help" value="${escape(profile.agentAccount)}" placeholder="0.0.5678 or 0x…" spellcheck="false">
+<button type="button" id="new-agent" aria-haspopup="dialog">Create agent account</button>
+<small id="agent-status" role="status"></small></div></div>
 <div class="row"><div><label for="module">Agent module</label><small id="module-help">Local JavaScript file that exports <code>propose(context)</code>.</small></div>
 <input id="module" name="module" required aria-describedby="module-help" value="${escape(profile.module ?? example)}" spellcheck="false"></div>
 ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + escape(message) + '</p>' : ''}
 <button type="submit">Save setup <span aria-hidden="true">→</span></button>
-</form></main></body></html>`;
+</form></main>
+<dialog id="identity" aria-labelledby="identity-title">
+<h2 id="identity-title">Create agent account</h2>
+<p class="hint">Generate a wallet on this device and export its encrypted keystore.</p>
+<form id="generate" method="dialog">
+<label for="passphrase">Backup password</label>
+<input id="passphrase" type="password" minlength="12" required autocomplete="new-password" aria-describedby="password-help">
+<small id="password-help">Use at least 12 characters. Keep the password to unlock your backup.</small>
+<label for="repeat-password">Confirm password</label>
+<input id="repeat-password" type="password" required autocomplete="new-password">
+<button type="submit">Generate wallet</button>
+</form>
+<div id="backup" hidden>
+<label for="new-address">New agent address</label><input id="new-address" readonly>
+<p>Download the encrypted JSON before funding. Send HBAR to this address on <strong id="fund-network"></strong> to create its Hedera account.</p>
+<a id="export-key" class="download">Download keystore and use address</a>
+<a id="account-link" target="_blank" rel="noreferrer">View account on HashScan ↗</a>
+</div>
+<small id="identity-status" role="status"></small>
+<button type="button" id="close-identity">Close</button>
+</dialog></body></html>`;
 }
 
 const server = createServer(async (request, response) => {
@@ -52,6 +74,7 @@ const server = createServer(async (request, response) => {
         request.url === '/?saved' ? 'Settings saved. Run npm run agent:run in the generated project.' : ''));
     }
     const assets = { '/setup.css': ['setup.css', 'text/css'], '/wallet.js': ['setup-wallet.js', 'text/javascript'],
+      '/ethers.js': ['../packages/decision/node_modules/ethers/dist/ethers.min.js', 'text/javascript'],
       '/brand.svg': ['../packages/dashboard/app/icon.svg', 'image/svg+xml'],
       '/hedera.svg': ['../packages/dashboard/public/logos/hedera.svg', 'image/svg+xml'],
       '/depth.webp': ['assets/liquidity-depth.webp', 'image/webp'] };

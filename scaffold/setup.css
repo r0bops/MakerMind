@@ -69,3 +69,13 @@ button[type=submit] span { font-size: 21px; line-height: 1; }
   .wordmark span { font-size: 14px; }
   input { font-size: 16px; }
 }
+#new-agent, #close-identity { justify-self: start; color: var(--mint); background: transparent; }
+dialog { width: min(440px, calc(100% - 32px)); max-height: 88vh; padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: #101319; color: var(--ink); }
+dialog::backdrop { background: rgb(0 0 0 / .7); }
+#generate { padding: 0; border: 0; background: transparent; }
+#generate[hidden] { display: none; }
+dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
+#backup p { margin-block: 14px; line-height: 1.5; }
+#backup a { display: block; color: var(--mint); padding-block: 10px; }
+#backup .download { background: var(--mint); color: #0b1c12; border-radius: 7px; text-align: center; padding: 12px; font-weight: 600; }
+#close-identity { margin-top: 14px; }
