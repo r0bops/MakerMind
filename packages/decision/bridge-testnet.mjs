@@ -51,9 +51,12 @@ if (mode === 'token-deployment') {
   const plan = mode === 'submit' || mode === 'reconcile' ? data.plan : data;
   const request = { plan, sourceRpc: layerZeroRpc(plan.sourceEid), destinationRpc: layerZeroRpc(plan.terms.destination) };
   if (mode === 'submit') {
-    const key = process.env.MAKERMIND_BRIDGE_EXECUTOR_KEY;
-    if (!isHexString(key, 32)) throw new Error('Set MAKERMIND_BRIDGE_EXECUTOR_KEY to the restricted testnet executor key');
-    result = await withBridgeStorage((pool) => submitBridgeTransfer(pool, { ...request, job: data, wallet: new Wallet(key) }));
+    const loadWallet = () => {
+      const key = process.env.MAKERMIND_BRIDGE_EXECUTOR_KEY;
+      if (!isHexString(key, 32)) throw new Error('Set MAKERMIND_BRIDGE_EXECUTOR_KEY to sign a new testnet bridge transfer');
+      return new Wallet(key);
+    };
+    result = await withBridgeStorage((pool) => submitBridgeTransfer(pool, { ...request, job: data, loadWallet }));
   } else if (mode === 'verify' || mode === 'discover' || mode === 'reconcile') {
     if (!isHexString(sourceHash, 32) || (destinationHash && (mode === 'discover' || !isHexString(destinationHash, 32)))) {
       throw new Error(mode === 'discover' ? 'Supply only the source transaction hash for discovery' :

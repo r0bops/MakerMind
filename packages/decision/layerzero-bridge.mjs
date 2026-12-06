@@ -205,6 +205,7 @@ async function finalized(rpc, hash, eid) {
   ]);
   assert(Number(localEid) === eid && Number(chain) === LAYERZERO_TESTNETS[eid].chainId &&
     receipt?.blockHash && final?.number && BigInt(receipt.blockNumber) <= BigInt(final.number), 'Bridge receipt is not finalized on the expected testnet');
+  assert(receipt.transactionHash?.toLowerCase() === hash.toLowerCase(), 'Bridge receipt identifies a different transaction');
   const block = await rpc('eth_getBlockByNumber', [receipt.blockNumber, false]);
   assert(block?.hash === receipt.blockHash, 'Bridge receipt is outside the canonical chain');
   return { receipt, block };
@@ -220,7 +221,7 @@ export async function verifyBridgeTransfer({ plan, sourceRpc, destinationRpc, so
     call(sourceRpc, source.vault, bridge, 'executor', [], sent.blockNumber)]);
   // Hedera contract values are tinybars. The JSON-RPC Relay reports transaction value in weibars.
   const valueFactor = LAYERZERO_TESTNETS[sourceEid].chainId === 296 ? 10_000_000_000n : 1n;
-  assert(tx?.blockHash === sent.blockHash && address(tx.to) === source.vault && address(tx.from) === address(executor) &&
+  assert(tx?.hash?.toLowerCase() === sourceHash.toLowerCase() && tx.blockHash === sent.blockHash && address(tx.to) === source.vault && address(tx.from) === address(executor) &&
     tx.input === bridge.encodeFunctionData('execute', [nonce, terms]) && BigInt(tx.value) % valueFactor === 0n &&
     BigInt(tx.value) <= BigInt(terms.maxNativeFee) * valueFactor,
   'Source transaction does not match the approved bridge terms');
