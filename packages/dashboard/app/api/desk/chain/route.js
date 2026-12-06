@@ -2,6 +2,7 @@
 // topics the agents write to, and the funded positions on the three testnets.
 import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote, readUniswapEthQuote } from '../../../../lib/venue-quotes.js';
 import { assessEthUsd } from '../../../../lib/eth-usd-reference.js';
+import { readEthereumPosition } from '../../../../../decision/ethereum-position.mjs';
 import { readTradingApiQuote, unavailableTradingQuote } from '../../../../../decision/uniswap-trading-api.mjs';
 import { readKrakenTrade } from '../../../../../decision/kraken-trade.mjs';
 import { assetOf } from '../../../../lib/assets.js';
@@ -41,12 +42,14 @@ export async function GET(request) {
   const fundedDesk = buildFundedDesk({ robinhood: robinhoodPosition, saucerswap: saucerswapPosition, ethereum: sepoliaPosition, demoPosition,
     dataSpend: await readFundedDataSpend(saucerswapPosition) });
   const cached = (cache[asset.id] ??= { at: 0, body: null });
-  const ethReference = (quotes, trade, route) => asset.id === 'eth' ? {
+  const ethReference = (quotes, trade, route, position) => asset.id === 'eth' ? {
+    ethereumPosition: position?.asOf && Date.now() - Date.parse(position.asOf.observedAt) >= 120000
+      ? { ...position, status: 'stale' } : position,
     ethereumTradingQuote: route?.status === 'live' && Date.now() >= Date.parse(route.expiresAt) ? { ...route, status: 'stale' } : route,
     ethUsd: assessEthUsd(quotes, trade, process.env.MAKERMIND_ETH_USD_MAX_DIVERGENCE_BPS),
   } : {};
   if (Date.now() - cached.at < 90_000 && cached.body) {
-    return Response.json({ ...cached.body, ...ethReference(cached.body.venues ?? {}, cached.body.ethUsd?.reference, cached.body.ethereumTradingQuote), robinhoodPosition, saucerswapPosition, sepoliaPosition, fundedDesk, servedAt: new Date().toISOString(),
+    return Response.json({ ...cached.body, ...ethReference(cached.body.venues ?? {}, cached.body.ethUsd?.reference, cached.body.ethereumTradingQuote, cached.body.ethereumPosition), robinhoodPosition, saucerswapPosition, sepoliaPosition, fundedDesk, servedAt: new Date().toISOString(),
       source: { ...cached.body.source, status: 'cached', robinhoodPosition: { status: robinhoodPosition?.status ?? 'unavailable',
         observedAt: robinhoodPosition?.asOf?.timestamp ?? null, source: robinhoodPosition?.source ?? 'robinhood-position' } } });
   }
@@ -57,6 +60,9 @@ export async function GET(request) {
     cached.routeRequest = readTradingApiQuote({ marketId }).catch(error => unavailableTradingQuote(error, marketId));
   }
   const routeRequest = cached.routeRequest;
+  const ethereumPosition = asset.id === 'eth' ? readEthereumPosition().catch(error => ({
+    status: 'unavailable', network: { name: 'Ethereum', chainId: '1' }, error: error.message,
+  })) : null;
   const kraken = asset.id === 'eth' ? settle(() => readKrakenTrade('XETHZUSD', {
     fetchImpl: (url, init) => fetch(url, { ...init, cache: 'no-store' }),
   })) : null;
@@ -109,7 +115,7 @@ export async function GET(request) {
   const at = Date.now();
   const last = cached.body ?? {};
   const displayedPosition = position ?? (last.position && { ...last.position, stale: true });
-  const merged = { ...ethReference(venues, await kraken, await routeRequest), at, servedAt: new Date(at).toISOString(), pool: pool ?? last.pool ?? null, messages: messages ?? last.messages ?? null,
+  const merged = { ...ethReference(venues, await kraken, await routeRequest, await ethereumPosition), at, servedAt: new Date(at).toISOString(), pool: pool ?? last.pool ?? null, messages: messages ?? last.messages ?? null,
     decisions: decisions ?? last.decisions ?? null, position: displayedPosition ?? null, quotes: raw,
     venues: Object.keys(venues).length ? venues : null, robinhoodPosition, saucerswapPosition, sepoliaPosition, fundedDesk,
     source: {

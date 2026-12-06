@@ -107,3 +107,9 @@ node packages/decision/publish-uniswap-mint.mjs submit
 For an interactive zsh session, run `zsh packages/decision/publish-uniswap-mint.zsh` from the repository root. It sets the archive RPC default and prompts for the publisher key with input hidden when the key is absent from the environment.
 
 If submission is interrupted, run `preview` to check the topic. A retry on the same machine reuses the saved transaction ID under `$XDG_STATE_HOME/makermind` (default `~/.local/state/makermind`). If that ID expires, check its status on Hedera and the topic for the message before clearing the printed ID file for a fresh attempt.
+
+## Ethereum mainnet market reads
+
+From a server with `UNISWAP_API_KEY`, run `npm run uniswap:quote -- ethereum-weth-usdc 0.001 SELL_BASE` to sell 0.001 WETH or `npm run uniswap:quote -- ethereum-weth-usdc 2 BUY_BASE` to spend 2 USDC. Both commands request a quote only. The adapter checks the returned Classic route, exact input, tokens and chain. It retrieves the quoted block from Ethereum and reports its timestamp, hash and observation expiry. Gas is reported separately from gross token output. [Uniswap quote API](https://developers.uniswap.org/docs/api-reference/aggregator_quote)
+
+The desk backend returns the sell quote in `ethereumTradingQuote` at `/api/desk/chain?asset=eth`. To publish a real v3 position there, set `MAKERMIND_ETHEREUM_POSITION_ID` to the NFT serial and `MAKERMIND_ETHEREUM_LP_CUSTODIAN` to the expected owner or custody contract. The `ethereumPosition` result checks ownership, the USDC/WETH pair and the factory pool for the NFT's fee tier at one block. It reports underlying token amounts and the separately recorded tokens owed in base units. A custody mismatch omits inventory. Blank settings report `not-configured`. [Ethereum v3 deployment addresses](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-ethereum-deployments)
