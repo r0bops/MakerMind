@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Client, Hbar, PrivateKey, TopicMessageSubmitTransaction, TransactionReceiptQuery } from '@hiero-ledger/sdk';
 import { saveSealedRecord } from './record-store.mjs';
+import { verifyHederaScoreRecord } from './hedera-score-record.mjs';
 import { readOnlyAuditPayload } from './read-only-audit.mjs';
 import { canonical, signRecord } from './trail.mjs';
 
@@ -18,6 +19,8 @@ const decision = JSON.parse(readFileSync(inputPath, 'utf8'));
 if (!decision.decisionId || !['HOLD', 'ESCALATE'].includes(decision.outcome)) {
   throw new Error('The input must be a read-only HOLD or ESCALATE decision');
 }
+const check = verifyHederaScoreRecord(decision);
+if (!check.verified) throw new Error(check.failures.join('; '));
 const clean = (value) => JSON.parse(JSON.stringify(value));
 const context = {
   v: 1, network: 'hedera:testnet', decisionId: decision.decisionId, mode: decision.outcome === 'HOLD' ? 'read-only-hold' : 'read-only-escalate',

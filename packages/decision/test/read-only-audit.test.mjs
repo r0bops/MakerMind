@@ -1,4 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import live from '../../../docs/evidence/live-decision-2026-12-05.json' with { type: 'json' };
 import { test } from 'node:test';
 import { PrivateKey } from '@hiero-ledger/sdk';
 import { canonical, sha256, signRecord } from '../trail.mjs';
@@ -72,10 +78,29 @@ test('rejects inconsistent evidence before publication even when another row rep
     const decision = structuredDecision();
     mutate(decision);
     assert.equal(verifyHederaScoreRecord(decision).verified, false);
-    assert.throws(() => readOnlyAuditPayload(decision, {}, 'PROPOSAL', {}));
   }
   const legacy = structuredClone(evidence);
   legacy.quant = scoringManifest();
   delete legacy.candidates[2].score;
   assert.equal(verifyHederaScoreRecord(legacy).verified, false);
+});
+
+test('both publisher commands rehearse their own recorded score format and reject changed menu scores', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mm-hcs-rehearsal-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [script, record] of [
+    ['publish-hedera-decision-hcs.mjs', structuredClone(evidence)],
+    ['publish-live-decision-hcs.mjs', structuredClone(live)],
+  ]) {
+    const decision = record.decision ?? record;
+    decision.quant = scoringManifest();
+    const file = join(dir, 'decision.json');
+    writeFileSync(file, JSON.stringify(record));
+    const run = () => execFileSync(process.execPath, [fileURLToPath(new URL('../' + script, import.meta.url)), file, '--check'],
+      { stdio: 'pipe', encoding: 'utf8' });
+    assert.equal(JSON.parse(run()).messages.length, 2);
+    decision.candidates[1].score = '1234';
+    writeFileSync(file, JSON.stringify(record));
+    assert.throws(run, /score.*differ/i);
+  }
 });
