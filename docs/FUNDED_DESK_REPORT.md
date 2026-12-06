@@ -202,3 +202,9 @@ The script reads both venues, prints the native and combined values, and does no
 - **Venue UI checks:** a comparable-block SaucerSwap/Robinhood UI observation if an operator interface becomes available. The independent contract reads and receipts remain the check.
 - **More venue-specific flows:** new collections, liquidity changes or external transfers need their own accounting. The current observations reconcile the known reduction, collection and withdrawal.
 - **Issue #17 and #34:** shared exposure budget and coordinated shift remain independent and require signing/funding evidence.
+
+### NVDA pool discovery on Hedera mainnet
+
+At block 103189166, SaucerSwap V2 factory `0.0.3946833` returned the zero address for NVDA/USDC and NVDA/WHBAR at each enabled tier queried (0.05%, 0.15%, 0.30%, and 1%). A Stocks quote or V1 pool cannot supply V2 position liquidity for these pairs. Provisioning capital and checking actual router flow remain open in [#45](https://github.com/r0bops/MakerMind/issues/45).
+
+Reproduce the contract reads with `node packages/decision/check-nvda-pools.mjs 103189166`. Omit the height to check the latest block. The script also checks current Mirror Node token metadata and uses the current SaucerSwap pool catalog to discover fee tiers. [Pinned results](evidence/nvda-v2-pools-2026-12-06.json) · [Factory](https://hashscan.io/mainnet/contract/0.0.3946833)

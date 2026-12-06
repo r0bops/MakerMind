@@ -1,0 +1,89 @@
+{
+  "network": "hedera:mainnet",
+  "chainId": 295,
+  "factory": "0.0.3946833",
+  "block": "103189166",
+  "hash": "0xd89cc0a76ceb27cb813fee05aecd24b8e2e8f8b02822eb30983e3f7cb0309988",
+  "at": "2026-12-06T08:00:04.000Z",
+  "sourcePool": "0.0.3948521",
+  "base": "0.0.10839711",
+  "tokenMetadata": [
+    {
+      "id": "0.0.10839711",
+      "symbol": "NVDA",
+      "decimals": "8"
+    },
+    {
+      "id": "0.0.456858",
+      "symbol": "USDC",
+      "decimals": "6"
+    },
+    {
+      "id": "0.0.1456986",
+      "symbol": "WHBAR",
+      "decimals": "8"
+    }
+  ],
+  "tiersChecked": [
+    100,
+    500,
+    1500,
+    2500,
+    3000,
+    10000
+  ],
+  "pairs": [
+    {
+      "quote": "0.0.456858",
+      "symbol": "USDC",
+      "quotes": [
+        {
+          "fee": 500,
+          "spacing": 10,
+          "pool": null
+        },
+        {
+          "fee": 1500,
+          "spacing": 30,
+          "pool": null
+        },
+        {
+          "fee": 3000,
+          "spacing": 60,
+          "pool": null
+        },
+        {
+          "fee": 10000,
+          "spacing": 200,
+          "pool": null
+        }
+      ]
+    },
+    {
+      "quote": "0.0.1456986",
+      "symbol": "WHBAR",
+      "quotes": [
+        {
+          "fee": 500,
+          "spacing": 10,
+          "pool": null
+        },
+        {
+          "fee": 1500,
+          "spacing": 30,
+          "pool": null
+        },
+        {
+          "fee": 3000,
+          "spacing": 60,
+          "pool": null
+        },
+        {
+          "fee": 10000,
+          "spacing": 200,
+          "pool": null
+        }
+      ]
+    }
+  ]
+}
