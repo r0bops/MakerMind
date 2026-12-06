@@ -73,7 +73,7 @@ async function run(profile) {
   if (!proposal || typeof proposal.action !== 'string' || !proposal.action.trim() ||
       typeof proposal.reason !== 'string' || !proposal.reason.trim()) throw new Error('Return an action and a reason as nonempty strings.');
   return { network: profile.network, owner: owner.accountId, agent: agent?.accountId ?? null,
-    ownerBalanceTinybar: owner.balanceTinybar,
+    ownerBalanceTinybar: owner.balanceTinybar, agentBalanceTinybar: agent?.balanceTinybar ?? null,
     proposal: { action: proposal.action, reason: proposal.reason } };
 }
 

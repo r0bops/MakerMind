@@ -378,7 +378,7 @@ Browser setup saves your profile and immediately runs your selected local module
 
 Re-run setup to change the choices stored in the ignored `.makermind/operator.json`. Your module exports `propose({ network, owner, agent })` and returns `{ action, reason }`. Each account includes its ID, EVM address, tinybar balance, observation time and Mirror Node source. Use `.env` for any API credentials your module needs.
 
-`npm run agent:run` reads the two accounts and prints your agent’s recommendation. The included example returns HOLD. Vault deployment, delegation and transaction submission are separate operator actions. The hosted judge desk continues to use the team’s demo configuration.
+`npm run agent:run` reads the two accounts and prints your agent’s recommendation. The starter shows both HBAR balances when the agent is active and checks the testnet owner wallet for directly held SaucerSwap V2 position NFTs. Its HOLD is an account-readiness result. **Run LP decision replay** evaluates the historical USDC depeg policy on simulated liquidity and compares the ending values with holding tokens or keeping the LP unchanged. Vault deployment, delegation and transaction submission are separate operator actions. The hosted judge desk continues to use the team’s demo configuration.
 
 If you generated it with `--skip-install`, run `npm install` at the project root first. [Release notes](docs/SCAFFOLD_HBAR_RELEASE.md)
 

@@ -112,6 +112,22 @@ function formatHbar(tinybars) {
   return digits.slice(0, -8) + (fraction ? '.' + fraction : '');
 }
 
+async function replayPage(run) {
+  const { depegFixture, replayDepeg } = await import('../packages/decision/depeg-replay.mjs');
+  const { points, policy } = depegFixture();
+  const { actions, end } = replayDepeg(points, policy);
+  const usd = micro => '$' + (Number(micro) / 1_000_000).toFixed(4);
+  const steps = actions.map(action => '<li>At $' + escape(Number(action.price).toFixed(4)) +
+    ' per USDC, the rule reduced cumulative liquidity exposure by ' + escape(Number(action.totalReductionBps) / 100) + '%.</li>').join('');
+  return documentStart('USDC depeg replay') + `<main class="result-page"><section>
+<p class="notice">Historical simulation · March 2023</p><h1>USDC depeg replay</h1>
+<p class="hint">Recorded Kraken prices drive a simulated LP. Your account balances are separate.</p>
+<h2>Policy decisions</h2><ol>${steps}</ol><h2>Final portfolio value</h2>
+<dl><dt>Hold starting tokens</dt><dd>${usd(end.hold)}</dd><dt>Keep LP unchanged</dt><dd>${usd(end.staticPosition)}</dd>
+<dt>Reduce on warnings</dt><dd>${usd(end.warningPolicy)}</dd></dl>
+<a href="/runs/${run.id}">Back to agent result</a></section></main></body></html>`;
+}
+
 function recommendationPage(run) {
   const { profile, result, pending } = run;
   if (run.needsFundingCheck) {
@@ -140,9 +156,11 @@ ${testnet ? '<p>If the faucet cannot verify eligibility, <a href="https://portal
 <h1 id="run-title">${pending ? 'Running your agent' : result ? 'Agent recommendation' : 'Agent run stopped'}</h1>
 <div class="run-result">${content}</div>
 <dl><dt>${run.sample ? 'Public example account' : 'Owner'}</dt><dd>${escape(result?.owner ?? profile.owner)}</dd>
-${result ? '<dt>HBAR balance</dt><dd>' + escape(formatHbar(result.ownerBalanceTinybar)) + ' ℏ</dd>' : ''}
-<dt>Agent account</dt><dd>${escape(result?.agent ?? (profile.agentAccount ? profile.agentAccount + (result ? ' · awaiting activation' : '') : 'Read-only · no account needed'))}</dd></dl>
+${result ? '<dt>Owner balance</dt><dd>' + escape(formatHbar(result.ownerBalanceTinybar)) + ' ℏ</dd>' : ''}
+<dt>Agent account</dt><dd>${escape(result?.agent ?? (profile.agentAccount ? profile.agentAccount + (result ? ' · awaiting activation' : '') : 'Read-only · no account needed'))}</dd>
+${result?.agentBalanceTinybar != null ? '<dt>Agent balance</dt><dd>' + escape(formatHbar(result.agentBalanceTinybar)) + ' ℏ · <a href="https://hashscan.io/' + escape(profile.network) + '/account/' + escape(result.agent) + '" target="_blank" rel="noreferrer">Verify account ↗</a></dd>' : ''}</dl>
 ${result && !result.agent && profile.agentAccount ? '<details><summary>Optional testnet funding</summary><a href="https://portal.hedera.com/faucet?address=' + encodeURIComponent(profile.agentAccount) + '" target="_blank" rel="noreferrer">Open Hedera faucet with agent address ↗</a></details>' : ''}
+${result ? '<p><a class="next-example" href="/runs/' + run.id + '/replay">Run LP decision replay →</a></p><small>Explore the March 2023 USDC depeg with simulated liquidity.</small>' : ''}
 <a href="/">${run.error ? 'Review setup and retry' : 'Back to setup'}</a></section></main></body></html>`;
 }
 
@@ -155,6 +173,9 @@ const server = createServer(async (request, response) => {
   if (request.headers.host !== host) return send(403, 'text/plain', 'Open ' + origin);
   try {
     if (request.method === 'GET' && request.url.startsWith('/runs/')) {
+      if (latestRun?.result && request.url === '/runs/' + latestRun.id + '/replay') {
+        return send(200, 'text/html; charset=utf-8', await replayPage(latestRun));
+      }
       if (latestRun && request.url === '/runs/' + latestRun.id) {
         return send(200, 'text/html; charset=utf-8', recommendationPage(latestRun));
       }
