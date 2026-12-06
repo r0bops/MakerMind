@@ -1,6 +1,6 @@
 // Live facts the desk shows next to its simulation: the real pool the price comes from, the Hedera
 // topics the agents write to, and the funded positions on the three testnets.
-import { compareVenueQuotes, quoteNetworks, saucerswapEthQuote } from '../../../../lib/venue-quotes.js';
+import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote } from '../../../../lib/venue-quotes.js';
 import { assetOf } from '../../../../lib/assets.js';
 import { readFundedDataSpend } from '../../../../../decision/funded-data-spend.mjs';
 import { buildFundedDesk } from '../../../../../decision/funded-desk.mjs';
@@ -56,8 +56,14 @@ export async function GET(request) {
     }
     if (venue.kind === 'saucer-pool') {
       const pair = await json(`${SAUCER}/v2/pools/${venue.pool}`);
-      return { id, at, observedAt: at, network: quoteNetworks[id], source: 'saucerswap-v2-api',
-        label: venue.label, volume24h: null, ...saucerswapEthQuote(pair, venue) };
+      const rpc = async (method, params) => {
+        const { result, error } = await json('https://mainnet.hashio.io/api', { method: 'POST',
+          headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+        if (error || result == null) throw new Error('Mainnet pool read failed');
+        return result;
+      };
+      return { id, at, network: quoteNetworks[id], source: 'hedera-mainnet-rpc', label: venue.label, volume24h: null,
+        ...await readSaucerswapEthQuote(pair, venue, rpc) };
     }
     const { attributes: a } = (await json(`${GECKO}/${venue.network}/pools/${venue.pool}`)).data;
     // Some pools list the dollar token first; take the price of the asset itself.
