@@ -8,7 +8,7 @@ import { PayoffChart, PriceChart } from '../chart';
 import { Info, Logo, PoweredByHedera, fonts } from '../../brand';
 import { applyRule, loadSetup } from '../../../lib/intent';
 import { ASSETS, assetOf } from '../../../lib/assets';
-import { ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, payoffCurve, positionValue, review, runPass, summary } from '../../../lib/desk-engine';
+import { ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, needsOwner, payoffCurve, positionValue, review, routeCosts, runPass, summary } from '../../../lib/desk-engine';
 
 // The on-chain code and the wallet are loaded only when the desk has a real position to act on.
 const chain = () => import('../../../lib/desk-actions');
@@ -26,6 +26,7 @@ const pct = (value, digits = 1) => `${(value * 100).toFixed(digits)}%`;
 const clock = (at) => new Date(at).toISOString().slice(11, 19);
 const REPORT = { from: 'Executor', to: 'all', kind: 'info', label: 'SETTLED' };
 const STEP_MS = 2100, PASS_MS = 6000;
+const BIG_TRADE = -0.025;  // how far a large sell moves the pool price in the big-trade scenario
 const FORECAST = 0.03;   // the hourly volatility the quant model agent predicts when the forecast is injected
 
 // What each event says in the chat, and the message it sends across the mesh.
@@ -39,6 +40,7 @@ function read(event) {
       { from: 'Analyst', to: 'Data', label: `PAY ${payload.amount} ℏ`, kind: 'pay', delay: 3.0 }] }, { hold: 5200 });
   if (type === 'signal') return say(payload.forecast ? `Forecast delivered: hourly volatility ${payload.value}, from the quant model agent` : `Hourly volatility ${payload.value}${payload.source === 'paid' ? ' (paid forecast delivered)' : ' (free estimate)'}`,
     payload.source === 'paid' ? { from: 'Data', to: 'Analyst', kind: 'data', label: `200 OK · σ ${payload.value}` } : null);
+  if (type === 'market') return say(payload.text, { from: 'Data', to: 'Analyst', kind: 'data', label: payload.label });
   if (type === 'proposal') return say(payload.task, { from: 'Analyst', to: 'Quant', kind: 'info', label: 'PROPOSAL' });
   if (type === 'score') { const best = payload.options.find(({ chosen }) => chosen) ?? payload.options[0];
     return say(`${best.label}: ${best.score >= 0 ? '+' : ''}${best.score.toFixed(2)} an hour against keeping. ${payload.options.length} actions scored.`, { from: 'Quant', to: 'Risk Officer', kind: 'info', label: 'SCORES' }); }
@@ -145,15 +147,16 @@ function useLive(assetId) {
   const jobs = useRef({ saucerswap: Promise.resolve(), uniswap: Promise.resolve() });   // one queue per chain, so the two run side by side
   const working = useRef(0);
   const [armed, setArmed] = useState(false);
+  const [shock, setShock] = useState(0);
   const [onchainBusy, setOnchainBusy] = useState(false);
   const flowShares = useRef(VENUES.map(({ flowShare }) => flowShare));
-  state.current = { desk, market, guardrail, approval, dial, setup, armed };
+  state.current = { desk, market, guardrail, approval, dial, setup, armed, shock };
   const withdrawn = useRef({});   // what each real position has handed back to the wallet, so it can be put back later
 
   useEffect(() => {
     let stop = false;
     const load = async () => { try { const body = await (await fetch(`/api/desk/market?asset=${asset.id}`, { cache: 'no-store' })).json();
-      if (!stop && body.price) { setMarket({ ...body, readAt: Date.now() }); setTicks((current) => [...current, [Date.now(), body.price]].slice(-400)); } } catch { /* keep the last reading */ } };
+      if (!stop && body.price) { setMarket({ ...body, readAt: Date.now() }); setTicks((current) => [...current, [Date.now(), body.price * (1 + state.current.shock)]].slice(-400)); } } catch { /* keep the last reading */ } };
     load();
     const timer = setInterval(load, 15_000), tick = setInterval(() => setClockNow(Date.now()), 1000);
     return () => { stop = true; clearInterval(timer); clearInterval(tick); };
@@ -235,7 +238,7 @@ function useLive(assetId) {
       const drift = flowShares.current.map((share) => share <= 0 ? 0 : Math.max(0.08, share + (Math.random() - 0.5) * 0.06));
       const sum = drift.reduce((total, share) => total + share, 0);
       flowShares.current = drift.map((share) => share / sum);
-      const result = runPass(now.desk, { price: now.market.price, liveVol: now.market.hourlyVol, dialVol: now.dial, dialSource: 'forecast', guardrail: now.guardrail, approval: now.approval,
+      const result = runPass(now.desk, { price: now.market.price * (1 + now.shock), scenarioPrice: now.shock !== 0, liveVol: now.market.hourlyVol, dialVol: now.dial, dialSource: 'forecast', guardrail: now.guardrail, approval: now.approval,
         flowShares: flowShares.current, elapsedHours: PASS_MS / 3_600_000, at: Date.now() });
       if (story.current && !story.current.done) {
         const tale = story.current;
@@ -263,6 +266,48 @@ function useLive(assetId) {
     setReport(null); setDial(FORECAST); setRunning(true);
     say('Quant model agent', `New forecast available: hourly volatility ${pct(FORECAST, 2)}. Price 0.005 ℏ over x402.`);
   };
+  // The big-trade scenario: a large sell moves the pool price, the positions take on more of the asset, and the desk hedges.
+  // The trade and the hedge are simulated; no hedge venue is connected on testnet.
+  const bigTrade = () => {
+    if (!desk || !market || shock) return;
+    const price = market.price * (1 + BIG_TRADE);
+    const moved = { ...structuredClone(desk), price };
+    const before = summary(moved);
+    const [low, high] = guardrail.baseBand;
+    const target = (low + high) / 2;
+    const size = Math.max(0, (before.baseShare - target) * before.value);
+    const id = `trade-${Date.now()}`; const at = Date.now();
+    const emit = (actor, type, payload) => events.push({ id: `${id}:${events.length}`, decisionId: id, at, actor, type, payload });
+    const events = [];
+    const vol = Math.max(dial ?? market.hourlyVol, Math.abs(BIG_TRADE));
+    const action = { type: 'hedge', sell: true, size, targetShare: target, urgent: true, route: routeCosts(size, vol, { urgent: true }),
+      label: `Sell ${money(size)} mUSD of NVDA as a hedge, to hold ${Math.round(target * 100)}%` };
+    setShock(BIG_TRADE); setReport(null);
+    setTicks((current) => [...current, [Date.now(), price]].slice(-400));
+    setMarkers((current) => [...current, { x: Date.now(), label: 'big sell', color: '#f26d85' }].slice(-8));
+    emit('Analyst', 'market', { label: `PRICE ${(BIG_TRADE * 100).toFixed(1)}%`, text: `A large sell just hit the pools. Price ${(BIG_TRADE * 100).toFixed(1)}% to ${price.toFixed(2)}. The pools handed you NVDA on the way down: ${Math.round(before.baseShare * 100)}% of your capital is now in NVDA. Your band is ${Math.round(low * 100)}–${Math.round(high * 100)}%.` });
+    emit('Analyst', 'proposal', { action: 'hedge', task: action.label });
+    emit('Quant', 'score', { unit: 'per hour against keeping', options: [{ type: 'hedge', label: action.label, score: size * vol - action.route.routes.find(({ id: r }) => r === action.route.chosen).cost, chosen: true },
+      { type: 'keep', label: 'Keep everything as it is', score: 0 }] });
+    emit('Quant', 'route', { ...action.route, size });
+    emit('Risk Officer', 'risk.verdict', { status: 'APPROVE', action: action.label, reason: 'The hedge brings the asset share back inside your band.' });
+    if (needsOwner(action, approval)) {
+      moved.pending = { ...action, id, hourlyVol: vol, injected: true };
+      emit('Owner', 'approval.requested', { action: action.label });
+      setDesk(moved); return push(events, moved);
+    }
+    emit('Owner', 'approval.auto', { action: action.label });
+    const next = execute(moved, action, { id, at, events, injected: true });
+    const after = summary(next);
+    story.current = { done: true, onchain: [], events, custom: {
+      title: ['A ', ['large sell'], ' moved the pool ', [`${Math.abs(BIG_TRADE * 100).toFixed(1)}%`], '. Your desk hedged.'],
+      lines: [['Analyst', `saw your positions absorb the sell: ${Math.round(before.baseShare * 100)}% of your capital in NVDA, above your ${Math.round(high * 100)}% limit.`],
+        ['Quant', `priced the hedge and chose the route: ${action.route.routes.find(({ id: r }) => r === action.route.chosen).label.toLowerCase()}.`],
+        ['Risk Officer', 'approved it. The hedge brings the asset share back inside your band.'],
+        ['Executor', `sold ${(size / price).toFixed(2)} NVDA against the position at ${price.toFixed(2)}. Your liquidity stays in the pools and keeps earning fees.`]],
+      facts: [['Share of capital in NVDA', <>{Math.round(before.baseShare * 100)}% → <b>{Math.round(after.baseShare * 100)}%</b></>], ['Hedge', <><b>short {(size / price).toFixed(2)} NVDA</b> · simulated</>]] } };
+    setDesk(next); push(events, next);
+  };
   const calm = () => { setDial(null); story.current = null; say('Desk', 'Back on the live volatility reading.'); };
 
   // "Move 5% from Uniswap to SaucerSwap": the owner's instruction goes through the same review, then moves real liquidity across chains.
@@ -281,7 +326,7 @@ function useLive(assetId) {
     const next = execute(desk, action, { id, at, events });
     for (const event of events) if (event.type === 'venue.transfer') event.payload.via = live ? 'the MakerMind relayer' : null;
     setDesk(next); push(events, next);
-    if (!live) return say('Desk', armed ? 'One of those venues has no real position on this desk, so this move is simulated.' : 'Unlock your wallet to move the real positions. This move is simulated.');
+    if (!live) return say('Desk', !setup?.wallet ? 'This desk has no real positions, so this move is simulated.' : armed ? 'One of those venues has no real position on this desk, so this move is simulated.' : 'Unlock your wallet to move the real positions. This move is simulated.');
     const tale = { custom: null, onchain: [], done: false, events: [], before: desk, after: next };
     story.current = tale; setReport(null);
     onchain(async () => { const A = await chain();
@@ -305,9 +350,21 @@ function useLive(assetId) {
     say('Owner', raw, { mine: true });
     if (/^(start|resume|run)\b/.test(text)) { setRunning(true); return say('Desk', 'Desk running.'); }
     if (/^(pause|stop)\b/.test(text)) { setRunning(false); return say('Desk', 'Desk paused. Nothing moves until you resume.'); }
-    const amount = text.match(/(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)/);
-    const named = (word) => { const match = text.match(new RegExp(`${word}\\s+(?:the\\s+)?(saucerswap|saucer|uniswap|robinhood)`)); return match ? (match[1] === 'saucer' ? 'saucerswap' : match[1]) : null; };
-    if (amount && /move|shift|transfer|rebalanc|send/.test(text) && named('from') && named('to') && named('from') !== named('to') && desk) return move(Number(amount[1]), named('from'), named('to'));
+    // "move 5 percent of my tokens to saucerswap from uniswap", "shift five % from SaucerSwap into Uniswap", "rebalance 5% to uniswap"
+    const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, 'twenty five': 25, thirty: 30, fifty: 50, half: 50 };
+    const digits = text.match(/(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)/);
+    const worded = Object.keys(WORDS).sort((a, b) => b.length - a.length).find((word) => new RegExp(`\\b${word}\\b\\s*(?:%|percent|per cent)?`).test(text) && (word === 'half' || /%|percent|per cent/.test(text)));
+    const percent = digits ? Number(digits[1]) : worded ? WORDS[worded] : null;
+    const venueOf = (word) => (word.startsWith('saucer') ? 'saucerswap' : word.startsWith('uni') ? 'uniswap' : 'robinhood');
+    const named = (words) => { const match = text.match(new RegExp(`(?:${words})\\s+(?:the\\s+|my\\s+)?(saucerswap|saucer swap|saucer|uniswap|uni|robinhood)`)); return match ? venueOf(match[1]) : null; };
+    if (percent && /move|shift|transfer|rebalanc|send|put|bring/.test(text) && desk) {
+      let source = named('from|out of|off'), target = named('to|into|onto|in|on');
+      const largest = (skip) => [...desk.venues].filter(({ id }) => id !== skip && id !== 'robinhood').sort((a, b) => b.share - a.share)[0]?.id;
+      if (target && !source) source = largest(target);
+      if (source && !target) target = largest(source);
+      if (source && target && source !== target && percent > 0 && percent <= 100) return move(percent, source, target);
+      if (source || target) return say('Desk', 'Tell me both venues, for example "move 5% from Uniswap to SaucerSwap".');
+    }
     if (/inject|forecast|spike/.test(text)) return inject();
     if (/live volatility|calm|reset/.test(text)) return calm();
     const rule = applyRule(raw, guardrail, approval);
@@ -325,10 +382,11 @@ function useLive(assetId) {
   const pending = desk.pending && idle ? desk.pending : null;
   const deployed = shown.venues.filter((venue) => positionValue(venue.position, shown.price) > 1);
   return {
-    ready: true, send, messages, active, latest, flow, capital, pending, running, dial, hourlyVol, econ, market, shown, setup, report, setReport, inject, calm, decide, unlock, armed, onchainBusy,
+    ready: true, send, messages, active, latest, flow, capital, pending, running, dial, hourlyVol, econ, market, shown, setup, report, setReport, inject, calm, decide, unlock, armed, onchainBusy, bigTrade, shock,
+    livePrice: market.price * (1 + shock), hedge: shown.idle.base < -1e-6 ? { units: -shown.idle.base } : null,
     canAct: !!(setup?.wallet?.position?.serial != null || setup?.wallet?.uniswap?.id), busy: !!story.current, spent: desk.spent, budget: guardrail.dataBudget, readAgo: Math.max(0, Math.round((clockNow - market.readAt) / 1000)),
     chart: { height: 250, title: `${asset.symbol ?? asset.pair} price · live`, points: price, bucketMs: 3 * 60_000,
-      domain: [Math.floor(now / 180_000) * 180_000 - 42 * 180_000, Math.floor(now / 180_000) * 180_000 + 2 * 180_000], last: market.price, digits: 2,
+      domain: [Math.floor(now / 180_000) * 180_000 - 42 * 180_000, Math.floor(now / 180_000) * 180_000 + 2 * 180_000], last: market.price * (1 + shock), digits: 2,
       subtitle: 'Each candle is three minutes. The coloured bands are the concentrated-liquidity ranges, one per venue. Fees are earned only while the price is inside a band.',
       ranges: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price); return { id: venue.id, name: venue.name, logo: venue.logo, short: venue.name.slice(0, 3).toUpperCase(), color: VENUE_COLOR[venue.id],
         lower: venue.position.lower, upper: venue.position.upper, active: false, weight: 1, note: `±${pct(halfWidthOf(venue.position), 2)}` }; }),
@@ -376,6 +434,9 @@ export default function LiveDesk({ initialAsset }) {
   useEffect(() => { const wanted = initialAsset ?? loadSetup()?.asset; if (ASSETS[wanted]) setAssetId(wanted); }, [initialAsset]);
   const view = useLive(assetId);
   const [tab, setTab] = useState('price');
+  // A hedge changes the payoff, so the chart turns to it when one opens.
+  const hedged = !!view.hedge;
+  useEffect(() => { if (hedged) setTab('payoff'); }, [hedged]);
   const paying = view.flow?.kind === 'pay' || view.flow?.kind === 'data';
   const wallet = view.setup?.wallet;
 
@@ -392,7 +453,7 @@ export default function LiveDesk({ initialAsset }) {
         {view.venues.map((venue) => <div key={venue.id} data-anchor={`venue:${venue.id}`} data-align="above" className={`tag3 venue${venue.value < 1 ? ' empty' : ''}${view.capital?.venues?.includes(venue.id) ? ' on' : ''}`} style={{ '--venue': VENUE_COLOR[venue.id] }}>
           <span><img src={venue.logo} alt="" /><b>{venue.name}</b></span><strong>{money(venue.value)}</strong><small>{venue.value < 1 ? 'nothing deployed' : venue.range}</small></div>)}
         <div data-anchor="venue:vault" data-align="above" className={'tag3 venue vault' + (view.capital && (view.capital.venues.includes('vault') || ['toVault', 'fromVault'].includes(view.capital.direction)) ? ' on' : '')}>
-          <span><b>Vault</b></span><strong>{money(view.vault)}</strong><small>idle · total {money(view.total)}</small></div>
+          <span><b>{view.hedge ? 'Vault · hedged' : 'Vault'}</b></span><strong>{money(view.vault)}</strong><small>{view.hedge ? `hedge · short ${view.hedge.units.toFixed(2)} NVDA` : `idle · total ${money(view.total)}`}</small></div>
       </Scene> : <p className="wait">Reading the live price…</p>}
 
       <header className="hud top">
@@ -419,8 +480,11 @@ export default function LiveDesk({ initialAsset }) {
         {view.dial == null
           ? <button type="button" className="inject" onClick={view.inject}>Inject a volatility forecast</button>
           : <button type="button" className="inject calm" onClick={view.calm} disabled={view.busy || view.onchainBusy}>{view.busy || view.onchainBusy ? 'The desk is reacting…' : 'Back to live volatility'}</button>}
+        {view.shock === 0 ? <button type="button" className="inject second" onClick={view.bigTrade} disabled={view.busy}>Inject a big trade</button>
+          : <button type="button" className="inject calm" onClick={() => window.location.reload()}>Reset the desk</button>}
         <span className={'stat' + (view.dial != null ? ' loss' : '')}>Volatility <b>{pct(view.hourlyVol, 2)}</b> an hour{view.dial != null ? ' · forecast' : ''} · break-even <b>{pct(view.econ.breakEven, 2)}</b></span>
-        <span className="stat live"><i className="livedot" aria-hidden="true" />{assetOf(assetId).symbol ?? 'Price'} <b>{view.market.price.toFixed(2)}</b> · read {view.readAgo}s ago</span>
+        <span className="stat live"><i className="livedot" aria-hidden="true" />{assetOf(assetId).symbol ?? 'Price'} <b>{view.livePrice.toFixed(2)}</b> · {view.shock ? `after a ${Math.abs(view.shock * 100).toFixed(1)}% sell (simulated)` : `read ${view.readAgo}s ago`}</span>
+        <span className="stat">In NVDA <b>{Math.round(view.baseShare * 100)}%</b>{view.hedge ? ' · hedged' : ''} · band {Math.round(view.band[0] * 100)}–{Math.round(view.band[1] * 100)}%</span>
         <span className="stat">Fees <b>{money(view.econ.fees, 1)}</b>/h · expected loss <b className="loss">{money(view.econ.lvr, 1)}</b>/h</span>
         <span className="stat">{view.payoff.upper > view.payoff.lower ? <>Concentrated liquidity · earning only between <b>{view.payoff.lower.toFixed(2)}</b> and <b>{view.payoff.upper.toFixed(2)}</b></> : <>Concentrated liquidity · <b>all withdrawn to the vault</b></>}</span>
         {view.onchainBusy && <span className="stat live"><i className="livedot" aria-hidden="true" />Signing on-chain…</span>}
