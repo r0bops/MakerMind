@@ -4,5 +4,19 @@
   "symbol": "mUSD",
   "name": "MakerMind USD",
   "decimals": 6,
-  "faucet": "0.0.11757151"
+  "faucet": "0.0.11757151",
+  "asset": { "token": "0.0.11757265", "symbol": "mNVDA", "name": "MakerMind NVDA", "decimals": 6 },
+  "pool": {
+    "venue": "SaucerSwap V2",
+    "address": "0x4a53a0459e68a4e061f95a0b0c90e9814f352e75",
+    "id": "0.0.11757267",
+    "fee": 3000,
+    "tickSpacing": 60,
+    "token0": "0.0.11757152",
+    "token1": "0.0.11757265",
+    "manager": "0.0.1308184",
+    "factory": "0.0.1197038",
+    "positionNft": "0.0.1310436",
+    "seedPosition": 543
+  }
 }

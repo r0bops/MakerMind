@@ -5,6 +5,7 @@ import { GUARDRAILS, VENUES } from '../../lib/desk-engine';
 import { EXAMPLE_RULES, applyChange, applyRule, changedFields, describeRules, findConflicts, fitShares, saveSetup } from '../../lib/intent';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
 import { unlockAccount } from '../../lib/judge-wallet';
+import { openSaucerPosition, positionLink } from '../../lib/desk-position';
 import { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage } from '../../../decision/desk-capital.mjs';
 
 const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3' };
@@ -65,6 +66,10 @@ export default function DeskSetup({ quantHash = null }) {
   const [fundError, setFundError] = useState('');
   const [wallet, setWallet] = useState(null);
   const walletId = useRef(null);
+  const owner = useRef(null);
+  const [progress, setProgress] = useState('');
+  const [position, setPosition] = useState(null);
+  const [positionError, setPositionError] = useState('');
   const [capital, setCapital] = useState(10_000);
   const [asset, setAsset] = useState('nvda');
   const [picked, setPicked] = useState(VENUES.map(({ id }) => id));
@@ -120,25 +125,37 @@ export default function DeskSetup({ quantHash = null }) {
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
   const deskName = name.trim() || 'My desk';
-  const launch = () => { saveSetup({ name: deskName, capital, asset, shares, goal, guardrail, approval, rules, wallet, source: 'simulation' }); window.location.href = `/desk?scenario=quiet&asset=${asset}`; };
+  const launch = () => { saveSetup({ name: deskName, capital, asset, shares, goal, guardrail, approval, rules, wallet: wallet ? { ...wallet, position } : null, source: 'simulation' }); window.location.href = `/desk?scenario=quiet&asset=${asset}`; };
   const at = STEPS[step];
   // The wallet is made in this browser and encrypted with the password. The faucet mints the chosen capital to it.
+  // Half of the SaucerSwap share arrives as the asset, so the wallet can open a balanced position there without swapping.
+  const assetValue = asset === 'nvda' && shares.saucerswap ? Math.floor(capital * shares.saucerswap / 2) : 0;
+  const openPosition = async (grant) => {
+    setPositionError(''); setFunding(true);
+    try { setPosition(await openSaucerPosition(owner.current, { dollars: grant.asset.value, asset: grant.asset.amount }, setProgress)); }
+    catch (error) { setPositionError(error.shortMessage || error.message || 'The position did not open.'); }
+    finally { setFunding(false); setProgress(''); }
+  };
   const createWallet = async (event) => {
-    event.preventDefault(); setFunding(true); setFundError('');
+    event.preventDefault(); setFunding(true); setFundError(''); setProgress('Creating your wallet');
+    let grant = null;
     try {
       if (!window.isSecureContext || !navigator.locks) throw new Error('Open this page using HTTPS or localhost to create a wallet.');
       walletId.current ??= crypto.randomUUID();
-      const owner = await unlockAccount(walletId.current, password);
+      owner.current = await unlockAccount(walletId.current, password);
       localStorage.setItem('makermind.judge.last', walletId.current);
       const amount = Math.min(FAUCET_LIMITS.max, Math.max(FAUCET_LIMITS.min, Math.round(capital)));
-      const signature = await owner.signMessage(faucetClaimMessage(owner.address, amount));
+      const part = Math.min(assetValue, Math.floor(amount / 2));
+      setProgress('Funding it from the MakerMind faucet');
+      const signature = await owner.current.signMessage(faucetClaimMessage(owner.current.address, amount, part));
       const response = await fetch('/api/desk/faucet', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ address: owner.address, amount, signature }), signal: AbortSignal.timeout(90_000) });
-      const grant = await response.json();
+        body: JSON.stringify({ address: owner.current.address, amount, assetValue: part, signature }), signal: AbortSignal.timeout(90_000) });
+      grant = await response.json();
       if (!response.ok) throw new Error(grant.error);
       setWallet(grant); setPassword('');
-    } catch (error) { setFundError(error.code === 'INVALID_ARGUMENT' ? 'Could not unlock the wallet. Check your password.' : error.message || 'Funding did not complete. Try again.'); }
-    finally { setFunding(false); }
+    } catch (error) { grant = null; setFundError(error.code === 'INVALID_ARGUMENT' ? 'Could not unlock the wallet. Check your password.' : error.message || 'Funding did not complete. Try again.'); }
+    finally { setFunding(false); setProgress(''); }
+    if (grant?.asset) await openPosition(grant);
   };
 
   return <main className={`onboard ${fonts}`}>
@@ -229,21 +246,27 @@ export default function DeskSetup({ quantHash = null }) {
           <h1>Create and fund your wallet <Info>The wallet is created in this browser and its key is encrypted with your password. Nothing is sent to MakerMind except the public address. These are testnet funds with no real value.</Info></h1>
           {wallet ? <dl className="review">
             <div><dt>Wallet</dt><dd><a href={`https://hashscan.io/testnet/account/${wallet.address}`} target="_blank" rel="noreferrer">{wallet.address} ↗</a></dd></div>
-            <div><dt>Funded with</dt><dd>{money(wallet.amount)} {wallet.symbol}{wallet.hbar ? ` and ${wallet.hbar} test HBAR for fees` : ''}{wallet.already ? ' (already funded)' : ''}</dd></div>
+            <div><dt>Funded with</dt><dd>{wallet.asset ? `${money(wallet.dollars)} ${wallet.symbol} and ${wallet.asset.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${wallet.asset.symbol} (${money(wallet.amount)} ${wallet.symbol} in all)` : `${money(wallet.amount)} ${wallet.symbol}`}{wallet.hbar ? `, plus ${wallet.hbar} test HBAR for fees` : ''}{wallet.already ? ' (already funded)' : ''}</dd></div>
             <div><dt>On Hedera</dt><dd>{wallet.transfer ? <a href={wallet.transfer} target="_blank" rel="noreferrer">Funding transaction ↗</a> : null}
               <a href={`https://hashscan.io/testnet/token/${CAPITAL_TOKEN.token}`} target="_blank" rel="noreferrer">{CAPITAL_TOKEN.symbol} token {CAPITAL_TOKEN.token} ↗</a></dd></div>
+            {wallet.asset && <div><dt>SaucerSwap position</dt><dd>{position
+              ? <>{position.serial != null ? <a href={positionLink(position.serial)} target="_blank" rel="noreferrer">Position #{position.serial} ↗</a> : 'Position opened'}
+                <span>{money(position.dollars)} {wallet.symbol} and {position.asset.toLocaleString('en-US', { maximumFractionDigits: 2 })} {wallet.asset.symbol}, in a ±3% range</span>
+                <a href={position.transaction} target="_blank" rel="noreferrer">Mint transaction ↗</a></>
+              : positionError ? <><span className="missed">{positionError}</span><button type="button" className="link" disabled={funding} onClick={() => openPosition(wallet)}>Try again</button></>
+                : <span role="status">{progress || 'Waiting'}…</span>}</dd></div>}
           </dl> : <>
             <p className="or">The MakerMind faucet will send <b>{money(capital)} {CAPITAL_TOKEN.symbol}</b> and {FAUCET_LIMITS.hbar} test HBAR to a new Hedera testnet wallet.</p>
             <form className="rule" onSubmit={createWallet}>
               <input type="password" value={password} onChange={(event) => { setPassword(event.target.value); setFundError(''); }} minLength={10} required autoComplete="new-password" placeholder="Choose a wallet password (10 or more characters)" aria-label="Wallet password" />
-              <button type="submit" disabled={funding || password.length < 10}>{funding ? 'Creating and funding…' : 'Create and fund'}</button>
+              <button type="submit" disabled={funding || password.length < 10}>{funding ? `${progress || 'Working'}…` : 'Create and fund'}</button>
             </form>
             {fundError && <p className="missed" role="alert">{fundError} <button type="button" className="link" onClick={launch}>Launch without a wallet</button></p>}
           </>}
         </>}
         <footer>
           {step > 0 && <button type="button" className="ghost" onClick={() => setStep(step - 1)}>Back</button>}
-          {at === 'Wallet' ? <button type="button" className="primary" disabled={!wallet} onClick={launch}>Launch your desk</button>
+          {at === 'Wallet' ? <button type="button" className="primary" disabled={!wallet || funding} onClick={launch}>Launch your desk</button>
             : <button type="button" className="primary" disabled={at === 'Name' && !name.trim()} onClick={() => setStep(step + 1)}>Continue</button>}
         </footer>
       </section>

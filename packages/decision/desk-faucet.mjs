@@ -2,12 +2,15 @@
 // mUSD has a supply key held by the faucet account, so the faucet mints exactly what each wallet is granted.
 import { AccountId, Client, Hbar, PrivateKey, TokenMintTransaction, TransferTransaction } from '@hiero-ledger/sdk';
 import { getAddress, verifyMessage } from 'ethers';
-import { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage } from './desk-capital.mjs';
+import { Interface } from 'ethers';
+import { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage, poolPrice } from './desk-capital.mjs';
 
 export { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage };
 const capital = CAPITAL_TOKEN;
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
 const UNIT = 10 ** capital.decimals;
+const RPC = 'https://testnet.hashio.io/api';
+const pool = new Interface(['function slot0() view returns (uint160,int24,uint16,uint16,uint16,uint8,bool)']);
 
 function reject(message, status) { throw Object.assign(new Error(message), { status }); }
 
@@ -17,9 +20,11 @@ export function authenticateFunding(body) {
   if (!Number.isInteger(amount) || amount < FAUCET_LIMITS.min || amount > FAUCET_LIMITS.max) {
     reject(`Choose between ${FAUCET_LIMITS.min.toLocaleString('en-US')} and ${FAUCET_LIMITS.max.toLocaleString('en-US')} ${capital.symbol}.`, 400);
   }
+  const assetValue = Number(body?.assetValue ?? 0);
+  if (!Number.isInteger(assetValue) || assetValue < 0 || assetValue > amount / 2) reject('The part delivered as the asset must be at most half of the capital.', 400);
   try {
     const address = getAddress(body.address);
-    if (verifyMessage(faucetClaimMessage(address, amount), body.signature) === address) return { address, amount };
+    if (verifyMessage(faucetClaimMessage(address, amount, assetValue), body.signature) === address) return { address, amount, assetValue };
   } catch { /* Invalid wallet proof. */ }
   return reject('Sign the funding request with the receiving wallet.', 403);
 }
@@ -33,12 +38,21 @@ export async function fundedBalance(address, request = fetch) {
   return holding ? holding.balance / UNIT : 0;
 }
 
+/** The pool's current price in mUSD per asset token. */
+export async function readPoolPrice(request = fetch) {
+  const response = await request(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(12_000),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: capital.pool.address, data: pool.encodeFunctionData('slot0') }, 'latest'] }) });
+  const result = await response.json();
+  if (!response.ok || result.error) reject('Could not read the pool price from Hedera. Try again.', 503);
+  return poolPrice(pool.decodeFunctionResult('slot0', result.result)[0]);
+}
+
 const explorer = (id) => `https://hashscan.io/testnet/transaction/${id}`;
 const inFlight = new Map();
 
 /** Mints the requested test dollars and sends them, with a little HBAR for fees, to a wallet that holds none yet. */
 export async function fundDesk(body, { env = process.env, request = fetch } = {}) {
-  const { address, amount } = authenticateFunding(body);
+  const { address, amount, assetValue } = authenticateFunding(body);
   if (!/^0\.0\.\d+$/.test(env.MAKERMIND_FAUCET_ID ?? '') || !env.MAKERMIND_FAUCET_KEY) reject('The desk faucet is offline.', 503);
   if (inFlight.has(address)) return inFlight.get(address);
   const work = (async () => {
@@ -47,16 +61,23 @@ export async function fundDesk(body, { env = process.env, request = fetch } = {}
     const client = Client.forTestnet().setOperator(env.MAKERMIND_FAUCET_ID, PrivateKey.fromStringECDSA(env.MAKERMIND_FAUCET_KEY.replace(/^0x/, '')))
       .setMaxAttempts(3).setRequestTimeout(30_000);
     try {
-      const units = amount * UNIT;
+      // Part of the capital arrives as the asset, valued at the pool's own price, so nothing has to be swapped first.
+      const price = assetValue ? await readPoolPrice(request) : null;
+      const assetUnits = assetValue ? Math.floor(assetValue / price * 10 ** capital.asset.decimals) : 0;
+      const units = (amount - assetValue) * UNIT;
       const mint = await new TokenMintTransaction().setTokenId(capital.token).setAmount(units).setMaxTransactionFee(new Hbar(5)).execute(client);
       await mint.getReceipt(client);
+      if (assetUnits) await (await new TokenMintTransaction().setTokenId(capital.asset.token).setAmount(assetUnits).setMaxTransactionFee(new Hbar(5)).execute(client)).getReceipt(client);
       // The first transfer to a new address creates its account; token slots are associated automatically.
       const destination = AccountId.fromEvmAddress(0, 0, address);
-      const transfer = await new TransferTransaction().setMaxTransactionFee(new Hbar(5))
+      const send = new TransferTransaction().setMaxTransactionFee(new Hbar(5))
         .addHbarTransfer(env.MAKERMIND_FAUCET_ID, new Hbar(-FAUCET_LIMITS.hbar)).addHbarTransfer(destination, new Hbar(FAUCET_LIMITS.hbar))
-        .addTokenTransfer(capital.token, env.MAKERMIND_FAUCET_ID, -units).addTokenTransfer(capital.token, destination, units).execute(client);
+        .addTokenTransfer(capital.token, env.MAKERMIND_FAUCET_ID, -units).addTokenTransfer(capital.token, destination, units);
+      if (assetUnits) send.addTokenTransfer(capital.asset.token, env.MAKERMIND_FAUCET_ID, -assetUnits).addTokenTransfer(capital.asset.token, destination, assetUnits);
+      const transfer = await send.execute(client);
       await transfer.getReceipt(client);
       return { address, token: capital.token, symbol: capital.symbol, amount, hbar: FAUCET_LIMITS.hbar,
+        dollars: units / UNIT, asset: assetUnits ? { symbol: capital.asset.symbol, amount: assetUnits / 10 ** capital.asset.decimals, value: assetValue, price } : null,
         mint: explorer(mint.transactionId.toString()), transfer: explorer(transfer.transactionId.toString()) };
     } finally { client.close(); }
   })();

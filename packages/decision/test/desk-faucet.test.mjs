@@ -8,7 +8,11 @@ const signed = async (amount, signer = wallet) => ({ address: wallet.address, am
 
 test('a funding request must be signed by the receiving wallet for the exact amount', async () => {
   const good = await signed(10_000);
-  assert.deepEqual(authenticateFunding(good), { address: wallet.address, amount: 10_000 });
+  assert.deepEqual(authenticateFunding(good), { address: wallet.address, amount: 10_000, assetValue: 0 });
+  const split = { address: wallet.address, amount: 10_000, assetValue: 2_250, signature: await wallet.signMessage(faucetClaimMessage(wallet.address, 10_000, 2_250)) };
+  assert.equal(authenticateFunding(split).assetValue, 2_250);
+  assert.throws(() => authenticateFunding({ ...split, assetValue: 2_000 }), { status: 403 });
+  assert.throws(() => authenticateFunding({ ...split, assetValue: 6_000 }), { status: 400 });
   assert.throws(() => authenticateFunding({ ...good, signature: '0x00' }), { status: 403 });
   assert.throws(() => authenticateFunding({ ...good, amount: 20_000 }), { status: 403 });
   const forged = await signed(10_000, new Wallet('0x' + '22'.repeat(32)));
@@ -25,4 +29,10 @@ test('a wallet that already holds test dollars is not funded twice, and a missin
   const again = await fundDesk(await signed(10_000), { env, request: mirror([{ token_id: CAPITAL_TOKEN.token, balance: 25_000_000_000 }]) });
   assert.deepEqual(again, { address: wallet.address, token: CAPITAL_TOKEN.token, symbol: 'mUSD', amount: 25_000, already: true });
   await assert.rejects(fundDesk(await signed(10_000), { env: {}, request: mirror([]) }), { status: 503 });
+});
+
+test('the pool price is read as dollars per asset token', async () => {
+  const { poolPrice } = await import('../desk-capital.mjs');
+  const sqrt = BigInt(Math.round(Math.sqrt(1 / 134.9) * 2 ** 48)) * 2n ** 48n;
+  assert.ok(Math.abs(poolPrice(sqrt) - 134.9) < 1e-6);
 });

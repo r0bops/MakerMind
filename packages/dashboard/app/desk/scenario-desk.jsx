@@ -10,7 +10,7 @@ const number = value => value.toLocaleString('en-US', { maximumFractionDigits: 4
 export function createScenarioSession(id, market, chart, setup) {
   const desk = createDesk({ price: market.price, capital: setup?.capital ?? 10_000, shares: setup?.shares });
   const first = startMarketCase(id, desk, market, setup?.guardrail ?? GUARDRAILS.balanced, setup?.approval ?? { mode: 'auto', ask: [] }, false);
-  return { chart, source: chart.subtitle, hasSetupCapital: setup?.capital != null, deskName: setup?.name ?? null, first, run: advanceMarketCase(first) };
+  return { chart, source: chart.subtitle, hasSetupCapital: setup?.capital != null, deskName: setup?.name ?? null, position: setup?.wallet?.position ?? null, first, run: advanceMarketCase(first) };
 }
 
 export function scenarioChart({ run, chart }) {
@@ -39,7 +39,8 @@ export default function ScenarioDesk({ session, update, assetSymbol }) {
   const selectedScore = score?.payload.options.find(o => o.label === proposal?.task)?.score;
   const rejected = currentEvents.some(e => e.type === 'approval.owner' && !e.payload.approved);
   return <section className="scenario-workspace" aria-label={spec.name}>
-    <header><small>{session.deskName ? `${session.deskName} · ` : ''}Simulated scenario · {assetSymbol}</small><h1>{spec.name}</h1><p>{spec.description}</p></header>
+    <header><small>{session.deskName ? `${session.deskName} · ` : ''}Simulated scenario · {assetSymbol}</small><h1>{spec.name}</h1><p>{spec.description}</p>
+      {session.position?.serial != null && <p><small>Your real position: <a href={`https://hashscan.io/testnet/token/0.0.1310436/${session.position.serial}`} target="_blank" rel="noreferrer">SaucerSwap #{session.position.serial} ↗</a> on Hedera testnet. The scenario below is simulated.</small></p>}</header>
     {run.id === 'flow' && <label>Destination quote <select value={run.divergent ? 'divergent' : 'aligned'} onChange={event => {
       const next = { ...first, divergent: event.target.value === 'divergent' };
       update({ ...session, first: next, run: advanceMarketCase(next) });
