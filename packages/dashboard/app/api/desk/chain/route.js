@@ -1,5 +1,6 @@
 // Live facts the desk shows next to its simulation: the real pool the price comes from, the Hedera
 // topics the agents write to, and the funded positions on the three testnets.
+import { compareVenueQuotes, quoteNetworks, saucerswapEthQuote } from '../../../../lib/venue-quotes.js';
 import { assetOf } from '../../../../lib/assets.js';
 import { readFundedDataSpend } from '../../../../../decision/funded-data-spend.mjs';
 import { buildFundedDesk } from '../../../../../decision/funded-desk.mjs';
@@ -23,7 +24,7 @@ export const dynamic = 'force-dynamic';
 
 const json = async (url, init) => { const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000), ...init }); if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); };
 const settle = async (work) => { try { return await work(); } catch { return null; } };
-const QUOTE_NETWORK = { saucerswap: 'hedera:mainnet', robinhood: 'eip155:46630', uniswap: 'eip155:1' };
+
 const chainName = (network) => network === 'robinhood' ? 'Robinhood Chain' : network === 'eth' ? 'Ethereum' : 'Hedera';
 
 export async function GET(request) {
@@ -49,34 +50,29 @@ export async function GET(request) {
       const listed = registry.assets.find((item) => item.tokenId === venue.token);
       if (!listed || !registry.tradingEnabled) throw new Error('not tradable on SaucerSwap Stocks');
       const poolLiquidity = pair ? Number(pair.lpToken.priceUsd) * Number(pair.lpTokenReserve) / 10 ** pair.lpToken.decimals : null;
-      return { id, at, observedAt: at, network: QUOTE_NETWORK[id], source: 'saucerswap-stocks-registry',
+      return { id, at, observedAt: at, network: quoteNetworks[id], source: 'saucerswap-stocks-registry',
         label: `${asset.symbol} on SaucerSwap Stocks, Hedera mainnet. Quoted price, ${registry.fee.bps / 100}% fee${poolLiquidity == null ? '' : `. Its own AMM pool holds $${Math.round(poolLiquidity)}`}`,
         price: Number(listed.referencePriceUsd), volume24h: null, liquidity: null, quoted: true, poolLiquidity };
     }
     if (venue.kind === 'saucer-pool') {
-      const [token, pair] = await Promise.all([json(`${SAUCER}/tokens/${venue.token}`), json(`${SAUCER}/v2/pools/${venue.pool}`)]);
-      const side = (which, amount) => Number(amount) / 10 ** which.decimals * Number(which.priceUsd ?? 0);
-      return { id, at, observedAt: at, network: QUOTE_NETWORK[id], source: 'saucerswap-v2-api',
-        label: venue.label, price: Number(token.priceUsd), volume24h: null, liquidity: side(pair.tokenA, pair.amountA) + side(pair.tokenB, pair.amountB) };
+      const pair = await json(`${SAUCER}/v2/pools/${venue.pool}`);
+      return { id, at, observedAt: at, network: quoteNetworks[id], source: 'saucerswap-v2-api',
+        label: venue.label, volume24h: null, ...saucerswapEthQuote(pair, venue) };
     }
     const { attributes: a } = (await json(`${GECKO}/${venue.network}/pools/${venue.pool}`)).data;
     // Some pools list the dollar token first; take the price of the asset itself.
     const assetIsBase = !venue.symbol || a.name.trim().toUpperCase().startsWith(venue.symbol);
-    return { id, at, observedAt: at, network: QUOTE_NETWORK[id], source: `geckoterminal:${assetIsBase ? 'base' : 'quote'}`,
+    return { id, at, observedAt: at, network: quoteNetworks[id], source: `geckoterminal:${assetIsBase ? 'base' : 'quote'}`,
       label: venue.label, price: Number(assetIsBase ? a.base_token_price_usd : a.quote_token_price_usd),
       volume24h: Number(a.volume_usd.h24), liquidity: Number(a.reserve_in_usd) }; })));
   // Keep the last good quote for any venue that failed this time, then judge agreement across all of them
   // against the most liquid venue. A fallback keeps its original observation time and is marked stale.
-  const raw = { ...(cached.body?.quotes ?? {}), ...Object.fromEntries(quotes.filter(Boolean).map((quote) => [quote.id, quote])) };
+  const fresh = Object.fromEntries(quotes.filter(q => q && Number.isFinite(q.price) && q.price > 0).map(q => [q.id, q]));
+  const raw = { ...(cached.body?.quotes ?? {}), ...fresh };
   for (const [id, quote] of Object.entries(raw)) {
-    if (!quotes.find((item) => item?.id === id)) raw[id] = { ...quote, stale: true, source: `${quote.source ?? 'cache'}:cached`, observedAt: quote.observedAt ?? quote.at ?? cached.body?.at ?? null };
+    if (!fresh[id]) raw[id] = { ...quote, stale: true, source: `${quote.source?.replace(/:cached$/, '') ?? 'cache'}:cached`, observedAt: quote.observedAt ?? quote.at ?? cached.body?.at ?? null };
   }
-  const live = Object.values(raw);
-  const reference = live.length ? live.reduce((best, quote) => (quote.liquidity ?? 0) > (best.liquidity ?? 0) ? quote : best) : null;
-  const venues = Object.fromEntries(live.map((quote) => { const gap = quote.price / reference.price - 1;
-    // A pool is treated as stale when it has not traded in a day, or holds too little to trade against.
-    const thin = !quote.quoted && (quote.volume24h === 0 || quote.liquidity < 1000);
-    return [quote.id, { ...quote, gap, stale: Boolean(quote.stale || thin), reference: quote.id === reference.id, inSync: Math.abs(gap) <= 0.01 && !thin }]; }));
+  const venues = compareVenueQuotes(raw);
   const [pool, messages, decisions, position] = await Promise.all([
     settle(async () => { const { attributes: a } = (await json(POOL)).data;
       return { name: a.name, at: new Date().toISOString(), source: 'geckoterminal', volume1h: Number(a.volume_usd.h1), volume24h: Number(a.volume_usd.h24), liquidity: Number(a.reserve_in_usd), trades1h: a.transactions.h1.buys + a.transactions.h1.sells }; }),
@@ -96,7 +92,7 @@ export async function GET(request) {
     source: {
       status: 'live', asset: asset.id, pair: asset.pair, observedAt: new Date(at).toISOString(), fetchedAt: new Date(at).toISOString(),
       networks: Object.values(raw).map(({ network }) => network).filter(Boolean).filter((value, index, list) => list.indexOf(value) === index),
-      venues: Object.fromEntries(Object.entries(raw).map(([id, quote]) => [id, { network: quote.network ?? QUOTE_NETWORK[id], observedAt: quote.observedAt ?? quote.at ?? null,
+      venues: Object.fromEntries(Object.entries(raw).map(([id, quote]) => [id, { network: quote.network ?? quoteNetworks[id], observedAt: quote.observedAt ?? quote.at ?? null,
         source: quote.source, stale: Boolean(quote.stale || venues[id]?.stale) }])),
       position: position ? { network: 'eip155:46630', chainId: 46630, owner: RHC_OWNER, observedAt: position.observedAt, source: position.source } : null,
       robinhoodPosition: { status: robinhoodPosition?.status ?? 'unavailable', network: 'eip155:46630', chainId: 46630,
