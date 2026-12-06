@@ -115,6 +115,10 @@ test('the desk shows the after-hours quote, model votes and risk verdict on its 
   await expect(page.getByTestId('risk-officer')).toContainText('gemini-decision-1');
   await expect(page.getByTestId('risk-officer')).toContainText('VETO');
   await expect(page.getByTestId('risk-officer-review')).toContainText('Exact evidence match');
+  await page.getByText('Why the Risk Officer escalated a passing proposal').click();
+  await expect(page.getByText(/Gemini chose APPROVE and rated execution safety at 48.1%/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Inspect the model response and Quant inputs' }))
+    .toHaveAttribute('href', /risk-officer-escalation-2026-12-06\.json$/);
   await expect(page.getByRole('link', { name: 'Risk Officer veto replay' }))
     .toHaveAttribute('href', 'https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/risk-officer-veto-2026-12-05.json');
   await expect(page.getByRole('link', { name: 'Hedera position #530 mint', exact: true }))

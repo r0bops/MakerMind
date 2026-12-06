@@ -110,6 +110,8 @@ In this synthetic near-limit replay on 5 December, the deterministic policy pass
 Run `npm run risk:replay --prefix packages/decision` to see both the recorded and current policy outcomes. Add `-- --live` for a fresh model call on a separately scored synthetic candidate, using `OPENCODE_API_KEY`. An optional `--out=<new-file>` saves the result.
 
 
+On 6 December, a fresh Gemini call reviewed a synthetic reduction with a reproducible gain of 139 quote base units after costs. All five deterministic checks passed. The model answered APPROVE but assigned only 48.1% to safe execution, so the 50% policy escalated the proposal. The call used 2,425 input tokens. No HCS publication, owner approval or transaction was part of this run. [Model response, Quant inputs and replay record](evidence/risk-officer-escalation-2026-12-06.json)
+
 ## Fresh Hedera decision for position #530
 
 The Hedera market gate now qualifies the mock pair as a **labelled benchmark**: mmrUSDC and mmrUSD are mapped at par to Kraken's USDC/USD mid, not presented as real USDC. At the 13:41 UTC read:

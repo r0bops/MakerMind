@@ -157,6 +157,12 @@ export default function LiveDecision() {
           <p className="decision-note">The reviewer sees the exact proposal, Quant menu, custody, reference timestamps and policy limits. It cannot change the decision ID, calldata, fingerprint or expiry. Its verdict is advisory to the deterministic gate; the executor requires a current APPROVE and still rechecks the owner approval.</p>
         </div>}
         <p className="decision-note">The Risk Officer is independent of the selector. A deterministic veto cannot be overridden by a model vote.</p>
+        <details className="decision-details">
+          <summary>Why the Risk Officer escalated a passing proposal</summary>
+          <p>Recorded synthetic case · 6 December. The reduction scored 139 quote base units above holding after costs.
+            Gemini chose APPROVE and rated execution safety at 48.1%. The 50% threshold produced an ESCALATE verdict.</p>
+          <ProofLink href="https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/risk-officer-escalation-2026-12-06.json">Inspect the model response and Quant inputs</ProofLink>
+        </details>
       </div>
     </div>
 

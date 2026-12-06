@@ -1,0 +1,623 @@
+{
+  "schemaVersion": 1,
+  "evidenceClass": "synthetic-replay",
+  "capturedAt": "2026-12-06T08:23:01.715Z",
+  "note": "Synthetic near-limit snapshot for the Risk Officer review. It is not a live market recommendation, owner approval, settlement or ledger decision.",
+  "decisionAt": 1796545381,
+  "decision": {
+    "id": "desk:3635e1b6c45d843227182f55938c5e5a2b951121ee9caa3402c54f016e645fcb",
+    "owner": "0.0.11720073",
+    "vault": "0.0.11721194",
+    "network": "hedera:testnet",
+    "asset": "saucerswap",
+    "action": "reduction",
+    "terms": {
+      "serial": "530",
+      "liquidity": "1000000",
+      "amount0Min": "1",
+      "amount1Min": "1",
+      "nonce": "8",
+      "deadline": 1796545491
+    },
+    "candidate": {
+      "id": "reduce-50bps",
+      "label": "Reduce the recorded position by the exact liquidity",
+      "calldata": "0x0530a8760000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000021200000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000006b151bd3",
+      "score": "139",
+      "versusHold": "139",
+      "eligible": true,
+      "scoreInput": {
+        "version": 2,
+        "amount0": "20002",
+        "amount1": "21537",
+        "retained0": "6567",
+        "retained1": "34856",
+        "feePips": 3000,
+        "referencePriceBaseUnits": "100480000",
+        "networkCost": "1",
+        "maxFeeTinybars": "1000000000",
+        "exchangeRate": {
+          "cent_equivalent": 1,
+          "hbar_equivalent": 1000000,
+          "expiration_time": 1796545501
+        }
+      },
+      "scoreOutput": {
+        "projectedValue": "41635",
+        "holdValue": "41495",
+        "foregoneFees": "41",
+        "costs": "1",
+        "terminalValue": "41634",
+        "versusHold": "139"
+      }
+    },
+    "quant": {
+      "version": "quant-scoring-v2",
+      "files": [
+        "quant-scoring.mjs",
+        "holding-score.mjs",
+        "hedera-decision-score.mjs",
+        "evaluate-funded-position.mjs",
+        "pool-price.mjs",
+        "uniswap-math.mjs"
+      ],
+      "sha256": "3822aae829e42e59f3f634f6426885db51309c7d146e278bb37ed5fb901bf2b4",
+      "commit": "2216ecd716d2bf17e4ba25c72024fe515f4788d4"
+    },
+    "market": {
+      "schemaVersion": 1,
+      "id": "hedera-testnet-mmr-stable-v1",
+      "label": "MakerMind mock USDC/USD benchmark market",
+      "network": "hedera:testnet",
+      "chainId": 296,
+      "base": {
+        "id": "0.0.11721057",
+        "symbol": "mmrUSDC",
+        "decimals": 6
+      },
+      "quote": {
+        "id": "0.0.11721058",
+        "symbol": "mmrUSD",
+        "decimals": 6
+      },
+      "baseIsToken0": true,
+      "venue": {
+        "name": "SaucerSwap V2",
+        "factory": "0.0.1197038",
+        "factoryAddress": "0x00000000000000000000000000000000001243ee",
+        "router": "0.0.1414040",
+        "routerAddress": "0x0000000000000000000000000000000000159398",
+        "positionManager": "0.0.1308184",
+        "positionManagerAddress": "0x000000000000000000000000000000000013f618",
+        "positionNft": "0.0.1310436",
+        "positionNftAddress": "0x000000000000000000000000000000000013fee4",
+        "pool": "0.0.11721059",
+        "poolAddress": "0xe2dB1910D1e276c7A0213Af9920e3d1fa5F94458",
+        "fee": 3000,
+        "tickSpacing": 60
+      },
+      "vault": {
+        "id": "0.0.11721194",
+        "owner": "0.0.11720073",
+        "executor": "0.0.11719995",
+        "ownerAddress": "0x8eed9b6fbe43e34a683fb467ffbb7e6f82dbc4cb",
+        "executorAddress": "0x101fd4c684bc79cd8d132643db00ccb9aadd1ef2"
+      },
+      "trader": {
+        "account": "0.0.11721056",
+        "wallet": "0xb91096fb0bd1ebcc9c11290cbad317956e38e889"
+      },
+      "reference": {
+        "source": "test:exact-pair",
+        "kind": "provider-feed",
+        "mapping": "Synthetic fixture pair"
+      },
+      "quoteSizeBaseUnits": "500000",
+      "maxHbarFeeTinybars": "1000000000",
+      "policy": {
+        "maxReferenceAgeSeconds": 120,
+        "maxQuoteAgeSeconds": 120,
+        "maxDecisionBlockAgeSeconds": 120,
+        "maxDivergenceBps": 300,
+        "maxQuoteImpactBps": 80,
+        "minPoolLiquidity": "100000000",
+        "minSigningWindowSeconds": 15
+      }
+    },
+    "snapshotDigest": "ec8e8627ee76e778060e839f89f8586edc0d72f17bc51f70d8d6eeeec61a61dc",
+    "snapshot": {
+      "schemaVersion": 1,
+      "owner": "0.0.11720073",
+      "vault": "0.0.11721194",
+      "network": "hedera:testnet",
+      "marketId": "hedera-testnet-mmr-stable-v1",
+      "marketDigest": "f23b3ed01d5f91bdfeeaf19ea9beeb16c1cb922fde678004f3985f9be47af721",
+      "feeExchangeRate": {
+        "cent_equivalent": 1,
+        "hbar_equivalent": 1000000,
+        "expiration_time": 1796545501
+      },
+      "triggerBlock": {
+        "number": "1000",
+        "hash": "0x3333333333333333333333333333333333333333333333333333333333333333",
+        "timestamp": "1796545281",
+        "at": "2026-12-06T08:21:21.000Z"
+      },
+      "decisionBlock": {
+        "number": "1100",
+        "hash": "0x2222222222222222222222222222222222222222222222222222222222222222",
+        "timestamp": "1796545371"
+      },
+      "trade": {
+        "source": "hedera-mirror:contracts/results",
+        "hash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "contractId": "0.0.1414040",
+        "contractAddress": "0x0000000000000000000000000000000000159398",
+        "sender": "0xb91096fb0bd1ebcc9c11290cbad317956e38e889",
+        "recipient": "0xb91096fb0bd1ebcc9c11290cbad317956e38e889",
+        "pool": "0.0.11721059",
+        "poolAddress": "0xe2dB1910D1e276c7A0213Af9920e3d1fa5F94458",
+        "block": {
+          "number": "1000",
+          "hash": "0x3333333333333333333333333333333333333333333333333333333333333333",
+          "timestamp": "1796545281",
+          "at": "2026-12-06T08:21:21.000Z"
+        },
+        "log": {
+          "index": 3,
+          "topics": [
+            "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67",
+            "0x000000000000000000000000b91096fb0bd1ebcc9c11290cbad317956e38e889",
+            "0x000000000000000000000000b91096fb0bd1ebcc9c11290cbad317956e38e889"
+          ],
+          "data": "0x000000000000000000000000000000000000000000000000000000000007a120fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff890210000000000000000000000000000000000000000fd342e418a6fd8bfb84261550000000000000000000000000000000000000000000000000000000033925935ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff24"
+        },
+        "amount0": "500000",
+        "amount1": "-487391",
+        "input": {
+          "token": "0.0.11721057",
+          "symbol": "mmrUSDC",
+          "decimals": 6,
+          "amount": "500000",
+          "formatted": "0.5"
+        },
+        "output": {
+          "token": "0.0.11721058",
+          "symbol": "mmrUSD",
+          "decimals": 6,
+          "amount": "487391",
+          "formatted": "0.487391"
+        },
+        "sqrtPriceX96": "78362790065292269916845662549",
+        "tick": -220,
+        "liquidity": "865229109",
+        "priceBaseUnits": "97827422",
+        "price": "0.97827422"
+      },
+      "pool": {
+        "source": "hedera-rpc",
+        "id": "0.0.11721059",
+        "block": {
+          "number": "1100",
+          "hash": "0x2222222222222222222222222222222222222222222222222222222222222222",
+          "timestamp": "1796545371"
+        },
+        "token0": "0x0000000000000000000000000000000000b2d961",
+        "token1": "0x0000000000000000000000000000000000b2d962",
+        "fee": 3000,
+        "sqrtPriceX96": "78362790065292269916845662549",
+        "tick": -220,
+        "liquidity": "865229109",
+        "priceBaseUnits": "97827422",
+        "price": "0.97827422"
+      },
+      "custody": {
+        "source": "hedera-rpc:position-manager",
+        "vault": "0.0.11721194",
+        "serial": "530",
+        "nft": "0.0.1310436",
+        "manager": "0.0.1308184",
+        "token0": "0x0000000000000000000000000000000000b2d961",
+        "token1": "0x0000000000000000000000000000000000b2d962",
+        "fee": 3000,
+        "lower": -660,
+        "upper": 180,
+        "liquidity": "226231396",
+        "inRange": true,
+        "amounts": [
+          "4525155",
+          "4872415"
+        ],
+        "formattedAmounts": [
+          "4.525155",
+          "4.872415"
+        ],
+        "asOf": {
+          "block": "1100",
+          "at": "2026-12-06T08:22:51.000Z"
+        }
+      },
+      "quote": {
+        "source": "saucerswap-v2-quote",
+        "venue": "SaucerSwap V2",
+        "router": "0.0.1414040",
+        "routerAddress": "0x0000000000000000000000000000000000159398",
+        "pool": "0.0.11721059",
+        "block": {
+          "number": "1100",
+          "hash": null,
+          "timestamp": null
+        },
+        "observedAt": 1796545381,
+        "observationKind": "provider-timestamp",
+        "snapshot": "0x2222222222222222222222222222222222222222222222222222222222222222:500000",
+        "sizeBaseUnits": "500000",
+        "amountIn": "500000",
+        "amountOut": "487391",
+        "amountOutFormatted": "0.487391",
+        "minimumOut": "482517",
+        "minimumOutFormatted": "0.482517",
+        "tokenIn": "0x0000000000000000000000000000000000b2d961",
+        "tokenOut": "0x0000000000000000000000000000000000b2d962",
+        "fee": 3000,
+        "recipient": "0xb91096fb0bd1ebcc9c11290cbad317956e38e889",
+        "deadline": 1796545501,
+        "priceBaseUnits": "97478200",
+        "price": "0.97478200",
+        "calldata": null
+      },
+      "reference": {
+        "source": "test:exact-pair",
+        "kind": "provider-feed",
+        "mapping": null,
+        "decimals": 8,
+        "priceBaseUnits": "100480000",
+        "price": "1.00480000",
+        "observedAt": 1796545381,
+        "observationKind": "provider-timestamp",
+        "snapshot": "synthetic:near-limit:USDC/USD",
+        "url": null
+      },
+      "provenance": {
+        "network": "hedera:testnet",
+        "market": {
+          "id": "hedera-testnet-mmr-stable-v1",
+          "digest": "f23b3ed01d5f91bdfeeaf19ea9beeb16c1cb922fde678004f3985f9be47af721"
+        },
+        "trade": {
+          "source": "hedera-mirror:contracts/results",
+          "hash": "0x1111111111111111111111111111111111111111111111111111111111111111",
+          "block": {
+            "number": "1000",
+            "hash": "0x3333333333333333333333333333333333333333333333333333333333333333",
+            "timestamp": "1796545281",
+            "at": "2026-12-06T08:21:21.000Z"
+          },
+          "logIndex": 3
+        },
+        "pool": {
+          "source": "hedera-rpc",
+          "block": {
+            "number": "1100",
+            "hash": "0x2222222222222222222222222222222222222222222222222222222222222222",
+            "timestamp": "1796545371"
+          }
+        },
+        "custody": {
+          "source": "hedera-rpc:position-manager",
+          "asOf": {
+            "block": "1100",
+            "at": "2026-12-06T08:22:51.000Z"
+          }
+        },
+        "quote": {
+          "source": "saucerswap-v2-quote",
+          "block": {
+            "number": "1100",
+            "hash": null,
+            "timestamp": null
+          },
+          "observedAt": 1796545381,
+          "fetchedAt": null,
+          "observationKind": "provider-timestamp",
+          "deadline": 1796545501,
+          "snapshot": "0x2222222222222222222222222222222222222222222222222222222222222222:500000"
+        },
+        "reference": {
+          "source": "test:exact-pair",
+          "observedAt": 1796545381,
+          "fetchedAt": null,
+          "observationKind": "provider-timestamp",
+          "url": null,
+          "snapshot": "synthetic:near-limit:USDC/USD"
+        },
+        "decisionBlock": {
+          "number": "1100",
+          "hash": "0x2222222222222222222222222222222222222222222222222222222222222222",
+          "timestamp": "1796545371"
+        }
+      },
+      "policy": {
+        "maxReferenceAgeSeconds": 120,
+        "maxQuoteAgeSeconds": 120,
+        "maxDecisionBlockAgeSeconds": 120,
+        "maxDivergenceBps": 300,
+        "maxQuoteImpactBps": 80,
+        "minPoolLiquidity": "100000000",
+        "minSigningWindowSeconds": 15
+      },
+      "expiresAt": 1796545491,
+      "decisionId": "desk:3635e1b6c45d843227182f55938c5e5a2b951121ee9caa3402c54f016e645fcb",
+      "digest": "ec8e8627ee76e778060e839f89f8586edc0d72f17bc51f70d8d6eeeec61a61dc",
+      "snapshotId": "snap:ec8e8627ee76e778060e839f89f8586edc0d72f17bc51f70d8d6eeeec61a61dc",
+      "status": "READY",
+      "eligible": true,
+      "verdict": "READY",
+      "reason": null,
+      "blockers": [],
+      "checks": [
+        "SWAP_RECEIPT",
+        "POOL_STATE",
+        "VAULT_CUSTODY",
+        "EXECUTABLE_QUOTE",
+        "REFERENCE",
+        "PRICE_POLICY"
+      ],
+      "display": {
+        "currentVault": null,
+        "readAt": "2026-12-06T08:23:01.000Z",
+        "note": "The current vault read is shown with its own timestamp and is not part of the pinned snapshot digest."
+      }
+    },
+    "expiresAt": "2026-12-06T08:24:51.000Z",
+    "coordination": {
+      "analyst": "0.0.11720934",
+      "analystInbound": "0.0.11720938",
+      "risk": "0.0.11720937",
+      "riskInbound": "0.0.11720939",
+      "topic": "0.0.11720942",
+      "requestSequence": 1,
+      "confirmedSequence": 2
+    },
+    "candidates": [
+      {
+        "id": "HOLD",
+        "label": "Hold",
+        "score": "0",
+        "versusHold": null,
+        "eligible": true,
+        "reason": null,
+        "description": null
+      },
+      {
+        "id": "reduce-50bps",
+        "label": "Reduce the recorded position by the exact liquidity",
+        "score": "139",
+        "versusHold": "139",
+        "eligible": true,
+        "reason": null,
+        "description": null
+      }
+    ],
+    "proposal": {
+      "expiresAt": "2026-12-06T08:24:51.000Z",
+      "quant": {
+        "version": "quant-scoring-v2",
+        "files": [
+          "quant-scoring.mjs",
+          "holding-score.mjs",
+          "hedera-decision-score.mjs",
+          "evaluate-funded-position.mjs",
+          "pool-price.mjs",
+          "uniswap-math.mjs"
+        ],
+        "sha256": "3822aae829e42e59f3f634f6426885db51309c7d146e278bb37ed5fb901bf2b4",
+        "commit": "2216ecd716d2bf17e4ba25c72024fe515f4788d4"
+      },
+      "candidate": {
+        "id": "reduce-50bps",
+        "label": "Reduce the recorded position by the exact liquidity",
+        "calldata": "0x0530a8760000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000021200000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000006b151bd3",
+        "score": "139",
+        "versusHold": "139",
+        "eligible": true,
+        "scoreInput": {
+          "version": 2,
+          "amount0": "20002",
+          "amount1": "21537",
+          "retained0": "6567",
+          "retained1": "34856",
+          "feePips": 3000,
+          "referencePriceBaseUnits": "100480000",
+          "networkCost": "1",
+          "maxFeeTinybars": "1000000000",
+          "exchangeRate": {
+            "cent_equivalent": 1,
+            "hbar_equivalent": 1000000,
+            "expiration_time": 1796545501
+          }
+        },
+        "scoreOutput": {
+          "projectedValue": "41635",
+          "holdValue": "41495",
+          "foregoneFees": "41",
+          "costs": "1",
+          "terminalValue": "41634",
+          "versusHold": "139"
+        }
+      },
+      "calldata": "0x0530a8760000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000021200000000000000000000000000000000000000000000000000000000000f424000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000006b151bd3",
+      "summary": "Reduce the recorded position by the exact liquidity"
+    }
+  },
+  "proposal": {
+    "type": "PROPOSAL",
+    "decisionId": "desk:3635e1b6c45d843227182f55938c5e5a2b951121ee9caa3402c54f016e645fcb",
+    "action": "fe620fbfbb5cfc1ec0cf4decfca2afd48c2687bdc3cc4d5aaf244e87dd9fb564",
+    "status": "PROPOSED",
+    "candidate": "reduce-50bps",
+    "calldataHash": "368ffd68ee42df903cc3025dd9b5c29fdd00b2ee5e4e118059fb95b37c9dd3a7",
+    "nonce": "8",
+    "quant": {
+      "version": "quant-scoring-v2",
+      "sha256": "3822aae829e42e59f3f634f6426885db51309c7d146e278bb37ed5fb901bf2b4",
+      "commit": "2216ecd716d2bf17e4ba25c72024fe515f4788d4"
+    },
+    "evidenceDigest": "ec8e8627ee76e778060e839f89f8586edc0d72f17bc51f70d8d6eeeec61a61dc",
+    "expiresAt": "2026-12-06T08:24:51.000Z",
+    "sequence": 14
+  },
+  "review": {
+    "schemaVersion": 1,
+    "promptVersion": "makermind-risk-officer-v1",
+    "decisionId": "desk:3635e1b6c45d843227182f55938c5e5a2b951121ee9caa3402c54f016e645fcb",
+    "candidate": "reduce-50bps",
+    "evidenceDigest": "ec8e8627ee76e778060e839f89f8586edc0d72f17bc51f70d8d6eeeec61a61dc",
+    "quant": {
+      "version": "quant-scoring-v2",
+      "files": [
+        "quant-scoring.mjs",
+        "holding-score.mjs",
+        "hedera-decision-score.mjs",
+        "evaluate-funded-position.mjs",
+        "pool-price.mjs",
+        "uniswap-math.mjs"
+      ],
+      "sha256": "3822aae829e42e59f3f634f6426885db51309c7d146e278bb37ed5fb901bf2b4",
+      "commit": "2216ecd716d2bf17e4ba25c72024fe515f4788d4"
+    },
+    "expiresAt": "2026-12-06T08:24:51.000Z",
+    "status": "ESCALATE",
+    "reason": "RISK_SAFETY_CONFLICT: safe 0.481 verdict APPROVE; dec desk:3635e1b…; cand reduce-50bps 139; ev ec8e8627ee76…; ref test:exact-pair 1.00480000 provider-feed; q 0.97478200; lim 300",
+    "checks": [
+      {
+        "id": "decision-current",
+        "pass": true,
+        "observed": "READY",
+        "source": "deterministic"
+      },
+      {
+        "id": "proposal-bound",
+        "pass": true,
+        "observed": "exact decision",
+        "source": "deterministic"
+      },
+      {
+        "id": "positive-reduction-score",
+        "pass": true,
+        "observed": "eligible true, versus holding 139",
+        "source": "deterministic"
+      },
+      {
+        "id": "reference-timestamp",
+        "pass": true,
+        "observed": "provider-timestamp",
+        "source": "deterministic"
+      },
+      {
+        "id": "reference-assets",
+        "pass": true,
+        "observed": "kind provider-feed",
+        "source": "deterministic"
+      },
+      {
+        "id": "model-verdict",
+        "pass": true,
+        "observed": "APPROVE",
+        "source": "model"
+      },
+      {
+        "id": "evidence-match",
+        "pass": true,
+        "observed": 0.9094,
+        "source": "model"
+      },
+      {
+        "id": "execution-safety",
+        "pass": false,
+        "observed": 0.481,
+        "source": "model"
+      },
+      {
+        "id": "policy-headroom",
+        "pass": true,
+        "observed": 0.4493,
+        "source": "model"
+      }
+    ],
+    "deterministic": {
+      "status": "APPROVE",
+      "reason": null
+    },
+    "model": {
+      "id": "risk-officer-gemini",
+      "label": "Gemini Decision (Risk Officer)",
+      "model": "gemini-decision-1",
+      "provider": "opencode-go",
+      "verdict": "APPROVE",
+      "confidence": 0.439220497063131,
+      "probabilities": {
+        "ESCALATE": 0.1736268752601611,
+        "VETO": 0.3871526276767079,
+        "APPROVE": 0.439220497063131
+      },
+      "evidenceMatch": 0.909445053035183,
+      "executionSafe": 0.48098129149730245,
+      "policyBreach": 0.4492924400328075,
+      "latencyMs": 454,
+      "usage": {
+        "input_tokens": 2425,
+        "output_tokens": 0,
+        "cost": 0,
+        "opencode": {
+          "billing_source": "go",
+          "list_cost": 0.0002425,
+          "allowance": 0.001455,
+          "tokens": {
+            "input": 2425,
+            "output": 0,
+            "reasoning": 0,
+            "cache_read": 0,
+            "cache_write_5m": 0,
+            "cache_write_1h": 0
+          }
+        }
+      },
+      "inputDigest": "8e5c6813b5dc11dc421e4853bff597d3e885ac1054099c206de649486de4e4a3",
+      "modelVerdict": "ESCALATE",
+      "modelReason": "RISK_SAFETY_CONFLICT: safe 0.481 verdict APPROVE; dec desk:3635e1b…; cand reduce-50bps 139; ev ec8e8627ee76…; ref test:exact-pair 1.00480000 provider-feed; q 0.97478200; lim 300"
+    },
+    "stateDigest": "369fe87a806929e8324072feb5f212077f7853800c7612ee87b3150fcb7cb79b",
+    "reviewedAt": "2026-12-06T08:23:01.000Z"
+  },
+  "verdict": {
+    "type": "RISK_VERDICT",
+    "decisionId": "desk:3635e1b6c45d843227182f55938c5e5a2b951121ee9caa3402c54f016e645fcb",
+    "action": "fe620fbfbb5cfc1ec0cf4decfca2afd48c2687bdc3cc4d5aaf244e87dd9fb564",
+    "proposalSequence": 14,
+    "status": "ESCALATE",
+    "reason": "RISK_SAFETY_CONFLICT: safe 0.481 verdict APPROVE; dec desk:3635e1b…; cand reduce-50bps 139; ev ec8e8627ee76…; ref test:exact-pair 1.00480000 provider-feed; q 0.97478200; lim 300",
+    "candidate": "reduce-50bps",
+    "calldataHash": "368ffd68ee42df903cc3025dd9b5c29fdd00b2ee5e4e118059fb95b37c9dd3a7",
+    "nonce": "8",
+    "quant": {
+      "version": "quant-scoring-v2",
+      "sha256": "3822aae829e42e59f3f634f6426885db51309c7d146e278bb37ed5fb901bf2b4",
+      "commit": "2216ecd716d2bf17e4ba25c72024fe515f4788d4"
+    },
+    "evidenceDigest": "ec8e8627ee76e778060e839f89f8586edc0d72f17bc51f70d8d6eeeec61a61dc",
+    "expiresAt": "2026-12-06T08:24:51.000Z",
+    "reviewer": "gemini-decision-1"
+  },
+  "replay": {
+    "mode": "live-model-call",
+    "at": "2026-12-06T08:23:01.715Z"
+  },
+  "checked": {
+    "deterministicApproved": true,
+    "modelVerdict": "APPROVE",
+    "modelExecutionSafe": 0.48098129149730245,
+    "modelPolicyBreach": 0.4492924400328075,
+    "finalStatus": "ESCALATE"
+  }
+}
