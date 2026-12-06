@@ -5,7 +5,12 @@
   "name": "MakerMind USD",
   "decimals": 6,
   "faucet": "0.0.11757151",
-  "asset": { "token": "0.0.11757265", "symbol": "mNVDA", "name": "MakerMind NVDA", "decimals": 6 },
+  "asset": {
+    "token": "0.0.11757265",
+    "symbol": "mNVDA",
+    "name": "MakerMind NVDA",
+    "decimals": 6
+  },
   "pool": {
     "venue": "SaucerSwap V2",
     "address": "0x4a53a0459e68a4e061f95a0b0c90e9814f352e75",
@@ -18,5 +23,21 @@
     "factory": "0.0.1197038",
     "positionNft": "0.0.1310436",
     "seedPosition": 543
+  },
+  "sepolia": {
+    "network": "Ethereum Sepolia",
+    "chainId": 11155111,
+    "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+    "venue": "Uniswap v3",
+    "usd": "0xda5a8d3e05d61bb76a338e17937258a3495d696f",
+    "asset": "0x3a022a659d925c7ded6778c6aab3edb594d805f9",
+    "pool": "0x2320d5330fbd2fc58c6c8a43091f6e7b44924651",
+    "token0": "0x3a022a659d925c7ded6778c6aab3edb594d805f9",
+    "token1": "0xda5a8d3e05d61bb76a338e17937258a3495d696f",
+    "fee": 3000,
+    "tickSpacing": 60,
+    "positionManager": "0x1238536071E1c677A632429e3655c799b22cDA52",
+    "faucet": "0x8173C93ECB80e98992AB4633827760486F43008d",
+    "eth": "0.003"
   }
 }

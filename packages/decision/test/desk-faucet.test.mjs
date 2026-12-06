@@ -8,7 +8,7 @@ const signed = async (amount, signer = wallet) => ({ address: wallet.address, am
 
 test('a funding request must be signed by the receiving wallet for the exact amount', async () => {
   const good = await signed(10_000);
-  assert.deepEqual(authenticateFunding(good), { address: wallet.address, amount: 10_000, assetValue: 0 });
+  assert.deepEqual(authenticateFunding(good), { address: wallet.address, amount: 10_000, assetValue: 0, sepoliaValue: 0 });
   const split = { address: wallet.address, amount: 10_000, assetValue: 2_250, signature: await wallet.signMessage(faucetClaimMessage(wallet.address, 10_000, 2_250)) };
   assert.equal(authenticateFunding(split).assetValue, 2_250);
   assert.throws(() => authenticateFunding({ ...split, assetValue: 2_000 }), { status: 403 });
@@ -27,7 +27,7 @@ test('a wallet that already holds test dollars is not funded twice, and a missin
   assert.equal(await fundedBalance(wallet.address, mirror([{ token_id: CAPITAL_TOKEN.token, balance: 25_000_000_000 }])), 25_000);
   const env = { MAKERMIND_FAUCET_ID: '0.0.1', MAKERMIND_FAUCET_KEY: '11'.repeat(32) };
   const again = await fundDesk(await signed(10_000), { env, request: mirror([{ token_id: CAPITAL_TOKEN.token, balance: 25_000_000_000 }]) });
-  assert.deepEqual(again, { address: wallet.address, token: CAPITAL_TOKEN.token, symbol: 'mUSD', amount: 25_000, already: true });
+  assert.deepEqual(again, { address: wallet.address, token: CAPITAL_TOKEN.token, symbol: 'mUSD', amount: 25_000, already: true, sepolia: null });
   await assert.rejects(fundDesk(await signed(10_000), { env: {}, request: mirror([]) }), { status: 503 });
 });
 
@@ -35,4 +35,13 @@ test('the pool price is read as dollars per asset token', async () => {
   const { poolPrice } = await import('../desk-capital.mjs');
   const sqrt = BigInt(Math.round(Math.sqrt(1 / 134.9) * 2 ** 48)) * 2n ** 48n;
   assert.ok(Math.abs(poolPrice(sqrt) - 134.9) < 1e-6);
+});
+
+test('the Sepolia share is signed for and bounded', async () => {
+  const body = { address: wallet.address, amount: 10_000, assetValue: 2_250, sepoliaValue: 2_000,
+    signature: await wallet.signMessage(faucetClaimMessage(wallet.address, 10_000, 2_250, 2_000)) };
+  assert.deepEqual(authenticateFunding(body), { address: wallet.address, amount: 10_000, assetValue: 2_250, sepoliaValue: 2_000 });
+  assert.throws(() => authenticateFunding({ ...body, sepoliaValue: 1_000 }), { status: 403 });
+  assert.throws(() => authenticateFunding({ ...body, sepoliaValue: 6_000 }), { status: 400 });
+  assert.throws(() => authenticateFunding({ ...body, assetValue: 4_500 }), { status: 400 });
 });

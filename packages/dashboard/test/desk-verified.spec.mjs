@@ -143,8 +143,11 @@ test('the template walkthrough connects a demo wallet and launches the configure
   await page.route(`${accountUrl}/tokens?token.id=0.0.11721058`, route => route.fulfill({ json: { tokens: mockDollars } }));
   await page.route(tokenUrl, route => route.fulfill({ json: { tokens } }));
   await page.route(accountUrl, route => route.fulfill({ json: { account: '0.0.1' } }));
-  await useWallet.click();
-  await expect(page.getByRole('region', { name: 'Use the MakerMind demo wallet' }).getByRole('alert')).toContainText('Could not verify');
+  // The button can be visible before the page is interactive, so the click is repeated until it takes effect.
+  await expect(async () => {
+    await useWallet.click();
+    await expect(page.getByRole('region', { name: 'Use the MakerMind demo wallet' }).getByRole('alert')).toContainText('Could not verify', { timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   await page.route(accountUrl, route => route.fulfill({ json: {
     account: '0.0.11720073', evm_address: '0x8eed9b6fbe43e34a683fb467ffbb7e6f82dbc4cb', deleted: false, balance: { balance: 150000000 },
   } }));

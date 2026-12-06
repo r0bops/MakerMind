@@ -58,3 +58,35 @@ export async function openSaucerPosition(wallet, { dollars, asset, halfWidth = 0
     return { venue: pool.venue, pool: pool.id, serial, transaction: explorer(hash), range: [centre - width, centre + width], dollars, asset };
   } finally { provider.destroy(); }
 }
+
+const { sepolia } = CAPITAL_TOKEN;
+export const uniswapPositionLink = (id) => `https://app.uniswap.org/positions/v3/ethereum_sepolia/${id}`;
+const v3Manager = new Interface(['function mint((address token0,address token1,uint24 fee,int24 tickLower,int24 tickUpper,uint256 amount0Desired,uint256 amount1Desired,uint256 amount0Min,uint256 amount1Min,address recipient,uint256 deadline)) payable returns (uint256,uint128,uint256,uint256)',
+  'event Transfer(address indexed from,address indexed to,uint256 indexed tokenId)']);
+
+/** Opens a Uniswap v3 position on Ethereum Sepolia from the same wallet. `dollars` and `asset` are whole-token amounts. */
+export async function openUniswapPosition(wallet, { dollars, asset, halfWidth = 0.03 }, onStep = () => {}) {
+  const { JsonRpcProvider } = await import('ethers');
+  const provider = new JsonRpcProvider(sepolia.rpc, sepolia.chainId, { staticNetwork: true });
+  try {
+    const signer = wallet.connect(provider);
+    const units = (value) => BigInt(Math.floor(value * 10 ** CAPITAL_TOKEN.decimals));
+    const amounts = { [sepolia.usd]: units(dollars), [sepolia.asset]: units(asset) };
+    // Fixed gas limits: the public RPC can answer an estimate from a node that has not seen the previous transaction yet.
+    const confirm = async (tx, gasLimit) => { const receipt = await (await signer.sendTransaction({ ...tx, gasLimit })).wait(1, 180_000); if (receipt?.status !== 1) throw new Error('A transaction did not confirm on Sepolia.'); return receipt; };
+    const approve = (token) => confirm({ to: token, data: new Interface(erc20).encodeFunctionData('approve', [sepolia.positionManager, amounts[token]]) }, 600_000n);
+    onStep('Allowing Uniswap to use your mUSD on Sepolia');
+    await approve(sepolia.usd);
+    onStep('Allowing Uniswap to use your mNVDA on Sepolia');
+    await approve(sepolia.asset);
+    onStep('Opening your position on Uniswap');
+    const [, tick] = await new Contract(sepolia.pool, poolAbi, provider).slot0();
+    const centre = Math.round(Number(tick) / sepolia.tickSpacing) * sepolia.tickSpacing;
+    const width = Math.max(sepolia.tickSpacing, Math.round(Math.log(1 + halfWidth) / Math.log(1.0001) / sepolia.tickSpacing) * sepolia.tickSpacing);
+    const receipt = await confirm({ to: sepolia.positionManager, data: v3Manager.encodeFunctionData('mint', [[sepolia.token0, sepolia.token1, sepolia.fee,
+      centre - width, centre + width, amounts[sepolia.token0], amounts[sepolia.token1], 0, 0, wallet.address, Math.floor(Date.now() / 1000) + 600]]) }, 8_000_000n);
+    const minted = receipt.logs.find((log) => log.address.toLowerCase() === sepolia.positionManager.toLowerCase() && log.topics[0] === v3Manager.getEvent('Transfer').topicHash);
+    return { venue: sepolia.venue, network: sepolia.network, id: minted ? BigInt(minted.topics[3]).toString() : null,
+      transaction: `https://sepolia.etherscan.io/tx/${receipt.hash}`, range: [centre - width, centre + width], dollars, asset };
+  } finally { provider.destroy(); }
+}

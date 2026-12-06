@@ -1,9 +1,9 @@
 // Funds a new desk owner's wallet on Hedera testnet with the test dollars they chose in onboarding.
 // mUSD has a supply key held by the faucet account, so the faucet mints exactly what each wallet is granted.
 import { AccountId, Client, Hbar, PrivateKey, TokenMintTransaction, TransferTransaction } from '@hiero-ledger/sdk';
-import { getAddress, verifyMessage } from 'ethers';
+import { Contract, JsonRpcProvider, Wallet, getAddress, parseEther, verifyMessage } from 'ethers';
 import { Interface } from 'ethers';
-import { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage, poolPrice } from './desk-capital.mjs';
+import { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage, poolPrice, sepoliaPoolPrice } from './desk-capital.mjs';
 
 export { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage };
 const capital = CAPITAL_TOKEN;
@@ -21,10 +21,12 @@ export function authenticateFunding(body) {
     reject(`Choose between ${FAUCET_LIMITS.min.toLocaleString('en-US')} and ${FAUCET_LIMITS.max.toLocaleString('en-US')} ${capital.symbol}.`, 400);
   }
   const assetValue = Number(body?.assetValue ?? 0);
-  if (!Number.isInteger(assetValue) || assetValue < 0 || assetValue > amount / 2) reject('The part delivered as the asset must be at most half of the capital.', 400);
+  const sepoliaValue = Number(body?.sepoliaValue ?? 0);
+  if (!Number.isInteger(sepoliaValue) || sepoliaValue < 0 || sepoliaValue > amount / 2) reject('The part delivered on Sepolia must be at most half of the capital.', 400);
+  if (!Number.isInteger(assetValue) || assetValue < 0 || assetValue > (amount - sepoliaValue) / 2) reject('The part delivered as the asset must be at most half of the Hedera capital.', 400);
   try {
     const address = getAddress(body.address);
-    if (verifyMessage(faucetClaimMessage(address, amount, assetValue), body.signature) === address) return { address, amount, assetValue };
+    if (verifyMessage(faucetClaimMessage(address, amount, assetValue, sepoliaValue), body.signature) === address) return { address, amount, assetValue, sepoliaValue };
   } catch { /* Invalid wallet proof. */ }
   return reject('Sign the funding request with the receiving wallet.', 403);
 }
@@ -47,24 +49,58 @@ export async function readPoolPrice(request = fetch) {
   return poolPrice(pool.decodeFunctionResult('slot0', result.result)[0]);
 }
 
+// One Sepolia grant at a time, so the faucet's transactions keep their order.
+let sepoliaQueue = Promise.resolve();
+const erc20 = ['function mint(address,uint256)', 'function balanceOf(address) view returns (uint256)'];
+
+/** Mints the Sepolia share of the capital, half as the asset at the pool's price, and sends a little ETH for fees. */
+export function fundSepolia(address, value, env = process.env) {
+  const { sepolia } = capital;
+  const work = sepoliaQueue.then(async () => {
+    const provider = new JsonRpcProvider(env.MAKERMIND_SEPOLIA_RPC_URL || sepolia.rpc, sepolia.chainId, { staticNetwork: true });
+    try {
+      const faucet = new Wallet(`0x${env.MAKERMIND_FAUCET_KEY.replace(/^0x/, '')}`, provider);
+      const usd = new Contract(sepolia.usd, erc20, faucet);
+      const asset = new Contract(sepolia.asset, erc20, faucet);
+      const held = await usd.balanceOf(address);
+      if (held > 0n) return { network: sepolia.network, already: true, dollars: Number(held) / UNIT };
+      const [sqrt] = await new Contract(sepolia.pool, ['function slot0() view returns (uint160,int24,uint16,uint16,uint16,uint8,bool)'], provider).slot0();
+      const price = sepoliaPoolPrice(sqrt);
+      const dollars = Math.floor(value / 2);
+      const assetUnits = BigInt(Math.floor(dollars / price * UNIT));
+      const nonce = await faucet.getNonce('pending');
+      const sent = await Promise.all([usd.mint(address, BigInt(dollars) * BigInt(UNIT), { nonce }), asset.mint(address, assetUnits, { nonce: nonce + 1 }),
+        faucet.sendTransaction({ to: address, value: parseEther(sepolia.eth), nonce: nonce + 2 })]);
+      const receipts = await Promise.all(sent.map((tx) => tx.wait(1, 120_000)));
+      if (receipts.some((receipt) => receipt?.status !== 1)) reject('Sepolia funding did not confirm. Try again.', 503);
+      return { network: sepolia.network, value, dollars, asset: { symbol: capital.asset.symbol, amount: Number(assetUnits) / UNIT, price },
+        transaction: `https://sepolia.etherscan.io/tx/${sent[0].hash}` };
+    } finally { provider.destroy(); }
+  });
+  sepoliaQueue = work.catch(() => {});
+  return work;
+}
+
 const explorer = (id) => `https://hashscan.io/testnet/transaction/${id}`;
 const inFlight = new Map();
 
 /** Mints the requested test dollars and sends them, with a little HBAR for fees, to a wallet that holds none yet. */
 export async function fundDesk(body, { env = process.env, request = fetch } = {}) {
-  const { address, amount, assetValue } = authenticateFunding(body);
+  const { address, amount, assetValue, sepoliaValue } = authenticateFunding(body);
   if (!/^0\.0\.\d+$/.test(env.MAKERMIND_FAUCET_ID ?? '') || !env.MAKERMIND_FAUCET_KEY) reject('The desk faucet is offline.', 503);
   if (inFlight.has(address)) return inFlight.get(address);
   const work = (async () => {
+    // The Sepolia share is its own grant, so a retry after a partial failure completes only what is missing.
+    const sepolia = sepoliaValue ? await fundSepolia(address, sepoliaValue, env).catch((error) => ({ network: capital.sepolia.network, error: error.message || 'Sepolia funding failed.' })) : null;
     const held = await fundedBalance(address, request);
-    if (held) return { address, token: capital.token, symbol: capital.symbol, amount: held, already: true };
+    if (held) return { address, token: capital.token, symbol: capital.symbol, amount: held, already: true, sepolia };
     const client = Client.forTestnet().setOperator(env.MAKERMIND_FAUCET_ID, PrivateKey.fromStringECDSA(env.MAKERMIND_FAUCET_KEY.replace(/^0x/, '')))
       .setMaxAttempts(3).setRequestTimeout(30_000);
     try {
       // Part of the capital arrives as the asset, valued at the pool's own price, so nothing has to be swapped first.
       const price = assetValue ? await readPoolPrice(request) : null;
       const assetUnits = assetValue ? Math.floor(assetValue / price * 10 ** capital.asset.decimals) : 0;
-      const units = (amount - assetValue) * UNIT;
+      const units = (amount - sepoliaValue - assetValue) * UNIT;
       const mint = await new TokenMintTransaction().setTokenId(capital.token).setAmount(units).setMaxTransactionFee(new Hbar(5)).execute(client);
       await mint.getReceipt(client);
       if (assetUnits) await (await new TokenMintTransaction().setTokenId(capital.asset.token).setAmount(assetUnits).setMaxTransactionFee(new Hbar(5)).execute(client)).getReceipt(client);
@@ -78,7 +114,7 @@ export async function fundDesk(body, { env = process.env, request = fetch } = {}
       await transfer.getReceipt(client);
       return { address, token: capital.token, symbol: capital.symbol, amount, hbar: FAUCET_LIMITS.hbar,
         dollars: units / UNIT, asset: assetUnits ? { symbol: capital.asset.symbol, amount: assetUnits / 10 ** capital.asset.decimals, value: assetValue, price } : null,
-        mint: explorer(mint.transactionId.toString()), transfer: explorer(transfer.transactionId.toString()) };
+        sepolia, mint: explorer(mint.transactionId.toString()), transfer: explorer(transfer.transactionId.toString()) };
     } finally { client.close(); }
   })();
   inFlight.set(address, work);

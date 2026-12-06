@@ -1105,3 +1105,4 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard .panel footer button:disabled { opacity: .5; cursor: not-allowed; }
 .onboard .review dd span { display: block; }
 .onboard .review dd .link { padding: 0; border: 0; background: none; color: #8fdcb0; font: inherit; text-decoration: underline; cursor: pointer; }
+.onboard .review dt small { display: block; color: #6f6f78; font-size: 11.5px; }

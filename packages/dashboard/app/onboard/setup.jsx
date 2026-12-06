@@ -4,8 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { GUARDRAILS, VENUES } from '../../lib/desk-engine';
 import { EXAMPLE_RULES, applyChange, applyRule, changedFields, describeRules, findConflicts, fitShares, saveSetup } from '../../lib/intent';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
-import { unlockAccount } from '../../lib/judge-wallet';
-import { openSaucerPosition, positionLink } from '../../lib/desk-position';
 import { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage } from '../../../decision/desk-capital.mjs';
 
 const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3' };
@@ -41,6 +39,10 @@ const LIMITS = [
   { key: 'dataBudget', label: 'Data budget', unit: 'HBAR', min: 0, max: 2, step: 0.05, raw: true,
     why: 'The most the Analyst may spend buying forecasts. A reading costs 0.005 HBAR, so 0.25 HBAR buys 50 readings. When it runs out the desk falls back to its own free estimate.' },
 ];
+// The wallet and position code is loaded only when the Wallet step needs it, so the first steps stay light.
+const walletTools = () => Promise.all([import('../../lib/judge-wallet'), import('../../lib/desk-position')]).then(([wallets, positions]) => ({ ...wallets, ...positions }));
+const positionLink = (serial) => `https://hashscan.io/testnet/token/${CAPITAL_TOKEN.pool.positionNft}/${serial}`;
+const uniswapPositionLink = (id) => `https://app.uniswap.org/positions/v3/ethereum_sepolia/${id}`;
 const STEPS = ['Name', 'Capital', 'Asset', 'Venues', 'Goal', 'Rules', 'Agents', 'Review', 'Wallet'];
 const money = (value) => Math.round(value).toLocaleString('en-US');
 const toSlider = (value) => Math.log10(value / 1000) / 3 * 100;
@@ -68,8 +70,9 @@ export default function DeskSetup({ quantHash = null }) {
   const walletId = useRef(null);
   const owner = useRef(null);
   const [progress, setProgress] = useState('');
-  const [position, setPosition] = useState(null);
-  const [positionError, setPositionError] = useState('');
+  const [positions, setPositions] = useState({});
+  const [positionErrors, setPositionErrors] = useState({});
+  const [opening, setOpening] = useState('');
   const [capital, setCapital] = useState(10_000);
   const [asset, setAsset] = useState('nvda');
   const [picked, setPicked] = useState(VENUES.map(({ id }) => id));
@@ -125,16 +128,22 @@ export default function DeskSetup({ quantHash = null }) {
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
   const deskName = name.trim() || 'My desk';
-  const launch = () => { saveSetup({ name: deskName, capital, asset, shares, goal, guardrail, approval, rules, wallet: wallet ? { ...wallet, position } : null, source: 'simulation' }); window.location.href = `/desk?scenario=quiet&asset=${asset}`; };
+  const launch = () => { saveSetup({ name: deskName, capital, asset, shares, goal, guardrail, approval, rules, wallet: wallet ? { ...wallet, position: positions.saucerswap ?? null, uniswap: positions.uniswap ?? null } : null, source: 'simulation' }); window.location.href = `/desk?scenario=quiet&asset=${asset}`; };
   const at = STEPS[step];
   // The wallet is made in this browser and encrypted with the password. The faucet mints the chosen capital to it.
   // Half of the SaucerSwap share arrives as the asset, so the wallet can open a balanced position there without swapping.
   const assetValue = asset === 'nvda' && shares.saucerswap ? Math.floor(capital * shares.saucerswap / 2) : 0;
-  const openPosition = async (grant) => {
-    setPositionError(''); setFunding(true);
-    try { setPosition(await openSaucerPosition(owner.current, { dollars: grant.asset.value, asset: grant.asset.amount }, setProgress)); }
-    catch (error) { setPositionError(error.shortMessage || error.message || 'The position did not open.'); }
-    finally { setFunding(false); setProgress(''); }
+  // The Uniswap share is delivered on Ethereum Sepolia, half of it as the asset, and opened there from the same wallet.
+  const sepoliaValue = asset === 'nvda' && shares.uniswap ? Math.floor(capital * shares.uniswap) : 0;
+  const LEGS = {
+    saucerswap: { ready: (grant) => !!grant.asset, open: async (grant) => (await walletTools()).openSaucerPosition(owner.current, { dollars: grant.asset.value, asset: grant.asset.amount }, setProgress) },
+    uniswap: { ready: (grant) => !!grant.sepolia?.asset, open: async (grant) => (await walletTools()).openUniswapPosition(owner.current, { dollars: grant.sepolia.dollars, asset: grant.sepolia.asset.amount }, setProgress) },
+  };
+  const openPosition = async (venue, grant) => {
+    setPositionErrors((current) => ({ ...current, [venue]: '' })); setFunding(true); setOpening(venue);
+    try { const opened = await LEGS[venue].open(grant); setPositions((current) => ({ ...current, [venue]: opened })); }
+    catch (error) { setPositionErrors((current) => ({ ...current, [venue]: error.shortMessage || error.message || 'The position did not open.' })); }
+    finally { setFunding(false); setOpening(''); setProgress(''); }
   };
   const createWallet = async (event) => {
     event.preventDefault(); setFunding(true); setFundError(''); setProgress('Creating your wallet');
@@ -142,20 +151,21 @@ export default function DeskSetup({ quantHash = null }) {
     try {
       if (!window.isSecureContext || !navigator.locks) throw new Error('Open this page using HTTPS or localhost to create a wallet.');
       walletId.current ??= crypto.randomUUID();
-      owner.current = await unlockAccount(walletId.current, password);
+      owner.current = await (await walletTools()).unlockAccount(walletId.current, password);
       localStorage.setItem('makermind.judge.last', walletId.current);
       const amount = Math.min(FAUCET_LIMITS.max, Math.max(FAUCET_LIMITS.min, Math.round(capital)));
-      const part = Math.min(assetValue, Math.floor(amount / 2));
+      const onSepolia = Math.min(sepoliaValue, Math.floor(amount / 2));
+      const part = Math.min(assetValue, Math.floor((amount - onSepolia) / 2));
       setProgress('Funding it from the MakerMind faucet');
-      const signature = await owner.current.signMessage(faucetClaimMessage(owner.current.address, amount, part));
+      const signature = await owner.current.signMessage(faucetClaimMessage(owner.current.address, amount, part, onSepolia));
       const response = await fetch('/api/desk/faucet', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ address: owner.current.address, amount, assetValue: part, signature }), signal: AbortSignal.timeout(90_000) });
+        body: JSON.stringify({ address: owner.current.address, amount, assetValue: part, sepoliaValue: onSepolia, signature }), signal: AbortSignal.timeout(180_000) });
       grant = await response.json();
       if (!response.ok) throw new Error(grant.error);
       setWallet(grant); setPassword('');
     } catch (error) { grant = null; setFundError(error.code === 'INVALID_ARGUMENT' ? 'Could not unlock the wallet. Check your password.' : error.message || 'Funding did not complete. Try again.'); }
     finally { setFunding(false); setProgress(''); }
-    if (grant?.asset) await openPosition(grant);
+    for (const venue of Object.keys(LEGS)) if (grant && LEGS[venue].ready(grant)) await openPosition(venue, grant);
   };
 
   return <main className={`onboard ${fonts}`}>
@@ -246,15 +256,23 @@ export default function DeskSetup({ quantHash = null }) {
           <h1>Create and fund your wallet <Info>The wallet is created in this browser and its key is encrypted with your password. Nothing is sent to MakerMind except the public address. These are testnet funds with no real value.</Info></h1>
           {wallet ? <dl className="review">
             <div><dt>Wallet</dt><dd><a href={`https://hashscan.io/testnet/account/${wallet.address}`} target="_blank" rel="noreferrer">{wallet.address} ↗</a></dd></div>
-            <div><dt>Funded with</dt><dd>{wallet.asset ? `${money(wallet.dollars)} ${wallet.symbol} and ${wallet.asset.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${wallet.asset.symbol} (${money(wallet.amount)} ${wallet.symbol} in all)` : `${money(wallet.amount)} ${wallet.symbol}`}{wallet.hbar ? `, plus ${wallet.hbar} test HBAR for fees` : ''}{wallet.already ? ' (already funded)' : ''}</dd></div>
+            <div><dt>Funded with</dt><dd>{wallet.asset ? `${money(wallet.dollars)} ${wallet.symbol} and ${wallet.asset.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${wallet.asset.symbol} on Hedera` : `${money(wallet.amount)} ${wallet.symbol}`}{wallet.hbar ? `, plus ${wallet.hbar} test HBAR for fees` : ''}{wallet.already ? ' (already funded)' : ''}</dd></div>
             <div><dt>On Hedera</dt><dd>{wallet.transfer ? <a href={wallet.transfer} target="_blank" rel="noreferrer">Funding transaction ↗</a> : null}
               <a href={`https://hashscan.io/testnet/token/${CAPITAL_TOKEN.token}`} target="_blank" rel="noreferrer">{CAPITAL_TOKEN.symbol} token {CAPITAL_TOKEN.token} ↗</a></dd></div>
-            {wallet.asset && <div><dt>SaucerSwap position</dt><dd>{position
-              ? <>{position.serial != null ? <a href={positionLink(position.serial)} target="_blank" rel="noreferrer">Position #{position.serial} ↗</a> : 'Position opened'}
-                <span>{money(position.dollars)} {wallet.symbol} and {position.asset.toLocaleString('en-US', { maximumFractionDigits: 2 })} {wallet.asset.symbol}, in a ±3% range</span>
-                <a href={position.transaction} target="_blank" rel="noreferrer">Mint transaction ↗</a></>
-              : positionError ? <><span className="missed">{positionError}</span><button type="button" className="link" disabled={funding} onClick={() => openPosition(wallet)}>Try again</button></>
-                : <span role="status">{progress || 'Waiting'}…</span>}</dd></div>}
+            {wallet.sepolia && <div><dt>On Ethereum Sepolia</dt><dd>{wallet.sepolia.error ? <span className="missed">{wallet.sepolia.error}</span>
+              : wallet.sepolia.asset ? <>{money(wallet.sepolia.dollars)} {wallet.symbol} and {wallet.sepolia.asset.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} {wallet.sepolia.asset.symbol}
+                <a href={wallet.sepolia.transaction} target="_blank" rel="noreferrer">Funding transaction ↗</a></> : 'Already funded'}</dd></div>}
+            {[['saucerswap', 'SaucerSwap position', 'Hedera'], ['uniswap', 'Uniswap position', 'Ethereum Sepolia']].filter(([venue]) => LEGS[venue].ready(wallet)).map(([venue, label, chain]) => {
+              const position = positions[venue];
+              const link = !position ? null : venue === 'saucerswap' ? (position.serial != null ? [positionLink(position.serial), `Position #${position.serial}`] : null)
+                : position.id ? [uniswapPositionLink(position.id), `Position #${position.id}`] : null;
+              return <div key={venue}><dt>{label}<small>{chain}</small></dt><dd>{position
+                ? <>{link ? <a href={link[0]} target="_blank" rel="noreferrer">{link[1]} ↗</a> : 'Position opened'}
+                  <span>{money(position.dollars)} {wallet.symbol} and {position.asset.toLocaleString('en-US', { maximumFractionDigits: 2 })} {CAPITAL_TOKEN.asset.symbol}, in a ±3% range</span>
+                  <a href={position.transaction} target="_blank" rel="noreferrer">Mint transaction ↗</a></>
+                : positionErrors[venue] ? <><span className="missed">{positionErrors[venue]}</span><button type="button" className="link" disabled={funding} onClick={() => openPosition(venue, wallet)}>Try again</button></>
+                  : <span role="status">{opening === venue ? `${progress || 'Working'}…` : 'Waiting…'}</span>}</dd></div>;
+            })}
           </dl> : <>
             <p className="or">The MakerMind faucet will send <b>{money(capital)} {CAPITAL_TOKEN.symbol}</b> and {FAUCET_LIMITS.hbar} test HBAR to a new Hedera testnet wallet.</p>
             <form className="rule" onSubmit={createWallet}>
