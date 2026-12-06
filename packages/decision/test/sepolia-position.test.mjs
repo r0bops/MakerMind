@@ -16,6 +16,9 @@ const abi = new Interface([
   'function positions(uint256) view returns (uint96,address,address,address,uint24,int24,int24,uint128,uint256,uint256,uint128,uint128)',
   'function slot0() view returns (uint160,int24,uint16,uint16,uint16,uint8,bool)',
   'function liquidity() view returns (uint128)',
+  'function mint((address,address,uint24,int24,int24,uint256,uint256,uint256,uint256,address,uint256))',
+  'function multicall(bytes[])',
+  'function refundETH()',
   'function collect((uint256,address,uint128,uint128)) payable returns (uint256,uint256)',
   'event Transfer(address indexed from,address indexed to,uint256 indexed tokenId)',
   'event Mint(address sender,address indexed owner,int24 indexed tickLower,int24 indexed tickUpper,uint128 amount,uint256 amount0,uint256 amount1)',
@@ -25,7 +28,7 @@ const abi = new Interface([
 const managerCollect = new Interface(['event Collect(uint256 indexed tokenId,address recipient,uint256 amount0,uint256 amount1)']);
 const poolCollect = new Interface(['event Collect(address indexed owner,address recipient,int24 indexed tickLower,int24 indexed tickUpper,uint128 amount0,uint128 amount1)']);
 
-function provider({ historyAvailable = true, reorg = false, missingPayout = false } = {}) {
+function provider({ historyAvailable = true, reorg = false, missingPayout = false, sharedGas = false, extraCall = false } = {}) {
   const head = { hash: toBeHex(9, 32), number: '0x1389', timestamp: '0x68' };
   const opening = { hash: toBeHex(1, 32), number: '0x1' };
   const laterHash = toBeHex(7, 32);
@@ -48,11 +51,20 @@ function provider({ historyAvailable = true, reorg = false, missingPayout = fals
       if (params[0] === opening.number) return opening;
       return reorg && params[0] === head.number ? { ...head, hash: toBeHex(10, 32) } : head;
     }
+    if (method === 'eth_getTransactionByHash') {
+      const first = params[0] === mint;
+      const action = first ? abi.encodeFunctionData('mint', [[usdc, weth, 500, -10, 10, 123, 45, 0, 0, owner, 10000]])
+        : abi.encodeFunctionData('collect', [[id, owner, 100n, 100n]]);
+      return { hash: params[0], blockHash: first ? opening.hash : head.hash, from: owner, to: manager,
+        input: abi.encodeFunctionData('multicall', [[action, extraCall ? '0x12345678' : abi.encodeFunctionData('refundETH')]]) };
+    }
     if (method === 'eth_getTransactionReceipt') {
       const first = params[0] === mint;
       assert.ok(first || params[0] === laterHash);
-      return { transactionHash: params[0], status: '0x1', blockNumber: first ? opening.number : head.number,
-        blockHash: first ? opening.hash : head.hash, logs: first ? openingLogs : [decrease, ...(missingPayout ? [] : [paid]), collect] };
+      const anotherNft = log(manager, abi, 'IncreaseLiquidity', [id + 1n, 1n, 2n, 3n], 8, true);
+      return { transactionHash: params[0], status: '0x1', from: owner, to: manager, gasUsed: '0x11',
+        effectiveGasPrice: '0x2', blockNumber: first ? opening.number : head.number,
+        blockHash: first ? opening.hash : head.hash, logs: first ? openingLogs : [decrease, ...(missingPayout ? [] : [paid]), collect, ...(sharedGas ? [anotherNft] : [])] };
     }
     if (method === 'eth_getLogs') {
       if (!historyAvailable) throw new Error('Sepolia log range unavailable');
@@ -88,6 +100,9 @@ test('Sepolia compares deposited tokens with principal, pending claims and actua
   assert.equal(v.holdRaw, '168');
   assert.deepEqual(v.lifetimeFees, { amount0: '5', amount1: '6' });
   assert.equal(v.lifetimeFeesRaw, '11');
+  assert.equal(v.positionGas.receipts.length, 2);
+  assert.equal(v.positionGas.wei, '68');
+  assert.equal(BigInt(v.afterPositionGasRaw), BigInt(v.differenceRaw) - 68n);
   assert.equal(BigInt(v.valueRaw), BigInt(v.principalRaw) + 7n);
   assert.equal(BigInt(v.grossWithDistributionsRaw), BigInt(v.valueRaw) + 34n);
   assert.equal(BigInt(v.differenceRaw), BigInt(v.grossWithDistributionsRaw) - 168n);
@@ -104,5 +119,12 @@ test('incomplete Sepolia flow history preserves current value and suppresses lif
     assert.equal(valuation.holdRaw, null);
     assert.equal(valuation.lifetimeFeesRaw, null);
   }
+  const shared = await readSepoliaPosition({ rpc: provider({ sharedGas: true }) });
+  assert.equal(shared.valuation.status, 'reconciled');
+  assert.equal(shared.valuation.afterPositionGasRaw, null);
+  assert.match(shared.valuation.positionGas.reason, /unrelated/);
+  const mixed = await readSepoliaPosition({ rpc: provider({ extraCall: true }) });
+  assert.equal(mixed.valuation.afterPositionGasRaw, null);
+  assert.match(mixed.valuation.positionGas.reason, /outside this position/);
   await assert.rejects(readSepoliaPosition({ rpc: provider({ reorg: true }) }), /observation block changed/);
 });
