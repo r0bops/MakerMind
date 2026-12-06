@@ -632,9 +632,10 @@ Mainnet is not a rewrite. The mainnet operator, the encrypted record and wallet-
 
 | | Role | Owns |
 | --- | --- | --- |
-| **Adrija Chakravorty** | Product lead, quantitative risk. Founder of Fullmetal Finance. | Scope, the Quant engine, Risk Officer policy, backtests, validation and the pitch |
-| **Roberto** | Engineering lead | Architecture, the vault and scheduling, venue adapters, the agents, x402, the dashboard, tests and CI |
+| **Adrija Chakravorty** | Product lead, quantitative risk. Founder of Fullmetal Finance. | Scope, the Quant engine, Risk Officer policy, backtests, the desk and onboarding experience, validation and the pitch |
+| **Robert Lopez** | Engineering and DevOps lead. Works in blockchain DevOps professionally. | Architecture, the vault and scheduling, venue adapters, the agents, x402, tests, CI and deployment |
 
+- **Both of us built it.** Each lead owned an area and had the final say there, and both of us wrote code across the project.
 - **Interfaces first.** The Quant-to-agent schema and the vault interface were fixed early, so both of us could build in parallel.
 - **Decisions written down.** Scope cuts and technical choices are logged with their reasons in [design decisions](docs/DECISIONS.md).
 - **Humans own what touches funds.** AI coding agents wrote much of the dashboard and adapter code. We wrote and reviewed the vault, the risk rules and the Quant model ourselves.
