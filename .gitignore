@@ -7,6 +7,9 @@
 .env.*
 !.env.example
 
+# Generated project operator settings
+/.makermind/operator.json*
+
 # Root install and local tooling
 /node_modules/
 

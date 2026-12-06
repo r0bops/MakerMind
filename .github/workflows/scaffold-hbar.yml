@@ -6,6 +6,7 @@ on:
       - package.json
       - package-lock.json
       - template.json
+      - scaffold/**
       - packages/**
       - compose.yaml
       - Dockerfile
@@ -133,6 +134,11 @@ jobs:
           test -d packages/decision/node_modules
           test ! -e template.json
           node -e 'const p=require("./package.json"); for (const s of ["next:dev","next:build","foundry:test","replay","compose:up"]) if (!p.scripts?.[s]) throw new Error(`Missing root script ${s}`);'
+      - name: Configure an independent operator in the generated project
+        working-directory: makermind-smoke
+        run: |
+          npm run setup:operator -- --owner 0.0.1234 --agent-account 0.0.5678 --module scaffold/example-agent.mjs
+          node -e 'const p=require("./.makermind/operator.json"); if(p.owner!=="0.0.1234" || p.agentAccount!=="0.0.5678") process.exit(1)'
       - name: Replay the recorded decisions
         working-directory: makermind-smoke
         run: npm run replay
