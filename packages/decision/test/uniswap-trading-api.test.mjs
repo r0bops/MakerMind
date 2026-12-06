@@ -88,3 +88,35 @@ test('a benchmark requires the returned chain, token addresses and exact input f
     assert.equal(normalize(extra).pairVerified, false);
   }
 });
+
+test('Ethereum mainnet quotes bind both directions, token units and the observed block', async () => {
+  const marketId = 'ethereum-weth-usdc', market = TRADING_MARKETS[marketId];
+  const now = 1700000000000, timestamp = '0x' + (now / 1000 - 10).toString(16);
+  const block = { number: '0x7b', hash: '0x' + '1'.repeat(64), timestamp };
+  const rpc = async (method, params) => {
+    if (method === 'eth_chainId') return '0x1';
+    assert.deepEqual(params, ['0x7b', false]);
+    return block;
+  };
+  for (const direction of ['SELL_BASE', 'BUY_BASE']) {
+    const size = direction === 'SELL_BASE' ? '0.001' : '2';
+    const request = tradingQuoteRequest({ market, direction, size });
+    const amountOut = direction === 'SELL_BASE' ? '2000000' : '1000000000000000';
+    const body = { routing: 'CLASSIC', quote: { chainId: 1, blockNumber: '123',
+      input: { token: request.tokenIn, amount: request.amount }, output: { token: request.tokenOut, amount: amountOut } } };
+    const read = (response, overrides) => readTradingApiQuote({ marketId, size, direction, now,
+      apiKey: 'test', fetchImpl: reply(200, response), rpc, ...overrides });
+    const result = await read(body);
+    assert.equal(result.price, '2000.0');
+    assert.equal(result.blockHash, block.hash);
+    assert.equal(Date.parse(result.expiresAt), now + 110000);
+    assert.equal(result.network.chainId, '1');
+    for (const patch of [{ chainId: 11155111 }, { input: { ...body.quote.input, amount: '1' } },
+      { output: { ...body.quote.output, token: request.tokenIn } }, { blockNumber: null }]) {
+      await assert.rejects(read({ ...body, quote: { ...body.quote, ...patch } }), /Ethereum mainnet/);
+    }
+    await assert.rejects(read({ ...body, routing: 'DUTCH_V2' }), /route or exact input/);
+    await assert.rejects(read(body, { now: now + 110000 }), /observation window/);
+    await assert.rejects(read(body, { rpc: async method => method === 'eth_chainId' ? '0x1' : { ...block, number: '0x7c' } }), /block does not match/);
+  }
+});

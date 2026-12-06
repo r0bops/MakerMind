@@ -1,9 +1,10 @@
 // Executable quotes from the Uniswap Trading API (trade-api.gateway.uniswap.org).
-// The API covers Robinhood Chain mainnet (4663) and Ethereum Sepolia (11155111);
+// This adapter covers Ethereum (1), Robinhood Chain (4663) and Sepolia (11155111);
 // it does not cover Robinhood Chain testnet (46630), where the funded v4 position
 // is quoted on chain by robinhood-quote.mjs. A missing key, an HTTP error or an
 // unrecognised response throws, and the caller reports the source as unavailable.
-import { formatUnits, parseUnits } from 'ethers';
+import { ethereumMainnetRpc, readEthereumBlock } from './ethereum-mainnet.mjs';
+import { formatUnits, parseUnits, toQuantity } from 'ethers';
 
 export const TRADING_API = 'https://trade-api.gateway.uniswap.org/v1';
 export const TRADING_API_SOURCE = 'uniswap-trading-api';
@@ -16,6 +17,12 @@ export const TRADING_MARKETS = Object.freeze({
     pair: 'TSLA/USDG', network: { name: 'Robinhood Chain', chainId: '4663' },
     base: { symbol: 'TSLA', address: '0x322F0929c4625eD5bAd873c95208D54E1c003b2d', decimals: 18 },
     quote: { symbol: 'USDG', address: '0x5fC5360D0400a0fD4f2af552ADD042D716F1d168', decimals: 6 },
+    defaultSize: '0.001',
+  }),
+  'ethereum-weth-usdc': Object.freeze({
+    pair: 'WETH/USDC', network: { name: 'Ethereum', chainId: '1' },
+    base: { symbol: 'WETH', address: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', decimals: 18 },
+    quote: { symbol: 'USDC', address: '0xA0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', decimals: 6 },
     defaultSize: '0.001',
   }),
   'sepolia-weth-usdc': Object.freeze({
@@ -58,12 +65,20 @@ export function normalizeTradingQuote({ body, market, size, direction = 'SELL_BA
   const [input, output] = direction === 'SELL_BASE' ? [market.base, market.quote] : [market.quote, market.base];
   const scale = 10n ** BigInt(market.base.decimals - market.quote.decimals + PRICE_DECIMALS);
   const price = direction === 'SELL_BASE' ? amountOut * scale / amountIn : amountIn * scale / amountOut;
+  const pairVerified = body.routing === 'CLASSIC' && String(body.quote.chainId) === market.network.chainId &&
+    body.quote.input?.token?.toLowerCase() === input.address.toLowerCase() &&
+    body.quote.output?.token?.toLowerCase() === output.address.toLowerCase() &&
+    body.quote.input?.amount === request.amount && positive(body.quote.output?.amount) === amountOut;
+  if (market.network.chainId === '1') {
+    must(pairVerified && typeof body.quote.output.amount === 'string' && /^[1-9]\d*$/.test(body.quote.output.amount),
+      'Ethereum mainnet quote differs from the requested chain, tokens, route or exact input');
+    must(/^[1-9]\d*$/.test(body.quote.blockNumber ?? '') && BigInt(body.quote.blockNumber) <= BigInt(Number.MAX_SAFE_INTEGER),
+      'Ethereum mainnet quote has no valid observation block');
+    must(price > 0n, 'Ethereum mainnet quote price is below reporting precision');
+  }
   return {
     status: 'live', source: TRADING_API_SOURCE, venue: 'Uniswap Trading API', network: market.network, pair: market.pair,
-    pairVerified: body.routing === 'CLASSIC' && String(body.quote.chainId) === market.network.chainId &&
-      body.quote.input?.token?.toLowerCase() === input.address.toLowerCase() &&
-      body.quote.output?.token?.toLowerCase() === output.address.toLowerCase() &&
-      body.quote.input?.amount === request.amount && positive(body.quote.output?.amount) === amountOut,
+    pairVerified,
     direction, routing: body.routing ?? null, requestId: body.requestId ?? null, quoteId: body.quote?.quoteId ?? null,
     size: { input: `${size} ${input.symbol}`, amountIn: amountIn.toString(), decimals: input.decimals },
     output: { token: output.symbol, amountOut: amountOut.toString(), decimals: output.decimals,
@@ -77,21 +92,30 @@ export function normalizeTradingQuote({ body, market, size, direction = 'SELL_BA
 }
 
 export async function readTradingApiQuote({ marketId = 'robinhood-tsla-usdg', size, direction = 'SELL_BASE',
-  apiKey = process.env.UNISWAP_API_KEY, fetchImpl = fetch, now = Date.now(), timeoutMs = 8_000 } = {}) {
+  apiKey = process.env.UNISWAP_API_KEY, fetchImpl = fetch, now, timeoutMs = 8_000, rpc = ethereumMainnetRpc } = {}) {
   const market = TRADING_MARKETS[marketId];
   must(market, `Unknown Trading API market ${marketId}`);
   must(apiKey, 'UNISWAP_API_KEY is not set');
   const amount = size ?? market.defaultSize;
   const response = await fetchImpl(`${TRADING_API}/quote`, {
-    method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs),
-    headers: { 'content-type': 'application/json', accept: 'application/json', 'x-api-key': apiKey },
+    method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'content-type': 'application/json', accept: 'application/json', 'x-api-key': apiKey,
+      ...(market.network.chainId === '1' ? { 'x-universal-router-version': '2.0' } : {}),
+      'x-agent-info': JSON.stringify({ integration_name: 'swap-integration', decision_origin: 'human_mediated', version: '1.6.0' }) },
     body: JSON.stringify(tradingQuoteRequest({ market, size: amount, direction })),
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     throw new Error(`Uniswap Trading API returned HTTP ${response.status}${body?.errorCode ? ` (${body.errorCode})` : ''}`);
   }
-  return normalizeTradingQuote({ body, market, size: amount, direction, now });
+  const quote = normalizeTradingQuote({ body, market, size: amount, direction, now });
+  if (market.network.chainId !== '1') return quote;
+  const block = await readEthereumBlock(rpc, toQuantity(BigInt(quote.block)));
+  const observed = Date.parse(block.observedAt);
+  const expires = observed + 120_000;
+  const at = now ?? Date.now();
+  must(observed <= at && at < expires, 'Ethereum mainnet quote block is outside its observation window');
+  return { ...quote, observedAt: block.observedAt, blockHash: block.hash, expiresAt: new Date(expires).toISOString() };
 }
 
 // Gap between the API's executable price and an independent reference, in
