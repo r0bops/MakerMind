@@ -1204,10 +1204,10 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 /* Hover definitions, receipt summaries and guide marks: explanations stay off the page until asked for. */
 .mm-term { position: relative; border-bottom: 1px dotted #6b6f7a; cursor: help; outline: none; }
 .mm-term:hover, .mm-term:focus { border-bottom-color: #8fdcb0; }
-.mm-term::after, .proof-tip { position: absolute; z-index: 40; top: calc(100% + 8px); left: 0; width: max-content; max-width: min(320px, 78vw); padding: 10px 12px; border: 1px solid #2c2c33; border-radius: 8px; background: #0c0c0f; color: #d6d6db; font: 400 12.5px/1.6 var(--font-text), Inter, sans-serif; letter-spacing: 0; text-transform: none; text-align: left; white-space: normal; overflow-wrap: anywhere; box-shadow: 0 10px 30px rgb(0 0 0 / 55%); opacity: 0; visibility: hidden; transition: opacity .12s; pointer-events: none; }
+.mm-term::after, .proof-tip { position: absolute; z-index: 40; top: calc(100% + 8px); left: 0; width: max-content; max-width: min(320px, 78vw); padding: 10px 12px; border: 1px solid #2c2c33; border-radius: 8px; background: #0c0c0f; color: #d6d6db; font: 400 12.5px/1.6 var(--font-text), Inter, sans-serif; letter-spacing: 0; text-transform: none; text-align: left; white-space: normal; overflow-wrap: anywhere; box-shadow: 0 10px 30px rgb(0 0 0 / 55%); display: none; pointer-events: none; }
 .mm-term.left::after { left: auto; right: 0; }
 .mm-term.up::after { top: auto; bottom: calc(100% + 8px); }
-.mm-term:hover::after, .mm-term:focus::after, .proof:hover > .proof-tip, .proof:focus-within > .proof-tip { opacity: 1; visibility: visible; }
+.mm-term:hover::after, .mm-term:focus::after, .proof:hover > .proof-tip, .proof:focus-within > .proof-tip { display: block; }
 .mm-term.raw { color: #8b8b93; font-size: .92em; }
 .mm-term::after { content: attr(data-tip); }
 .mm-term.raw::after { font-family: ui-monospace, monospace; font-size: 11px; }
