@@ -272,6 +272,7 @@ export default function LiveDesk({ initialAsset }) {
   const [assetId, setAssetId] = useState(ASSETS[initialAsset] ? initialAsset : 'nvda');
   useEffect(() => { const wanted = initialAsset ?? loadSetup()?.asset; if (ASSETS[wanted]) setAssetId(wanted); }, [initialAsset]);
   const view = useLive(assetId);
+  const [tab, setTab] = useState('price');
   const paying = view.flow?.kind === 'pay' || view.flow?.kind === 'data';
   const wallet = view.setup?.wallet;
 
@@ -294,14 +295,20 @@ export default function LiveDesk({ initialAsset }) {
       <header className="hud top">
         <Logo size={24} />
         <div className="event"><span className="flag live">LIVE</span><b>{view.setup?.name ?? 'Your desk'}</b><small>{assetOf(assetId).pair} · concentrated liquidity on {view.ready ? view.venues.filter(({ value }) => value > 1).length : 3} venues</small></div>
-        {wallet?.position?.serial != null && <a className="setup" href={`https://hashscan.io/testnet/token/0.0.1310436/${wallet.position.serial}`} target="_blank" rel="noreferrer">SaucerSwap #{wallet.position.serial} ↗</a>}
-        {wallet?.uniswap?.id && <a className="setup" href={`https://app.uniswap.org/positions/v3/ethereum_sepolia/${wallet.uniswap.id}`} target="_blank" rel="noreferrer">Uniswap #{wallet.uniswap.id} ↗</a>}
+        {(wallet?.position?.serial != null || wallet?.uniswap?.id) && <div className="positions" aria-label="Your liquidity positions">
+          <span>Liquidity positions <Info>These are the real positions your wallet opened during setup, on public testnets. They stay as opened. The desk below runs the agents on the same capital as a simulation and does not move them yet.</Info></span>
+          {wallet?.position?.serial != null && <a href={`https://hashscan.io/testnet/token/0.0.1310436/${wallet.position.serial}`} target="_blank" rel="noreferrer"><img src="/logos/saucerswap.png" alt="" />SaucerSwap LP #{wallet.position.serial} ↗</a>}
+          {wallet?.uniswap?.id && <a href={`https://app.uniswap.org/positions/v3/ethereum_sepolia/${wallet.uniswap.id}`} target="_blank" rel="noreferrer"><img src="/logos/uniswap.svg" alt="" />Uniswap LP #{wallet.uniswap.id} ↗</a>}
+        </div>}
         <PoweredByHedera />
       </header>
 
       {view.ready && <div className="chartdock">
-        <PriceChart {...view.chart} />
-        <PayoffChart {...view.payoff} />
+        <div className="modes small" role="tablist" aria-label="Chart">
+          <button type="button" role="tab" aria-selected={tab === 'price'} className={tab === 'price' ? 'on' : ''} onClick={() => setTab('price')}>{assetOf(assetId).symbol ?? 'Market'} price</button>
+          <button type="button" role="tab" aria-selected={tab === 'payoff'} className={tab === 'payoff' ? 'on' : ''} onClick={() => setTab('payoff')}>Payoff curve</button>
+        </div>
+        {tab === 'payoff' ? <PayoffChart {...view.payoff} /> : <PriceChart {...view.chart} />}
       </div>}
 
       {view.ready && <footer className="hud bottom">

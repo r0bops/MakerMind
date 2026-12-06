@@ -1128,3 +1128,14 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .desk3 .desk-report dd b { color: #8fdcb0; }
 .desk3 .desk-report button { justify-self: start; padding: 10px 18px; border: 1px solid #8fdcb0; border-radius: 8px; background: #8fdcb0; color: #06070b; font: inherit; font-weight: 700; cursor: pointer; }
 .desk3.mine .chartcard .ranges { display: none; }
+.desk3 .positions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: #8b8b93; }
+.desk3 .positions > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.desk3 .positions a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid #2c2c33; border-radius: 999px; background: rgb(8 8 10 / 80%); color: #f5f5f5; font-weight: 650; text-decoration: none; pointer-events: auto; }
+.desk3 .positions a:hover { border-color: #8fdcb0; }
+.desk3 .positions a img { width: 15px; height: 15px; object-fit: contain; }
+.desk3 .positions a small { color: #8b8b93; font-weight: 500; }
+.desk3.mine .hud.top .mm-powered { margin-left: 14px; }
+.desk3 .positions, .desk3 .positions > span, .desk3 .positions a { white-space: nowrap; flex-shrink: 0; }
+.desk3.mine .hud.top .event { flex-shrink: 0; }
+.desk3.mine .hud.top .event b { white-space: nowrap; }
+@media (max-width: 1500px) { .desk3.mine .hud.top .mm-powered { display: none; } }
