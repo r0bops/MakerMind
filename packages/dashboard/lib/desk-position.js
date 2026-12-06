@@ -95,3 +95,26 @@ export async function openUniswapPosition(wallet, { dollars, asset, halfWidth = 
       transaction: `https://sepolia.etherscan.io/tx/${receipt.hash}`, range: [centre - width, centre + width], dollars, asset };
   } finally { provider.destroy(); }
 }
+
+const { robinhood } = CAPITAL_TOKEN;
+export const robinhoodPositionLink = (id) => `${robinhood.explorer}/token/${robinhood.positionManager}/instance/${id}`;
+
+/** Opens a Uniswap v4 position on Robinhood Chain testnet. The server builds the calls with the Uniswap v4 SDK; this wallet signs them. */
+export async function openRobinhoodPosition(wallet, { dollars, asset }, onStep = () => {}, request = fetch) {
+  const provider = new JsonRpcProvider(robinhood.rpc, robinhood.chainId, { staticNetwork: true });
+  try {
+    const signer = wallet.connect(provider);
+    const units = (value) => BigInt(Math.floor(value * 10 ** CAPITAL_TOKEN.decimals)).toString();
+    const response = await request('/api/desk/robinhood-mint', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ owner: wallet.address, usd: units(dollars), asset: units(asset) }) });
+    const plan = await response.json();
+    if (!response.ok) throw new Error(plan.error);
+    const confirm = async (tx, gasLimit) => { const receipt = await (await signer.sendTransaction({ ...tx, gasLimit })).wait(1, 120_000); if (receipt?.status !== 1) throw new Error('A transaction did not confirm on Robinhood Chain.'); return receipt; };
+    onStep('Allowing Uniswap to use your tokens on Robinhood Chain');
+    for (const approval of plan.approvals) await confirm(approval, 200_000n);
+    onStep('Opening your position on Uniswap v4');
+    const receipt = await confirm(plan.mint, 1_200_000n);
+    const minted = receipt.logs.find((log) => log.address.toLowerCase() === robinhood.positionManager.toLowerCase() && log.topics[0] === v3Manager.getEvent('Transfer').topicHash);
+    return { venue: robinhood.venue, network: robinhood.network, id: minted ? BigInt(minted.topics[3]).toString() : null,
+      transaction: `${robinhood.explorer}/tx/${receipt.hash}`, range: [plan.tickLower, plan.tickUpper], dollars, asset };
+  } finally { provider.destroy(); }
+}
