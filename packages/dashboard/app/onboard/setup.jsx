@@ -128,7 +128,9 @@ export default function DeskSetup({ quantHash = null }) {
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
   const deskName = name.trim() || 'My desk';
-  const launch = () => { saveSetup({ name: deskName, capital, asset, shares, goal, guardrail, approval, rules, wallet: wallet ? { ...wallet, position: positions.saucerswap ?? null, uniswap: positions.uniswap ?? null } : null, source: 'simulation' }); window.location.href = `/desk/live?asset=${asset}`; };
+  // The desk signs on-chain actions with this wallet. The key is kept for this browser tab only, and it is a testnet key.
+  const launch = () => { try { if (owner.current) window.sessionStorage.setItem('makermind.session.key', owner.current.privateKey); } catch { /* the desk will ask for the password */ }
+    saveSetup({ name: deskName, capital, asset, shares, goal, guardrail, approval, rules, wallet: wallet ? { ...wallet, position: positions.saucerswap ?? null, uniswap: positions.uniswap ?? null } : null, source: 'simulation' }); window.location.href = `/desk/live?asset=${asset}`; };
   const at = STEPS[step];
   // The wallet is made in this browser and encrypted with the password. The faucet mints the chosen capital to it.
   // Half of the SaucerSwap share arrives as the asset, so the wallet can open a balanced position there without swapping.

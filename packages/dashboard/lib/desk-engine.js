@@ -198,7 +198,7 @@ function candidates(desk, hourlyVol, guardrail) {
 
 const pct = (value) => `${(value * 100).toFixed(value < 0.01 ? 2 : 1)}%`;
 
-function review(action, desk, guardrail) {
+export function review(action, desk, guardrail) {
   if (action.type === 'keep') return { status: 'APPROVE', reason: 'No change proposed.' };
   if (action.type === 'reduce' && action.share > guardrail.maxActionShare) {
     return { status: 'VETO', reason: `The ${guardrail.label} guardrail allows at most ${Math.round(guardrail.maxActionShare * 100)}% in one action.` };

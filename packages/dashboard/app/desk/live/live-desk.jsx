@@ -8,7 +8,10 @@ import { PayoffChart, PriceChart } from '../chart';
 import { Info, Logo, PoweredByHedera, fonts } from '../../brand';
 import { applyRule, loadSetup } from '../../../lib/intent';
 import { ASSETS, assetOf } from '../../../lib/assets';
-import { ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, payoffCurve, positionValue, runPass, summary } from '../../../lib/desk-engine';
+import { ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, payoffCurve, positionValue, review, runPass, summary } from '../../../lib/desk-engine';
+
+// The on-chain code and the wallet are loaded only when the desk has a real position to act on.
+const chain = () => import('../../../lib/desk-actions');
 
 const AGENTS = [
   { id: 'Analyst', label: 'Analyst', role: 'market and data', tone: 'analyst' },
@@ -48,9 +51,22 @@ function read(event) {
   if (type === 'approval.owner') return say(payload.approved ? 'Approved.' : 'Rejected.', payload.approved ? { from: 'Owner', to: 'Executor', kind: 'info', label: 'GO' } : { from: 'Owner', to: 'Analyst', kind: 'veto', label: 'REJECTED' });
   if (type === 'position.changed') return say(payload.change === 'reduce' ? `Withdrew ${payload.removed} of the liquidity from every venue to the vault` : payload.change === 'redeploy' ? 'Redeployed idle funds from the vault into new ranges'
     : `${payload.venue}: range now ${payload.range[0].toFixed(2)} – ${payload.range[1].toFixed(2)}`, REPORT, { capital: { venues: payload.venues, direction: payload.direction ?? 'range' } });
-  if (type === 'venue.transfer') return say(`Bridge ${payload.status === 'IN_TRANSIT' ? 'sent' : 'delivered'}: ${payload.amount} mUSD, ${payload.venue}, via ${payload.via}`, payload.status === 'DELIVERED' ? REPORT : null, { capital: { venues: payload.venues, direction: 'bridge' } });
+  if (type === 'venue.transfer') return say(`${payload.status === 'IN_TRANSIT' ? 'Moving' : 'Moved'} ${payload.amount} mUSD of liquidity, ${payload.venue}${payload.via ? `, via ${payload.via}` : ''}`, payload.status === 'DELIVERED' ? REPORT : null, { capital: { venues: payload.venues, direction: 'bridge' } });
   if (type === 'hedge.updated') return say(`Hedge settled. Asset share ${payload.beforePct}% → ${payload.afterPct}%.`, REPORT, { capital: { venues: ['vault'], direction: 'hedge' } });
   return actor === 'Executor' || type.startsWith('agent.') ? null : say(payload.text ?? type, null);
+}
+
+// Several withdrawals from one position read as one line with every transaction linked.
+function grouped(entries) {
+  const totals = new Map(); const rest = [];
+  for (const entry of entries) {
+    if (!entry.withdrew) { rest.push(entry); continue; }
+    const sum = totals.get(entry.withdrew) ?? { name: entry.name, usd: 0, asset: 0, links: [] };
+    sum.usd += entry.usd; sum.asset += entry.asset; sum.links.push(...entry.links);
+    totals.set(entry.withdrew, sum);
+  }
+  return [...[...totals.values()].map(({ name, usd, asset, links }) => ({ text: `${name}: ${money(usd)} mUSD and ${asset.toFixed(2)} mNVDA taken out of your real position and held in your wallet.`,
+    links: links.map((link, index) => ({ ...link, label: links.length > 1 ? `Transaction ${index + 1}` : link.label })) })), ...rest];
 }
 
 // The short account of what the desk did after a forecast, taken from the events it produced.
@@ -73,7 +89,7 @@ function summarise(story) {
     ...moves.filter(({ payload }) => payload.change !== 'reduce').map(describe),
   ];
   return {
-    forecast: story.forecast, breakEven: story.breakEven, before: story.before, after: story.after, waiting,
+    forecast: story.forecast, breakEven: story.breakEven, before: story.before, after: story.after, waiting, onchain: grouped(story.onchain ?? []),
     lines: [
       paid && ['Analyst', `bought the forecast from the quant model agent for ${paid.payload.amount} ℏ over x402.`],
       best && ['Quant', `scored the options. Best: ${best.label.toLowerCase()}, ${best.score >= 0 ? '+' : ''}${best.score.toFixed(2)} an hour against keeping.`],
@@ -92,7 +108,8 @@ function Chat({ messages, chips, onSend, placeholder }) {
   return <aside className="talk">
     <header><b>Your agents</b><Info side="left">Every message the agents send each other appears here. You can also type a rule, for example "max 30% per action" or "ask me before hedges".</Info></header>
     <ol ref={box}>{messages.map((message) => <li key={message.id} className={(TONE[message.actor] ?? 'sys') + (message.veto ? ' veto' : '') + (message.ask ? ' ask' : '') + (message.mine ? ' mine' : '')}>
-      <b>{message.actor === 'Owner' ? 'You' : message.actor}<time>{message.time}</time></b><p>{message.text}</p></li>)}</ol>
+      <b>{message.actor === 'Owner' ? 'You' : message.actor}<time>{message.time}</time>{message.onchain && <em>ON-CHAIN</em>}</b><p>{message.text}</p>
+      {message.links?.length > 0 && <small className="message-ref">{message.links.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a>)}</small>}</li>)}</ol>
     <div className="chips">{chips.map((chip) => <button type="button" key={chip.label} className={chip.tone ?? ''} onClick={() => onSend(chip.send ?? chip.label)}>{chip.label}</button>)}</div>
     <form onSubmit={submit}>
       <input value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} aria-label="Message the desk" />
@@ -124,8 +141,14 @@ function useLive(assetId) {
   const queue = useRef([]);
   const state = useRef({});
   const story = useRef(null);
+  const signer = useRef(null);
+  const jobs = useRef({ saucerswap: Promise.resolve(), uniswap: Promise.resolve() });   // one queue per chain, so the two run side by side
+  const working = useRef(0);
+  const [armed, setArmed] = useState(false);
+  const [onchainBusy, setOnchainBusy] = useState(false);
   const flowShares = useRef(VENUES.map(({ flowShare }) => flowShare));
-  state.current = { desk, market, guardrail, approval, dial };
+  state.current = { desk, market, guardrail, approval, dial, setup, armed };
+  const withdrawn = useRef({});   // what each real position has handed back to the wallet, so it can be put back later
 
   useEffect(() => {
     let stop = false;
@@ -138,9 +161,44 @@ function useLive(assetId) {
   useEffect(() => { const saved = loadSetup(); if (!saved) return; setSetup(saved);
     if (saved.guardrail) setGuardrail(saved.guardrail); if (saved.approval) setApproval(saved.approval);
     if (saved.shares) flowShares.current = VENUES.map(({ id }) => saved.shares[id] ?? 0); }, []);
+  // The wallet that owns the real positions, if this tab still has it from onboarding.
+  useEffect(() => { (async () => { try { const key = window.sessionStorage.getItem('makermind.session.key'); if (!key) return;
+    const { Wallet } = await import('ethers'); signer.current = new Wallet(key); setArmed(true); } catch { /* ask for the password instead */ } })(); }, []);
+  const unlock = async (password) => {
+    const { savedWalletId, unlockAccount } = await import('../../../lib/judge-wallet');
+    signer.current = await unlockAccount(savedWalletId(), password);
+    try { window.sessionStorage.setItem('makermind.session.key', signer.current.privateKey); } catch { /* this tab only */ }
+    setArmed(true);
+  };
   useEffect(() => { if (market && !desk) { const saved = loadSetup(); const fresh = createDesk({ price: market.price, capital: saved?.capital ?? 10_000, shares: saved?.shares ?? null }); setDesk(fresh); setShown(fresh); } }, [market, desk]);
 
   const say = useCallback((actor, text, extra = {}) => setMessages((current) => [...current, { id: `${Date.now()}-${current.length}`, actor, time: clock(Date.now()), text, ...extra }].slice(-120)), []);
+  // Real transactions run one after another, in the order the desk decided them.
+  const real = () => { const wallet = state.current.setup?.wallet; return state.current.armed && signer.current ? { saucerswap: wallet?.position?.serial ?? null, uniswap: wallet?.uniswap?.id ?? null } : {}; };
+  const onchain = (work, lanes = ['saucerswap', 'uniswap']) => {
+    working.current += 1; setOnchainBusy(true);
+    const run = Promise.all(lanes.map((lane) => jobs.current[lane])).then(work).catch((error) => say('Executor', `On-chain step failed: ${error.shortMessage || error.message}`, { veto: true }))
+      .finally(() => { working.current -= 1; if (!working.current) setOnchainBusy(false); });
+    for (const lane of lanes) jobs.current[lane] = run;
+  };
+  const note = (text, links, tale, meta = {}) => { say('Executor', text, { onchain: true, links }); (tale ?? story.current)?.onchain?.push({ text, links, ...meta }); };
+  // Mirrors a withdrawal or a redeployment the desk decided onto the real positions.
+  const mirror = (events) => {
+    const ids = real(); const tale = story.current;
+    for (const { type, payload } of events) {
+      if (type !== 'position.changed') continue;
+      if (payload.change === 'reduce') { const share = parseFloat(payload.removed) / 100;
+        for (const venue of ['saucerswap', 'uniswap']) if (ids[venue] != null) onchain(async () => { const A = await chain();
+          const out = await A.withdraw(signer.current, venue, ids[venue], share);
+          const kept = withdrawn.current[venue] ?? { usd: 0n, asset: 0n }; withdrawn.current[venue] = { usd: kept.usd + out.usd, asset: kept.asset + out.asset };
+          note(`Withdrew ${payload.removed} of your ${A.REAL[venue].name} position to your wallet: ${money(A.whole(out.usd))} mUSD and ${A.whole(out.asset).toFixed(2)} mNVDA.`, [{ href: out.link, label: `${A.REAL[venue].chain} transaction` }], tale, { withdrew: venue, name: A.REAL[venue].name, usd: A.whole(out.usd), asset: A.whole(out.asset) }); }, [venue]); }
+      if (payload.change === 'redeploy') for (const venue of ['saucerswap', 'uniswap']) if (ids[venue] != null) onchain(async () => { const A = await chain();
+        const back = withdrawn.current[venue]; if (!back || (back.usd <= 0n && back.asset <= 0n)) return;
+        withdrawn.current[venue] = { usd: 0n, asset: 0n };
+        const put = await A.deposit(signer.current, venue, ids[venue], back);
+        note(`Put ${money(A.whole(back.usd))} mUSD and ${A.whole(back.asset).toFixed(2)} mNVDA back into your ${A.REAL[venue].name} position.`, [{ href: put.link, label: `${A.REAL[venue].chain} transaction` }], tale); }, [venue]);
+    }
+  };
   const push = useCallback((events, after) => { setIdle(false); queue.current.push(...events.map((event) => ({ event })), ...(after ? [{ after }] : [])); }, []);
 
   useEffect(() => {
@@ -150,7 +208,7 @@ function useLive(assetId) {
       const item = queue.current.shift();
       if (!item) {
         setActive(null); setFlow(null); setCapital(null); setIdle(true);
-        if (story.current?.done) { setReport(summarise(story.current)); story.current = null; }
+        if (story.current?.done && !working.current) { setReport(story.current.custom ?? summarise(story.current)); story.current = null; }
         return 500;
       }
       if (item.after) { setShown(item.after); return 60; }
@@ -186,7 +244,7 @@ function useLive(assetId) {
         // The story ends once the desk settles, asks the owner, or has acted three times.
         if (!moved || result.desk.pending || tale.passes >= 3) tale.done = true;
       }
-      setDesk(result.desk); push(result.events, result.desk);
+      setDesk(result.desk); push(result.events, result.desk); mirror(result.events);
     };
     pass();
     const timer = setInterval(pass, PASS_MS);
@@ -197,15 +255,48 @@ function useLive(assetId) {
     const pending = desk?.pending; if (!pending) return;
     const events = [{ id: `${pending.id}:owner`, decisionId: pending.id, at: Date.now(), actor: 'Owner', type: 'approval.owner', payload: { approved, action: pending.label } }];
     const next = approved ? execute(desk, pending, { id: pending.id, at: Date.now(), events, injected: pending.injected }) : { ...desk, pending: null };
-    setDesk(next); push(events, next);
+    setDesk(next); push(events, next); mirror(events);
   };
   const inject = () => {
     if (!desk || !market) return;
-    story.current = { forecast: FORECAST, breakEven: economics(desk, FORECAST).breakEven, before: desk, after: desk, events: [], passes: 0, done: false };
+    story.current = { forecast: FORECAST, breakEven: economics(desk, FORECAST).breakEven, before: desk, after: desk, events: [], onchain: [], passes: 0, done: false };
     setReport(null); setDial(FORECAST); setRunning(true);
     say('Quant model agent', `New forecast available: hourly volatility ${pct(FORECAST, 2)}. Price 0.005 ℏ over x402.`);
   };
   const calm = () => { setDial(null); story.current = null; say('Desk', 'Back on the live volatility reading.'); };
+
+  // "Move 5% from Uniswap to SaucerSwap": the owner's instruction goes through the same review, then moves real liquidity across chains.
+  const move = (percent, fromId, toId) => {
+    const from = desk.venues.find(({ id }) => id === fromId), to = desk.venues.find(({ id }) => id === toId);
+    const share = percent / 100;
+    const action = { type: 'shift', from: fromId, to: toId, share, label: `Move ${percent}% of liquidity from ${from.name} to ${to.name}` };
+    const id = `owner-${Date.now()}`; const at = Date.now();
+    const events = [{ id: `${id}:0`, decisionId: id, at, actor: 'Analyst', type: 'proposal', payload: { action: 'shift', task: `${action.label}, as you asked` } }];
+    const total = desk.venues.reduce((sum, venue) => sum + positionValue(venue.position, desk.price), 0);
+    const fromValue = positionValue(from.position, desk.price);
+    const verdict = fromValue < total * share - 1e-6 ? { status: 'VETO', reason: `${from.name} holds only ${Math.round(fromValue / total * 100)}% of your liquidity.` } : review(action, desk, guardrail);
+    events.push({ id: `${id}:1`, decisionId: id, at, actor: 'Risk Officer', type: 'risk.verdict', payload: { status: verdict.status, action: action.label, reason: verdict.reason } });
+    if (verdict.status === 'VETO') return push(events, desk);
+    const ids = real(); const live = ids[fromId] != null && ids[toId] != null;
+    const next = execute(desk, action, { id, at, events });
+    for (const event of events) if (event.type === 'venue.transfer') event.payload.via = live ? 'the MakerMind relayer' : null;
+    setDesk(next); push(events, next);
+    if (!live) return say('Desk', armed ? 'One of those venues has no real position on this desk, so this move is simulated.' : 'Unlock your wallet to move the real positions. This move is simulated.');
+    const tale = { custom: null, onchain: [], done: false, events: [], before: desk, after: next };
+    story.current = tale; setReport(null);
+    onchain(async () => { const A = await chain();
+      const out = await A.withdraw(signer.current, fromId, ids[fromId], Math.min(1, total * share / fromValue));
+      note(`Took ${money(A.whole(out.usd))} mUSD and ${A.whole(out.asset).toFixed(2)} mNVDA out of your ${from.name} position.`, [{ href: out.link, label: `${A.REAL[fromId].chain} transaction` }], tale);
+      const carried = await A.bridge(signer.current, fromId, { usd: out.usd, asset: out.asset });
+      note(`Carried them from ${A.REAL[fromId].chain} to ${A.REAL[toId].chain} through the MakerMind relayer.`, [...carried.sent.map((href, index) => ({ href, label: `Sent ${index + 1}` })), { href: carried.delivered, label: 'Delivered' }], tale);
+      const put = await A.deposit(signer.current, toId, ids[toId], { usd: carried.usd, asset: carried.asset });
+      note(`Added them to your ${to.name} position.`, [{ href: put.link, label: `${A.REAL[toId].chain} transaction` }], tale);
+      tale.custom = { title: [`Moved `, [`${percent}%`], ` of your liquidity from ${from.name} to ${to.name}.`], onchain: tale.onchain,
+        lines: [['Analyst', `proposed the move you asked for.`], ['Risk Officer', `approved it. ${verdict.reason}`], ['Executor', `took the liquidity out on ${A.REAL[fromId].chain}, carried it across, and added it on ${A.REAL[toId].chain}.`]],
+        facts: [[`Left ${from.name}`, `${money(A.whole(out.usd))} mUSD + ${A.whole(out.asset).toFixed(2)} mNVDA`], [`Arrived on ${to.name}`, `${money(A.whole(carried.usd))} mUSD + ${A.whole(carried.asset).toFixed(2)} mNVDA`]] };
+      tale.done = true;
+    });
+  };
 
   const send = (raw) => {
     const text = raw.toLowerCase();
@@ -214,6 +305,9 @@ function useLive(assetId) {
     say('Owner', raw, { mine: true });
     if (/^(start|resume|run)\b/.test(text)) { setRunning(true); return say('Desk', 'Desk running.'); }
     if (/^(pause|stop)\b/.test(text)) { setRunning(false); return say('Desk', 'Desk paused. Nothing moves until you resume.'); }
+    const amount = text.match(/(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)/);
+    const named = (word) => { const match = text.match(new RegExp(`${word}\\s+(?:the\\s+)?(saucerswap|saucer|uniswap|robinhood)`)); return match ? (match[1] === 'saucer' ? 'saucerswap' : match[1]) : null; };
+    if (amount && /move|shift|transfer|rebalanc|send/.test(text) && named('from') && named('to') && named('from') !== named('to') && desk) return move(Number(amount[1]), named('from'), named('to'));
     if (/inject|forecast|spike/.test(text)) return inject();
     if (/live volatility|calm|reset/.test(text)) return calm();
     const rule = applyRule(raw, guardrail, approval);
@@ -221,7 +315,7 @@ function useLive(assetId) {
     return say('Desk', 'I did not catch that. Try "max 30% per action", "ask me before hedges", "conservative" or "pause".');
   };
 
-  if (!market || !desk || !shown) return { ready: false, send, messages, setup };
+  if (!market || !desk || !shown) return { ready: false, send, messages, setup, unlock, armed };
   const hourlyVol = dial ?? market.hourlyVol;
   const totals = summary(shown);
   const econ = economics(shown, hourlyVol);
@@ -231,15 +325,15 @@ function useLive(assetId) {
   const pending = desk.pending && idle ? desk.pending : null;
   const deployed = shown.venues.filter((venue) => positionValue(venue.position, shown.price) > 1);
   return {
-    ready: true, send, messages, active, latest, flow, capital, pending, running, dial, hourlyVol, econ, market, shown, setup, report, setReport, inject, calm, decide,
-    busy: !!story.current, spent: desk.spent, budget: guardrail.dataBudget, readAgo: Math.max(0, Math.round((clockNow - market.readAt) / 1000)),
-    chart: { title: `${asset.symbol ?? asset.pair} price · live`, points: price, bucketMs: 3 * 60_000,
+    ready: true, send, messages, active, latest, flow, capital, pending, running, dial, hourlyVol, econ, market, shown, setup, report, setReport, inject, calm, decide, unlock, armed, onchainBusy,
+    canAct: !!(setup?.wallet?.position?.serial != null || setup?.wallet?.uniswap?.id), busy: !!story.current, spent: desk.spent, budget: guardrail.dataBudget, readAgo: Math.max(0, Math.round((clockNow - market.readAt) / 1000)),
+    chart: { height: 250, title: `${asset.symbol ?? asset.pair} price · live`, points: price, bucketMs: 3 * 60_000,
       domain: [Math.floor(now / 180_000) * 180_000 - 42 * 180_000, Math.floor(now / 180_000) * 180_000 + 2 * 180_000], last: market.price, digits: 2,
       subtitle: 'Each candle is three minutes. The coloured bands are the concentrated-liquidity ranges, one per venue. Fees are earned only while the price is inside a band.',
       ranges: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price); return { id: venue.id, name: venue.name, logo: venue.logo, short: venue.name.slice(0, 3).toUpperCase(), color: VENUE_COLOR[venue.id],
-        lower: venue.position.lower, upper: venue.position.upper, active: value > 1, weight: 1, note: `±${pct(halfWidthOf(venue.position), 2)}` }; }),
+        lower: venue.position.lower, upper: venue.position.upper, active: false, weight: 1, note: `±${pct(halfWidthOf(venue.position), 2)}` }; }),
       markers: markers.filter(({ x }) => x >= from), timeLabel: (time) => new Date(time).toISOString().slice(11, 16) + ' UTC' },
-    payoff: { curve: payoffCurve(shown), price: shown.price, lower: deployed.length ? Math.min(...deployed.map(({ position }) => position.lower)) : 0,
+    payoff: { height: 250, curve: payoffCurve(shown), price: shown.price, lower: deployed.length ? Math.min(...deployed.map(({ position }) => position.lower)) : 0,
       upper: deployed.length ? Math.max(...deployed.map(({ position }) => position.upper)) : 0, breakEven: econ.breakEven, hourlyVol, fees: econ.fees, loss: econ.lvr },
     venues: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price);
       return { ...venue, value, range: `range ${venue.position.lower.toFixed(2)} – ${venue.position.upper.toFixed(2)} (±${pct(halfWidthOf(venue.position), 1)})` }; }),
@@ -252,20 +346,29 @@ function useLive(assetId) {
 
 function Report({ report, onClose }) {
   const deployed = (desk) => desk.venues.reduce((sum, venue) => sum + positionValue(venue.position, desk.price), 0);
-  const before = deployed(report.before), after = deployed(report.after);
   const loss = (desk) => economics(desk, report.forecast).lvr;
+  const facts = report.facts ?? [['Liquidity in the pools', <>{money(deployed(report.before))} → <b>{money(deployed(report.after))}</b></>],
+    ['Expected loss at this volatility', <>{money(loss(report.before), 1)} → <b>{money(loss(report.after), 1)}</b> an hour</>]];
   return <div className="desk-report" role="dialog" aria-modal="true" aria-labelledby="desk-report-title">
     <div>
       <small>What your desk just did</small>
-      <h2 id="desk-report-title">Volatility forecast <b>{pct(report.forecast, 1)}</b> an hour. Your break-even is <b>{pct(report.breakEven, 2)}</b>.</h2>
+      <h2 id="desk-report-title">{report.title ? report.title.map((part, index) => Array.isArray(part) ? <b key={index}>{part[0]}</b> : part)
+        : <>Volatility forecast <b>{pct(report.forecast, 1)}</b> an hour. Your break-even is <b>{pct(report.breakEven, 2)}</b>.</>}</h2>
       <ol>{report.lines.map(([who, what]) => <li key={who + what} className={TONE[who === 'You' ? 'Owner' : who] ?? ''}><b>{who}</b> {what}</li>)}</ol>
-      <dl>
-        <div><dt>Liquidity in the pools</dt><dd>{money(before)} → <b>{money(after)}</b></dd></div>
-        <div><dt>Expected loss at this volatility</dt><dd>{money(loss(report.before), 1)} → <b>{money(loss(report.after), 1)}</b> an hour</dd></div>
-      </dl>
+      {report.onchain?.length > 0 && <ul className="onchain"><li><b>On-chain</b></li>{report.onchain.map(({ text, links }) => <li key={text}>{text} {links?.map((link) => <a key={link.href} href={link.href} target="_blank" rel="noreferrer">{link.label} ↗</a>)}</li>)}</ul>}
+      <dl>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <button type="button" onClick={onClose} autoFocus>Back to the desk</button>
     </div>
   </div>;
+}
+
+function Unlock({ onUnlock }) {
+  const [password, setPassword] = useState('');
+  const [state, setState] = useState('');
+  return <form className="unlock" onSubmit={async (event) => { event.preventDefault(); setState('busy'); try { await onUnlock(password); } catch { setState('wrong'); } }}>
+    <input type="password" value={password} onChange={(event) => { setPassword(event.target.value); setState(''); }} placeholder={state === 'wrong' ? 'Wrong password, try again' : 'Wallet password'} aria-label="Wallet password" />
+    <button type="submit" disabled={state === 'busy' || password.length < 10}>{state === 'busy' ? 'Unlocking…' : 'Unlock to act on-chain'}</button>
+  </form>;
 }
 
 export default function LiveDesk({ initialAsset }) {
@@ -294,12 +397,13 @@ export default function LiveDesk({ initialAsset }) {
 
       <header className="hud top">
         <Logo size={24} />
-        <div className="event"><span className="flag live">LIVE</span><b>{view.setup?.name ?? 'Your desk'}</b><small>{assetOf(assetId).pair} · concentrated liquidity on {view.ready ? view.venues.filter(({ value }) => value > 1).length : 3} venues</small></div>
+        <div className="event"><span className="flag live">LIVE</span>{view.canAct && <span className={'flag ' + (view.armed ? 'live' : 'rec')}>{view.armed ? 'ON-CHAIN' : 'LOCKED'}</span>}<b>{view.setup?.name ?? 'Your desk'}</b><small>{assetOf(assetId).pair} · concentrated liquidity on {view.ready ? view.venues.filter(({ value }) => value > 1).length : 3} venues</small></div>
         {(wallet?.position?.serial != null || wallet?.uniswap?.id) && <div className="positions" aria-label="Your liquidity positions">
-          <span>Liquidity positions <Info>These are the real positions your wallet opened during setup, on public testnets. They stay as opened. The desk below runs the agents on the same capital as a simulation and does not move them yet.</Info></span>
+          <span>Liquidity positions <Info>These are the real positions your wallet opened during setup, on public testnets. When the desk withdraws, redeploys or moves liquidity between SaucerSwap and Uniswap, it signs the same change on these positions with your wallet. Range changes, hedges and the Robinhood Chain share are simulated.</Info></span>
           {wallet?.position?.serial != null && <a href={`https://hashscan.io/testnet/token/0.0.1310436/${wallet.position.serial}`} target="_blank" rel="noreferrer"><img src="/logos/saucerswap.png" alt="" />SaucerSwap LP #{wallet.position.serial} ↗</a>}
           {wallet?.uniswap?.id && <a href={`https://app.uniswap.org/positions/v3/ethereum_sepolia/${wallet.uniswap.id}`} target="_blank" rel="noreferrer"><img src="/logos/uniswap.svg" alt="" />Uniswap LP #{wallet.uniswap.id} ↗</a>}
         </div>}
+        {view.canAct && !view.armed && <Unlock onUnlock={view.unlock} />}
         <PoweredByHedera />
       </header>
 
@@ -314,15 +418,16 @@ export default function LiveDesk({ initialAsset }) {
       {view.ready && <footer className="hud bottom">
         {view.dial == null
           ? <button type="button" className="inject" onClick={view.inject}>Inject a volatility forecast</button>
-          : <button type="button" className="inject calm" onClick={view.calm} disabled={view.busy}>{view.busy ? 'The desk is reacting…' : 'Back to live volatility'}</button>}
+          : <button type="button" className="inject calm" onClick={view.calm} disabled={view.busy || view.onchainBusy}>{view.busy || view.onchainBusy ? 'The desk is reacting…' : 'Back to live volatility'}</button>}
         <span className={'stat' + (view.dial != null ? ' loss' : '')}>Volatility <b>{pct(view.hourlyVol, 2)}</b> an hour{view.dial != null ? ' · forecast' : ''} · break-even <b>{pct(view.econ.breakEven, 2)}</b></span>
         <span className="stat live"><i className="livedot" aria-hidden="true" />{assetOf(assetId).symbol ?? 'Price'} <b>{view.market.price.toFixed(2)}</b> · read {view.readAgo}s ago</span>
         <span className="stat">Fees <b>{money(view.econ.fees, 1)}</b>/h · expected loss <b className="loss">{money(view.econ.lvr, 1)}</b>/h</span>
         <span className="stat">{view.payoff.upper > view.payoff.lower ? <>Concentrated liquidity · earning only between <b>{view.payoff.lower.toFixed(2)}</b> and <b>{view.payoff.upper.toFixed(2)}</b></> : <>Concentrated liquidity · <b>all withdrawn to the vault</b></>}</span>
+        {view.onchainBusy && <span className="stat live"><i className="livedot" aria-hidden="true" />Signing on-chain…</span>}
         <Info side="up">{view.note}</Info>
       </footer>}
       {view.report && <Report report={view.report} onClose={() => view.setReport(null)} />}
     </section>
-    <Chat messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send} placeholder={view.pending ? 'Approve or reject…' : 'Tell the desk what to do…'} />
+    <Chat messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send} placeholder={view.pending ? 'Approve or reject…' : 'Try: move 5% from Uniswap to SaucerSwap'} />
   </main>;
 }
