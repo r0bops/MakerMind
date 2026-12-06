@@ -65,9 +65,17 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
       review: async () => ({ status: auto ? 'APPROVE' : verdict, reason, model: { model: 'test-reviewer' } }),
       create: async plan => {
         const { decision } = prepareDeskDecision(plan);
-        return db.create({ ...plan, ...decision, market: config, expiresAt: decision.expiresAt,
+        const input = { ...plan, ...decision, market: config, expiresAt: decision.expiresAt,
           risk: checkDeskVerdict({ decision, ...records }), mandate: { active: true, autoReduce: true, authorization: plan.authorization,
-            maxReductionBps: 5000, expiry: snapshot.expiresAt, positionLiquidity: snapshot.custody.liquidity } }, { verifiedOperator: true });
+            maxReductionBps: 5000, expiry: snapshot.expiresAt, positionLiquidity: snapshot.custody.liquidity } };
+        if (verdict === 'APPROVE') {
+          await assert.rejects(db.create({ ...input, scoreInput: { ...plan.scoreInput, retained0: '0' } },
+            { verifiedOperator: true }), /scoring inputs differ/);
+          await assert.rejects(db.create({ ...input, candidate: { ...decision.candidate, score: '0' } },
+            { verifiedOperator: true }), /does not reproduce/);
+          assert.equal(await db.read({ owner: decision.owner, id: decision.id }), null);
+        }
+        return db.create(input, { verifiedOperator: true });
       },
       execute: async (mode, id, owner) => {
         calls.push(mode);

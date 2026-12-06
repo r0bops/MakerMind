@@ -163,7 +163,18 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
     assert(candidate && typeof candidate.id === 'string' && candidate.id, 'A scored candidate is required with a decision snapshot');
   }
   const termsHash = sha256(exactTerms);
+  const fundedScore = verifiedOperator && (candidate?.scoreInput?.version === 2 || scoreInput.version === 2);
+  if (fundedScore) {
+    const { kind, ...inputs } = scoreInput;
+    assert(kind === 'hedera-reduction' && candidate?.scoreInput?.version === 2 &&
+      sha256(inputs) === sha256(candidate.scoreInput), 'The ledger scoring inputs differ from the reviewed candidate');
+  }
   const scores = scoreInput.kind === 'hedera-reduction' ? scoreReduction(scoreInput) : scoreFixture(scoreInput);
+  if (fundedScore) {
+    assert(scores.output.versusHold === candidate.score &&
+      (!candidate.scoreOutput || sha256(scores.output) === sha256(candidate.scoreOutput)),
+    'The ledger score does not reproduce the reviewed candidate');
+  }
   const quant = scoringManifest(candidate?.scoreInput?.version === 2 ? 'quant-scoring-v2' : 'quant-scoring-v1');
   const id = deskDecisionId({ owner, vault, network, asset, action, terms: exactTerms, verifiedOperator,
     marketId: market?.id ?? null, candidateId: candidate?.id ?? null,
