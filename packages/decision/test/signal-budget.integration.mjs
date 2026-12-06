@@ -11,7 +11,8 @@ assert.ok(connectionString, 'Set MAKERMIND_TEST_DATABASE_URL to a disposable Pos
 test('two purchases cannot claim the same signing allowance and an unresolved signed payment stays allocated', async () => {
   const pool = new Pool({ connectionString, max: 3 });
   const buyer = randomUUID();
-  const inputs = (resource) => ({ buyer, resource, amount: '2500000', merchant: 'merchant-fixture' });
+  const decisionId = 'desk:' + 'c'.repeat(64);
+  const inputs = (resource) => ({ buyer, resource, decisionId, amount: '2500000', merchant: 'merchant-fixture' });
   try {
     await initializeSignalBudget(pool, buyer, '2500000');
     const proposals = ['reference-a', 'reference-b'];
@@ -19,6 +20,9 @@ test('two purchases cannot claim the same signing allowance and an unresolved si
     assert.equal(results.filter((result) => result.signNow).length, 1);
     assert.equal(results.find((result) => !result.accepted).reason, 'SIGNAL_BUDGET_EXHAUSTED');
     const resource = proposals[results.findIndex(({ signNow }) => signNow)];
+    await assert.rejects(reserveSignalSpend(pool, { ...inputs(resource), decisionId: 'desk:' + 'a'.repeat(64) }), /different decision/);
+    await assert.rejects(reserveSignalSpend(pool, { ...inputs(resource), decisionId: null }), /different decision/);
+    assert.equal((await reserveSignalSpend(pool, inputs(resource))).decision_id, decisionId);
     const transactionId = 'payment-fixture:' + buyer;
     await journalSignedSignalPayment(pool, { buyer, resource, payload: { signed: 'fixture' }, transactionId });
     await abandonUnpreparedSignalPayment(pool, { buyer, resource });

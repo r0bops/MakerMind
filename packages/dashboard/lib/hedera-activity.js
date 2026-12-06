@@ -166,17 +166,17 @@ function paymentReader(readBudget) {
     const budget = await readBudget();
     if (!budget) return { events: [], budget: null };
     const events = [];
-    for (const { transaction, resource, amount } of budget.payments) {
-      if (seen.has(transaction) || !/^0\.0\.\d+-\d{10}-\d{9}$/.test(transaction)) continue;
+    for (const { transaction, resource, amount, decisionId } of budget.payments) {
+      if (seen.has(`x402:${transaction}`) || !/^0\.0\.\d+-\d{10}-\d{9}$/.test(transaction)) continue;
       const receipt = validateSignalTransfer(await query(`transactions/${transaction}`), {
         transaction, buyer: SIGNAL_BUYER, merchant: SIGNAL_MERCHANT, amount,
       });
-      events.push({ id: `x402:${transaction}`, decisionId: transaction, type: 'payment.settled', actor: 'Analyst', scope: 'owner-vault',
+      events.push({ id: `x402:${transaction}`, decisionId: /^desk:[a-f0-9]{64}$/.test(decisionId) ? decisionId : transaction, type: 'payment.settled', actor: 'Analyst', scope: 'owner-vault',
         at: new Date(Number(receipt.timestamp) * 1000).toISOString(), source: 'hedera-mirror-node', network: NETWORK,
         payload: { amount: formatUnits(amount, 8), asset: 'HBAR', resource: DATA_LABELS.get(resource) ?? 'market data' },
         txUrl: `https://hashscan.io/testnet/transaction/${transaction}` });
     }
-    for (const event of events) seen.add(event.decisionId);
+    for (const event of events) seen.add(event.id);
     return { events, budget: { limit: formatUnits(budget.limit, 8), settled: formatUnits(budget.settled, 8) } };
   };
 }

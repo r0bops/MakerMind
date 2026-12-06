@@ -107,3 +107,26 @@ test('the desk preserves bound HCS-10 escalations and rejects a mismatched verdi
   assert.deepEqual(agentEvent(row('risk', 2, { ...verdict, decisionId: undefined }), proposals), []);
   assert.equal(eventMessage({ ...risk, payload: { status: 'PENDING' } }).flow, null);
 });
+
+test('verified signal payments join the bound decision once and preserve legacy transaction groups', async () => {
+  const { hederaActivity } = await import('../lib/hedera-activity.js');
+  const decisionId = 'desk:' + 'e'.repeat(64);
+  const transactions = ['0.0.123-1796346857-584932617', '0.0.123-1796346857-584932618', '0.0.123-1796346857-584932619'];
+  const poll = hederaActivity({
+    owner: '0.0.11720073',
+    readBudget: async () => ({ limit: '7500000', settled: '7500000', payments: transactions.map((transaction, index) => ({
+      transaction, amount: '2500000', decisionId: index < 2 ? decisionId : null,
+    })) }),
+    query: async path => {
+      const id = path.split('/')[1];
+      assert.ok(transactions.includes(id));
+      return { transactions: [{ transaction_id: id, name: 'CRYPTOTRANSFER', result: 'SUCCESS',
+        consensus_timestamp: '1796346857.584932617', charged_tx_fee: 177000, transfers: [
+          { account: '0.0.11720934', amount: -2500000 }, { account: '0.0.11720073', amount: 2500000 },
+        ] }] };
+    },
+  });
+  const paid = (await poll()).events.filter(e => e.type === 'payment.settled');
+  assert.deepEqual(paid.map(e => e.decisionId), [decisionId, decisionId, transactions[2]]);
+  assert.equal((await poll()).events.filter(e => e.type === 'payment.settled').length, 0);
+});

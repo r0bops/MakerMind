@@ -23,3 +23,9 @@ node packages/decision/testnet-signal-purchase.mjs verify packages/decision/fixt
 ```
 
 A new sandbox run uses `testnet-signal-purchase.mjs run <new-evidence.json>` with the configured testnet Analyst key in `MAKERMIND_X402_BUYER_KEY` and a local PostgreSQL connection in `MAKERMIND_X402_DATABASE_URL`. Add the pinned `data/` folder as the final argument to buy the calculated checkpoint. Add `--decision-id=desk:…` to bind the payment receipt, remaining budget and replay effect to the live decision that consumed the signal. The sandbox merchant listens on loopback port 4027. Keep the database journal available while recovering a payment. [Hedera x402 exact scheme](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_hedera.md)
+
+## Following a payment into a desk decision
+
+Pass `--decision-id=` followed by the prepared `desk:` identifier when running the signal purchase. The buyer records that ID with the resource and price before signing. A retry must name the original decision. The wallet-free Activity view checks the exact buyer debit and merchant credit on the Mirror Node, then groups the payment under the decision recorded in the buyer’s ledger. Older purchases remain visible under their transaction IDs.
+
+The receipt proves the transfer. The local ledger supplies the decision association. A separate, signed Analyst proposal and Risk Officer verdict are required to prove how either agent used the signal. The recorded purchases above predate that linkage.

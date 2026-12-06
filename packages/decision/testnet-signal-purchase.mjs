@@ -161,7 +161,7 @@ async function replayProduct(product, delivered) {
   return product.replay(delivered);
 }
 
-async function purchase(pool, http, resource, sign) {
+async function purchase(pool, http, resource, sign, decisionId) {
   const url = ORIGIN + resource;
   const challenge = await fetch(url, { signal: AbortSignal.timeout(15000) });
   assert(challenge.status === 402, 'Expected an x402 challenge');
@@ -170,7 +170,7 @@ async function purchase(pool, http, resource, sign) {
   assert(required.x402Version === 2 && required.resource?.url === url && required.accepts.length === 1 && offer.scheme === 'exact' &&
     offer.network === NETWORK && offer.asset === '0.0.0' && offer.payTo === MERCHANT && offer.amount === PRICE &&
     (offer.extra?.assetTransferMethod ?? 'cryptoTransfer') === 'cryptoTransfer', 'Unexpected signal challenge terms');
-  const attempt = await reserveSignalSpend(pool, { buyer: BUYER, resource, amount: offer.amount, merchant: MERCHANT });
+  const attempt = await reserveSignalSpend(pool, { buyer: BUYER, resource, amount: offer.amount, merchant: MERCHANT, decisionId });
   if (!attempt.accepted) return { status: 'declined', challengeStatus: challenge.status, reason: attempt.reason };
   let { payload, transaction_id: id } = attempt;
   if (attempt.signNow) {
@@ -219,9 +219,9 @@ async function run(path, product, decisionId = null) {
     const sign = (required) => { signatures++; return http.createPaymentPayload(required); };
     const [firstResource, nextResource] = product.resources.keys();
     const first = await withWorkerActivity({ actor: 'Analyst', decisionId: decisionId ?? product.id ?? 'x402-signal-purchase',
-      task: 'buying a market signal' }, () => purchase(pool, http, firstResource, sign));
+      task: 'buying a market signal' }, () => purchase(pool, http, firstResource, sign, decisionId));
     const beforeNext = signatures;
-    const second = await purchase(pool, http, nextResource, sign);
+    const second = await purchase(pool, http, nextResource, sign, decisionId);
     const final = await readSignalBudget(pool, BUYER);
     assert(first.status === 'paid' && second.reason === 'SIGNAL_BUDGET_EXHAUSTED' && final.settled === PRICE &&
       final.available === '0' && signatures === beforeNext, 'Expected one payment and a pre-signing budget rejection');
@@ -237,10 +237,11 @@ async function run(path, product, decisionId = null) {
   }
 }
 
-async function verify(path, product) {
+async function verify(path, product, expectedDecisionId) {
   const report = JSON.parse(readFileSync(path, 'utf8'));
   assert(report.buyer === BUYER && report.merchant === MERCHANT && report.network === NETWORK && report.product === product.id,
     'Unexpected payment scope or signal product');
+  if (expectedDecisionId != null) assert(report.decisionId === expectedDecisionId, 'Report names a different decision');
   if (report.decisionId != null) assert(/^desk:[a-f0-9]{64}$/.test(report.decisionId),
     'The report decision ID is not an owner-scoped desk decision');
   const payment = await verifiedPayment(report.first.payment.transaction);
@@ -255,13 +256,16 @@ async function verify(path, product) {
   console.log(canonical({ payment, replay }));
 }
 
-const [, , mode, file, dataFolder] = process.argv;
+const [mode, file, ...options] = process.argv.slice(2);
+const folders = options.filter(arg => !arg.startsWith('--'));
 const decisionId = process.argv.find((arg) => arg.startsWith('--decision-id='))?.slice('--decision-id='.length) ?? null;
 try {
   assert(file && ['run', 'verify'].includes(mode),
     'Use testnet-signal-purchase.mjs run|verify <local-report.json> [recorded-data-folder] [--decision-id=desk:...]');
-  const product = purchaseProduct(dataFolder);
-  await (mode === 'run' ? run(file, product, decisionId) : verify(file, product));
+  assert(folders.length <= 1 && options.filter(arg => arg.startsWith('--')).every(arg => /^--decision-id=desk:[a-f0-9]{64}$/.test(arg))
+    && options.length - folders.length <= 1, 'Unexpected signal purchase arguments');
+  const product = purchaseProduct(folders[0]);
+  await (mode === 'run' ? run(file, product, decisionId) : verify(file, product, decisionId));
 } catch (error) {
   console.error(error.status?.toString() ?? error.message);
   process.exitCode = 1;

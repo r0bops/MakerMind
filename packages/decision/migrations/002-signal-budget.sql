@@ -20,3 +20,7 @@ CREATE TABLE IF NOT EXISTS signal_delivery (
     resource text NOT NULL,
     receipt jsonb
 );
+
+-- Existing purchases have no recorded decision binding.
+ALTER TABLE signal_purchase ADD COLUMN IF NOT EXISTS decision_id text
+    CHECK (decision_id ~ '^desk:[a-f0-9]{64}$');
