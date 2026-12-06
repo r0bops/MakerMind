@@ -1,8 +1,8 @@
 import { fork } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { example, readProfile, saveProfile } from './operator-profile.mjs';
+import { defaultDesk, example, readProfile, saveProfile, units } from './operator-profile.mjs';
 
 const port = Number(process.env.MAKERMIND_SETUP_PORT || 4186);
 const host = '127.0.0.1:' + port;
@@ -23,15 +23,45 @@ function sampleButton() {
   return '<form method="post" action="/example" class="sample-form"><button type="submit">Try read-only example</button><small>Uses a public testnet account. No signup or wallet required.</small></form>';
 }
 
+const modelModule = 'scaffold/model-agents.mjs';
+const revision = profile => createHash('sha256').update(JSON.stringify(profile)).digest('hex');
+function agentSettings(profile, error = '', submitted = profile) {
+  const desk = submitted.desk ?? defaultDesk;
+  const analystCustom = ![example, modelModule].includes(submitted.module);
+  const riskCustom = Boolean(desk.riskModule && desk.riskModule !== modelModule);
+  return documentStart('Configure agents') + `<main class="result-page"><form method="post" action="/agents" class="agent-settings">
+  <p class="notice">Wallet → Agents → Desk · Hedera ${escape(profile.network)}</p>
+  <h1>Configure agents</h1><p class="hint">Choose the logic and data for your local, read-only desk.</p>
+  <dl><dt>Owner wallet</dt><dd>${escape(profile.owner)}</dd><dt>Agent wallet</dt><dd>${escape(profile.agentAccount || 'Read-only starter')}</dd></dl>
+  <input type="hidden" name="revision" value="${revision(profile)}">
+  <label for="analyst">Analyst</label><select id="analyst" name="analyst">
+  <option value="starter">Starter position check</option><option value="model" ${submitted.module === modelModule ? 'selected' : ''}>Jev · OpenCode Go</option><option value="custom" ${analystCustom ? 'selected' : ''}>Custom module</option></select>
+  <label for="risk">Risk Officer</label><select id="risk" name="reviewer">
+  <option value="rules">Built-in owner review policy</option><option value="model" ${desk.riskModule === modelModule ? 'selected' : ''}>Gemini · OpenCode Go</option><option value="custom" ${riskCustom ? 'selected' : ''}>Custom module</option></select>
+  <small>Model selections call OpenCode on save using OPENCODE_API_KEY from your project’s .env. Local defaults work without a key.</small>
+  <details ${analystCustom || riskCustom ? 'open' : ''}><summary>Custom module paths</summary>
+  <label for="analyst-file">Analyst file · exports propose(context)</label><input id="analyst-file" name="module" value="${escape(analystCustom ? submitted.module : '')}">
+  <label for="risk-file">Risk file · exports review(context)</label><input id="risk-file" name="riskModule" value="${escape(riskCustom ? desk.riskModule : '')}"></details>
+  <h2>Desk settings</h2>
+  <label for="reserve">Minimum agent balance (HBAR)</label><input id="reserve" name="reserveHbar" inputmode="decimal" required value="${escape(desk.reserveHbar)}">
+  <small>The Risk Officer vetoes the proposal if the balance falls below this reserve.</small>
+  ${profile.network === 'testnet' ? '<label for="custody">LP custody account (optional)</label><input id="custody" name="custodyAccount" placeholder="0.0.…" value="' + escape(desk.custodyAccount) + '"><small>The starter checks this account for SaucerSwap V2 position NFTs. Leave blank to check the owner.</small>' : ''}
+  <label for="fee">Quant replay fee per exit (USD)</label><input id="fee" name="replayFeeUsd" inputmode="decimal" required value="${escape(desk.replayFeeUsd)}">
+  <small>The deterministic Quant replay deducts this fee for each simulated exit.</small>
+  <p class="hint">Executor disabled. Live transactions require a separate vault mandate and owner authorization.</p>
+  ${error ? '<p role="alert">' + escape(error) + '</p>' : ''}
+  <button type="submit">Save agents and open desk →</button><a href="/">Wallet setup</a></form></main></body></html>`;
+}
+
 function page(profile = {}, message = '', failed = false) {
   const account = '(0\\.0\\.[1-9][0-9]{0,18}|0x[0-9a-fA-F]{40})';
   return documentStart('Operator setup', { setup: true }) + `<main><section class="intro" aria-labelledby="title"><h1 id="title">Set up <em>your agent</em></h1>
-<p>Choose the Hedera accounts your agent will read and the module that makes its recommendations.</p>
+<p>Connect your wallet, configure your agents, and open your desk.</p>
 ${sampleButton()}
 <img class="art" src="/depth.webp" alt="" width="1200" height="800">
 </section>
 <form method="post" action="/profile" aria-labelledby="settings">
-<h2 id="settings">Operator setup</h2><p class="hint">Configure the accounts and code for this project.</p>
+<h2 id="settings">Operator setup</h2>${profile.owner ? '<a href="/agents">Configure saved wallets →</a>' : ''}<p class="hint">Choose your accounts, then configure the agents for your desk.</p>
 <div class="row" role="group" aria-labelledby="network-label">
 <div><strong id="network-label">Network</strong><small>Where your agent reads market data.</small></div>
 <div class="networks">
@@ -46,10 +76,8 @@ ${sampleButton()}
 <button type="button" id="new-agent" aria-haspopup="dialog">Generate EVM wallet</button>
 <a id="hedera-portal" href="https://portal.hedera.com/register/" target="_blank" rel="noreferrer" ${profile.network === 'mainnet' ? 'hidden' : ''}>Create a testnet account on Hedera ↗</a>
 <small id="agent-status" role="status"></small></div></div>
-<div class="row"><div><label for="module">Agent module</label><small id="module-help">Local JavaScript file that exports <code>propose(context)</code>.</small></div>
-<input id="module" name="module" required aria-describedby="module-help" value="${escape(profile.module ?? example)}" spellcheck="false"></div>
 ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + escape(message) + '</p>' : ''}
-<button type="submit">Save and run agent <span aria-hidden="true">→</span></button>
+<button type="submit">Check wallets and continue <span aria-hidden="true">→</span></button>
 </form></main>
 <dialog id="identity" aria-labelledby="identity-title">
 <h2 id="identity-title">Generate agent EVM wallet</h2>
@@ -75,18 +103,19 @@ ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + 
 
 // Keep the latest run in this local server. Reloading the result only reads its status.
 let latestRun;
+let deskRun;
 let saving = false;
 
-function startRecommendation(profile, id = randomUUID(), sample = false) {
-  const run = { id, profile, sample, pending: true };
+function startRecommendation(profile, id = randomUUID(), sample = false, accountsOnly = false) {
+  const run = { id, profile, sample, accountsOnly, pending: true };
   latestRun = run;
   try {
-    const child = fork(new URL('./operator.mjs', import.meta.url), ['run-profile', JSON.stringify(profile)], {
+    const child = fork(new URL('./operator.mjs', import.meta.url), [accountsOnly ? 'check-profile' : 'run-profile', JSON.stringify(profile)], {
       execArgv: ['--env-file-if-exists=.env'], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
       timeout: 60000, killSignal: 'SIGKILL',
     });
     child.once('message', message => {
-      if (message?.result?.proposal) run.result = message.result;
+      if (message?.result && (run.accountsOnly || message.result.proposal)) run.result = message.result;
       else {
         run.error = message?.error || 'The module returned no recommendation.';
         run.needsFundingCheck = message?.code === 'AGENT_ADDRESS_NOT_INDEXED';
@@ -115,17 +144,18 @@ function formatHbar(tinybars) {
 async function replayPage(run) {
   const { depegFixture, replayDepeg } = await import('../packages/decision/depeg-replay.mjs');
   const { points, policy } = depegFixture();
-  const { actions, end } = replayDepeg(points, policy);
+  const fee = run.profile.desk?.replayFeeUsd;
+  const { actions, end } = replayDepeg(points, fee == null ? policy : { ...policy, assumedGasUsdPerExitMicro: units(fee, 6).toString() });
   const usd = micro => '$' + (Number(micro) / 1_000_000).toFixed(4);
   const steps = actions.map(action => '<li>At $' + escape(Number(action.price).toFixed(4)) +
     ' per USDC, the rule reduced cumulative liquidity exposure by ' + escape(Number(action.totalReductionBps) / 100) + '%.</li>').join('');
   return documentStart('USDC depeg replay') + `<main class="result-page"><section>
 <p class="notice">Historical simulation · March 2023</p><h1>USDC depeg replay</h1>
-<p class="hint">Recorded Kraken prices drive a simulated LP. Your account balances are separate.</p>
+<p class="hint">Recorded Kraken prices drive a simulated LP. Your account balances are separate. Assumed fee per exit: $${escape(fee ?? (Number(policy.assumedGasUsdPerExitMicro) / 1e6))}.</p>
 <h2>Policy decisions</h2><ol>${steps}</ol><h2>Final portfolio value</h2>
 <dl><dt>Hold starting tokens</dt><dd>${usd(end.hold)}</dd><dt>Keep LP unchanged</dt><dd>${usd(end.staticPosition)}</dd>
 <dt>Reduce on warnings</dt><dd>${usd(end.warningPolicy)}</dd></dl>
-<a href="/runs/${run.id}">Back to agent result</a></section></main></body></html>`;
+<a href="${run === deskRun ? '/desk' : '/runs/' + run.id}">Back to agent result</a></section></main></body></html>`;
 }
 
 function recommendationPage(run) {
@@ -141,26 +171,30 @@ function recommendationPage(run) {
 ${testnet ? `<a href="https://portal.hedera.com/faucet?address=${encodeURIComponent(profile.agentAccount)}" target="_blank" rel="noreferrer">Open faucet with agent address ↗</a>` : ''}
 </div>
 ${testnet ? '<p role="status" id="funding-status">After funding, check the account to continue.</p>' : ''}
-<form class="retry-run" method="post" action="/runs/${run.id}/resume"><button type="submit">Check account and run agent</button></form>
+<form class="retry-run" method="post" action="/runs/${run.id}/resume"><button type="submit">${run.accountsOnly ? 'Check wallets and continue' : 'Check account and run agent'}</button></form>
 <a href="https://hashscan.io/${network}/account/${recipient}" target="_blank" rel="noreferrer">View address on HashScan ↗</a>
 ${testnet ? '<p>If the faucet cannot verify eligibility, <a href="https://portal.hedera.com/register/" target="_blank" rel="noreferrer">create a separate testnet account on Hedera</a>, then select Edit setup and enter its public 0.0.… ID under Agent account.</p>' : ''}
 <a href="/">Edit setup</a></section></main></body></html>`;
   }
+  const personal = run === deskRun;
   const content = pending
-    ? '<p role="status">Reading the Hedera accounts and running your agent. This page updates automatically.</p>'
+    ? '<p role="status">' + (run.accountsOnly ? 'Checking your Hedera accounts…' : 'Reading the Hedera accounts and running your agent…') + '</p>'
     : result
-      ? '<h2>' + escape(result.proposal.action) + '</h2><p>' + escape(result.proposal.reason) + '</p>'
+      ? run.accountsOnly ? '<p>Wallet check complete. Choose your Analyst, Risk Officer and desk settings next.</p>' : '<h2>' + escape(result.proposal.action) + '</h2><p>' + escape(result.proposal.reason) + '</p>'
       : '<p role="alert">' + escape(run.error) + '</p>';
-  return documentStart('Agent recommendation', { refresh: pending }) + `<main class="result-page">
+  return documentStart(personal ? 'Operator desk' : run.accountsOnly ? 'Wallet check' : 'Agent recommendation', { refresh: pending }) + `<main class="result-page">
 <section aria-labelledby="run-title"><p class="notice">${run.sample ? 'Public read-only example' : 'Setup saved'} · Hedera ${escape(profile.network)}</p>
-<h1 id="run-title">${pending ? 'Running your agent' : result ? 'Agent recommendation' : 'Agent run stopped'}</h1>
-<div class="run-result">${content}</div>
+<h1 id="run-title">${personal ? 'Operator desk' : run.accountsOnly ? 'Wallet check' : pending ? 'Running your agent' : result ? 'Agent recommendation' : 'Agent run stopped'}</h1>
+<div class="run-result">${personal ? '<strong>Analyst</strong>' : ''}${content}</div>
+${personal && result?.risk ? '<h2>Risk Officer · ' + escape(result.risk.verdict) + '</h2><p>' + escape(result.risk.reason) + '</p>' : ''}
 <dl><dt>${run.sample ? 'Public example account' : 'Owner'}</dt><dd>${escape(result?.owner ?? profile.owner)}</dd>
 ${result ? '<dt>Owner balance</dt><dd>' + escape(formatHbar(result.ownerBalanceTinybar)) + ' ℏ</dd>' : ''}
 <dt>Agent account</dt><dd>${escape(result?.agent ?? (profile.agentAccount ? profile.agentAccount + (result ? ' · awaiting activation' : '') : 'Read-only · no account needed'))}</dd>
 ${result?.agentBalanceTinybar != null ? '<dt>Agent balance</dt><dd>' + escape(formatHbar(result.agentBalanceTinybar)) + ' ℏ · <a href="https://hashscan.io/' + escape(profile.network) + '/account/' + escape(result.agent) + '" target="_blank" rel="noreferrer">Verify account ↗</a></dd>' : ''}</dl>
 ${result && !result.agent && profile.agentAccount ? '<details><summary>Optional testnet funding</summary><a href="https://portal.hedera.com/faucet?address=' + encodeURIComponent(profile.agentAccount) + '" target="_blank" rel="noreferrer">Open Hedera faucet with agent address ↗</a></details>' : ''}
-${result ? '<p><a class="next-example" href="/runs/' + run.id + '/replay">Run LP decision replay →</a></p><small>Explore the March 2023 USDC depeg with simulated liquidity.</small>' : ''}
+${run.accountsOnly && result ? '<p><a class="next-example" href="/agents">Configure agents →</a></p>' : ''}
+${personal ? '<dl><dt>Analyst module</dt><dd>' + escape(profile.module) + '</dd><dt>Risk policy</dt><dd>' + escape(profile.desk.riskModule || 'Built-in owner review') + '</dd><dt>HBAR reserve</dt><dd>' + escape(profile.desk.reserveHbar) + ' ℏ</dd><dt>Executor</dt><dd>Disabled · read-only desk</dd></dl><a href="/agents">Edit agents and settings</a>' : ''}
+${result && !run.accountsOnly ? '<p><a class="next-example" href="/runs/' + run.id + '/replay">Run LP decision replay →</a></p><small>Explore the March 2023 USDC depeg with simulated liquidity.</small>' : ''}
 <a href="/">${run.error ? 'Review setup and retry' : 'Back to setup'}</a></section></main></body></html>`;
 }
 
@@ -172,9 +206,18 @@ const server = createServer(async (request, response) => {
   }
   if (request.headers.host !== host) return send(403, 'text/plain', 'Open ' + origin);
   try {
+    const redirect = location => { response.writeHead(303, { Location: location, 'Cache-Control': 'no-store' }); response.end(); };
+    if (request.method === 'GET' && ['/agents', '/desk'].includes(request.url)) {
+      const profile = await readProfile();
+      if (!profile) return redirect('/');
+      if (request.url === '/agents') return send(200, 'text/html; charset=utf-8', agentSettings(profile));
+      if (!deskRun || revision(profile) !== revision(deskRun.profile)) return redirect('/agents');
+      return send(200, 'text/html; charset=utf-8', recommendationPage(deskRun));
+    }
     if (request.method === 'GET' && request.url.startsWith('/runs/')) {
-      if (latestRun?.result && request.url === '/runs/' + latestRun.id + '/replay') {
-        return send(200, 'text/html; charset=utf-8', await replayPage(latestRun));
+      const replay = [latestRun, deskRun].find(run => run?.result?.proposal && request.url === '/runs/' + run.id + '/replay');
+      if (replay) {
+        return send(200, 'text/html; charset=utf-8', await replayPage(replay));
       }
       if (latestRun && request.url === '/runs/' + latestRun.id) {
         return send(200, 'text/html; charset=utf-8', recommendationPage(latestRun));
@@ -197,7 +240,7 @@ const server = createServer(async (request, response) => {
     }
     const sample = request.url === '/example';
     const resume = latestRun && request.url === '/runs/' + latestRun.id + '/resume';
-    if (request.method !== 'POST' || (request.url !== '/profile' && !resume && !sample)) return send(404, 'text/plain', 'Page not found.');
+    if (request.method !== 'POST' || (!['/agents','/profile'].includes(request.url) && !resume && !sample)) return send(404, 'text/plain', 'Page not found.');
     if (request.headers.origin !== origin || request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
       return send(403, 'text/plain', 'Save the form from ' + origin);
     }
@@ -209,7 +252,11 @@ const server = createServer(async (request, response) => {
     }
     if (resume) {
       if (saving) return send(409, 'text/plain', 'Another setup is being saved.');
-      if (latestRun.needsFundingCheck) startRecommendation(latestRun.profile, latestRun.id);
+      if (latestRun.needsFundingCheck) {
+        const wasDesk = latestRun === deskRun;
+        const retried = startRecommendation(latestRun.profile, latestRun.id, latestRun.sample, latestRun.accountsOnly);
+        if (wasDesk) deskRun = retried;
+      }
       response.writeHead(303, { Location: '/runs/' + latestRun.id, 'Cache-Control': 'no-store' });
       return response.end();
     }
@@ -221,22 +268,36 @@ const server = createServer(async (request, response) => {
       chunks.push(chunk);
     }
     const form = new URLSearchParams(Buffer.concat(chunks).toString());
-    const profile = Object.fromEntries(['network', 'owner', 'agentAccount', 'module'].map(key => [key, form.get(key)?.trim() ?? '']));
-    if (saving || latestRun?.pending) {
-      return send(409, 'text/html; charset=utf-8', page(profile, 'Another setup or agent run is in progress. Try again when it finishes.', true));
-    }
+    if (saving || latestRun?.pending) return send(409, 'text/plain', 'Another run is in progress. Try again after it finishes.');
     saving = true;
     try {
-      await saveProfile(profile);
-    } catch (error) {
-      const message = error.code === 'ENOENT' ? 'The agent module file could not be found. Check the path.' : error.message;
-      return send(400, 'text/html; charset=utf-8', page(profile, message, true));
-    } finally {
-      saving = false;
-    }
-    const run = startRecommendation(profile);
-    response.writeHead(303, { Location: '/runs/' + run.id, 'Cache-Control': 'no-store' });
-    response.end();
+      const previous = await readProfile();
+      if (request.url === '/agents') {
+        if (!previous) return redirect('/');
+        if (form.get('revision') !== revision(previous)) return send(409, 'text/html; charset=utf-8', agentSettings(previous, 'Wallet or settings changed. Review this profile before saving.'));
+        const desk = Object.fromEntries(Object.keys(defaultDesk).map(key => [key, (form.get(key) ?? '').trim()]));
+        const analyst = form.get('analyst'), reviewer = form.get('reviewer');
+        if (!['starter', 'model', 'custom'].includes(analyst) || !['rules', 'model', 'custom'].includes(reviewer) ||
+            (reviewer === 'custom' && !desk.riskModule)) return send(400, 'text/html; charset=utf-8', agentSettings(previous, 'Choose both roles and provide a file for each custom module.'));
+        desk.riskModule = reviewer === 'custom' ? desk.riskModule : reviewer === 'model' ? modelModule : '';
+        const module = analyst === 'custom' ? (form.get('module') ?? '').trim() : analyst === 'model' ? modelModule : example;
+        const profile = { ...previous, module, desk };
+        try { await saveProfile(profile); } catch (error) {
+          return send(400, 'text/html; charset=utf-8', agentSettings(previous,
+            error.code === 'ENOENT' ? 'Check the path to the Analyst and Risk Officer files.' : error.message, profile));
+        }
+        deskRun = startRecommendation(profile);
+        return redirect('/desk');
+      }
+      const wallet = Object.fromEntries(['network', 'owner', 'agentAccount'].map(key => [key, (form.get(key) ?? '').trim()]));
+      const sameWallet = previous && Object.keys(wallet).every(key => wallet[key].toLowerCase() === String(previous[key] ?? '').toLowerCase());
+      const profile = { ...(sameWallet ? previous : { module: example }), ...wallet };
+      try { await saveProfile(profile); } catch (error) {
+        return send(400, 'text/html; charset=utf-8', page(profile, error.message, true));
+      }
+      const run = startRecommendation(profile, randomUUID(), false, true);
+      return redirect('/runs/' + run.id);
+    } finally { saving = false; }
   } catch {
     send(500, 'text/plain', 'Could not read or save the local operator settings.');
   }

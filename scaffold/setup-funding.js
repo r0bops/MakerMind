@@ -2,7 +2,7 @@
 const recipient = document.querySelector('#recipient').textContent;
 const status = document.querySelector('#funding-status');
 const form = document.querySelector('form[action$="/resume"]');
-const waiting = 'Keep this tab open. Your agent will run when Hedera indexes the funded account.';
+const waiting = 'Keep this tab open. Setup will continue when Hedera indexes the funded account.';
 status.textContent = waiting;
 
 async function checkFunding() {
@@ -15,7 +15,7 @@ async function checkFunding() {
       const record = await response.json();
       if (record.deleted === false && record.evm_address?.toLowerCase() === recipient.toLowerCase() &&
           /^0\.0\.[1-9]\d*$/.test(record.account) && record.balance?.balance > 0) {
-        status.textContent = 'Funding detected. Starting your agent…';
+        status.textContent = 'Funding detected. Checking your account…';
         form.requestSubmit();
         return;
       }

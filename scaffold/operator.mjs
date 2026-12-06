@@ -1,6 +1,6 @@
 // Local entry point for a project generated with Scaffold HBAR.
 import { resolve } from 'node:path';
-import { example, isTestnetStarter, networks, readProfile, saveProfile } from './operator-profile.mjs';
+import { example, isTestnetStarter, networks, readProfile, saveProfile, units } from './operator-profile.mjs';
 import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -25,6 +25,10 @@ async function setup(args) {
       agentAccount: await field('agent-account', 'Your public agent account', previous?.agentAccount),
       module: await field('module', 'Your agent module', previous?.module ?? example),
     };
+    if (previous?.desk && ['network', 'owner', 'agentAccount'].every(key =>
+      (previous[key] ?? '').toLowerCase() === (profile[key] ?? '').toLowerCase())) {
+      profile.desk = previous.desk;
+    }
     await saveProfile(profile);
     console.log('Saved .makermind/operator.json. Run npm run agent:run to request a recommendation.');
   } finally {
@@ -55,7 +59,7 @@ async function readAccount(network, id, role) {
     observedAt: record.balance.timestamp, source: url };
 }
 
-async function run(profile) {
+async function run(profile, accountsOnly = false) {
   if (!profile) throw new Error('Run npm run setup:operator first.');
   const owner = await readAccount(profile.network, profile.owner, 'owner');
   let agent = null;
@@ -66,23 +70,45 @@ async function run(profile) {
       if (error.code !== 'AGENT_ADDRESS_NOT_INDEXED' || !isTestnetStarter(profile)) throw error;
     }
   }
+  const result = { network: profile.network, owner: owner.accountId, agent: agent?.accountId ?? null,
+    ownerBalanceTinybar: owner.balanceTinybar, agentBalanceTinybar: agent?.balanceTinybar ?? null };
+  if (accountsOnly) return result;
   const { propose } = await import(pathToFileURL(resolve(profile.module)).href);
   if (typeof propose !== 'function') throw new Error('Export a propose(context) function from ' + profile.module + '.');
-  const context = { network: profile.network, owner, agent };
-  const proposal = await propose(context);
+  const context = { network: profile.network, owner, agent, desk: profile.desk };
+  const proposal = await propose(structuredClone(context));
   if (!proposal || typeof proposal.action !== 'string' || !proposal.action.trim() ||
       typeof proposal.reason !== 'string' || !proposal.reason.trim()) throw new Error('Return an action and a reason as nonempty strings.');
-  return { network: profile.network, owner: owner.accountId, agent: agent?.accountId ?? null,
-    ownerBalanceTinybar: owner.balanceTinybar, agentBalanceTinybar: agent?.balanceTinybar ?? null,
-    proposal: { action: proposal.action, reason: proposal.reason } };
+  result.proposal = { action: proposal.action, reason: proposal.reason };
+  if (profile.desk) {
+    if (BigInt(agent?.balanceTinybar ?? 0) < units(profile.desk.reserveHbar, 8)) {
+      result.risk = { verdict: 'VETO', reason: 'Agent balance is below the configured HBAR reserve.' };
+    } else if (profile.desk.riskModule) {
+      try {
+        const { review } = await import(pathToFileURL(resolve(profile.desk.riskModule)).href);
+        const verdict = await review(structuredClone({ ...context, proposal: result.proposal }));
+        if (!['PASS', 'VETO', 'ESCALATE'].includes(verdict?.verdict) || typeof verdict.reason !== 'string' || !verdict.reason.trim()) {
+          throw new Error('Invalid review');
+        }
+        result.risk = { verdict: verdict.verdict, reason: verdict.reason };
+      } catch {
+        result.risk = { verdict: 'ESCALATE', reason: 'The configured reviewer could not return a valid verdict.' };
+      }
+    } else {
+      result.risk = proposal.action === 'HOLD'
+        ? { verdict: 'PASS', reason: 'The HBAR reserve is met and the Analyst proposes no action.' }
+        : { verdict: 'ESCALATE', reason: 'The proposed change requires owner review.' };
+    }
+  }
+  return result;
 }
 
 try {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'setup') await setup(args);
   else if (command === 'run' && !args.length) console.log(JSON.stringify(await run(await readProfile()), null, 2));
-  else if (command === 'run-profile' && process.send && args.length === 1) {
-    process.send({ result: await run(JSON.parse(args[0])) });
+  else if (['run-profile', 'check-profile'].includes(command) && process.send && args.length === 1) {
+    process.send({ result: await run(JSON.parse(args[0]), command === 'check-profile') });
   }
   else throw new Error('Use npm run setup:operator or npm run agent:run.');
 } catch (error) {

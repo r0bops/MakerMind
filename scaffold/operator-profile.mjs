@@ -9,6 +9,13 @@ export const networks = {
 };
 export const example = 'scaffold/example-agent.mjs';
 
+export const defaultDesk = Object.freeze({ riskModule: '', reserveHbar: '0', replayFeeUsd: '0.012', custodyAccount: '' });
+
+export function units(value, decimals) {
+  const [integer, fraction = ''] = value.split('.');
+  return BigInt(integer + fraction.padEnd(decimals, '0'));
+}
+
 export function isTestnetStarter(profile) {
   return profile.network === 'testnet' && typeof profile.module === 'string' && resolve(profile.module) === resolve(example);
 }
@@ -22,6 +29,13 @@ function validate(profile) {
     }
   }
   if (typeof profile.module !== 'string' || !profile.module.trim()) throw new Error('Enter the path to your agent module.');
+  if (profile.desk !== undefined) {
+    const { riskModule, reserveHbar, replayFeeUsd, custodyAccount } = profile.desk;
+    if (typeof riskModule !== 'string') throw new Error('Enter a local Risk Officer module path or leave it blank.');
+    if (typeof reserveHbar !== 'string' || !/^\d{1,10}(?:\.\d{1,8})?$/.test(reserveHbar)) throw new Error('Enter a nonnegative HBAR reserve with at most eight decimal places.');
+    if (typeof replayFeeUsd !== 'string' || !/^\d{1,6}(?:\.\d{1,6})?$/.test(replayFeeUsd)) throw new Error('Enter a nonnegative replay fee with at most six decimal places.');
+    if (custodyAccount !== '' && (profile.network !== 'testnet' || !/^0\.0\.[1-9]\d{0,18}$/.test(custodyAccount))) throw new Error('Enter a numeric Hedera testnet custody account.');
+  }
   return profile;
 }
 
@@ -38,6 +52,11 @@ export async function saveProfile(profile) {
   validate(profile);
   const entry = resolve(profile.module);
   if (!(await stat(entry)).isFile()) throw new Error('The agent module must be a file.');
+  if (profile.desk?.riskModule) {
+    const reviewer = resolve(profile.desk.riskModule);
+    if (!(await stat(reviewer)).isFile()) throw new Error('The Risk Officer module must be a file.');
+    profile.desk.riskModule = relative(process.cwd(), reviewer);
+  }
   profile.module = relative(process.cwd(), entry);
   await mkdir(dirname(profilePath), { recursive: true, mode: 0o700 });
   const temp = profilePath + '.' + randomUUID();

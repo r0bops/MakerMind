@@ -31,7 +31,7 @@
               "command": "npm run setup:browser"
             },
             {
-              "label": "Open setup and select Save and run agent",
+              "label": "Check wallets, configure agents and open the operator desk",
               "url": "http://127.0.0.1:4186/"
             },
             {
