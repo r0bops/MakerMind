@@ -80,7 +80,7 @@ export function verifiedHoldings(snapshot, error) {
   const usable = read => ['live', 'cached', 'empty'].includes(read?.status);
   const card = (read, amounts, detail) => {
     const values = usable(read) ? amounts.filter(amount => amount.value != null) : [];
-    const missing = snapshot || error ? (STATUS[read?.status]?.label ?? 'Unavailable') : 'Reading…';
+    const missing = snapshot || error ? (STATUS[read?.status]?.label ?? 'Unavailable') : 'Loading…';
     const cached = read?.stale || read?.source === 'cache' || read?.status === 'cached';
     return {
       balances: values.length ? values.map(({ value, symbol }) => `${value} ${symbol}`) : [usable(read) && read.status !== 'empty' ? 'Balance unavailable' : missing],

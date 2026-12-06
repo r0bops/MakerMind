@@ -16,7 +16,8 @@ const usd = (raw, decimals = 6) => {
 };
 const short = (value) => value?.length > 24 ? `${value.slice(0, 10)}…${value.slice(-8)}` : value;
 
-export function SourceBadge({ descriptor, label }) {
+export function SourceBadge({ descriptor, label, pending = false }) {
+  if (!descriptor && pending) return <em className="position-badge pending">LOADING</em>;
   if (!descriptor) return <em className="position-badge">NO SOURCE</em>;
   const tone = descriptor.status === 'live' || descriptor.status === 'verified' ? 'good'
     : descriptor.status === 'unavailable' || descriptor.status === 'mismatch' ? 'bad' : 'warn';
@@ -112,7 +113,7 @@ export function VaultPanel({ vault, draft = null }) {
         <small>{vault.mandateStatus === 'not-readable' ? 'This deployed contract has no readable mandate.' : vault.mandate ? `Expires ${stamp(new Date(vault.mandate.expiry * 1000).toISOString())}` : 'No mandate readback.'}</small></div>
       <div><span>Reductions</span><b>{vault.capabilities?.reductions ? 'delegated' : 'owner approval'}</b><small>max {vault.mandate?.maxReductionBps ?? '—'} bps per action</small></div>
       <div><span>Range changes</span><b>{vault.capabilities?.rangeChanges ? 'delegated' : 'owner approval'}</b><small>{vault.mandate ? `ticks ${vault.mandate.tickFloor} → ${vault.mandate.tickCeiling}` : 'not read'}</small></div>
-      <div><span>Executor</span><b>{vault.executor ? (vault.withdrawOnly ? 'withdraw-only' : 'enabled') : 'revoked'}</b><small>{vault.executor ?? 'no delegated signer'}</small></div>
+      <div><span>Executor</span><b title={vault.executor && vault.withdrawOnly ? 'Only the owner can move funds, and only to withdraw them.' : undefined}>{vault.executor ? (vault.withdrawOnly ? 'withdraw-only' : 'enabled') : 'revoked'}</b><small>{vault.executor ?? 'no delegated signer'}</small></div>
     </div>
     {draft && draft.source !== 'simulation' && <p className="position-note" data-testid="onboarding-draft"><b>Onboarding draft:</b> {draft.capital?.toLocaleString?.('en-US') ?? draft.capital} mUSD · {draft.asset?.toUpperCase?.() ?? draft.asset} · {draft.guardrail?.label ?? draft.goal ?? 'custom limits'}. Saved in this browser; not yet written to the vault. A draft is not an active mandate.</p>}
     <div className="position-links"><OwnerLink vault={vault.vault}>Manage vault</OwnerLink></div>

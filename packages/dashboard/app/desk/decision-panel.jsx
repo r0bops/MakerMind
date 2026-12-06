@@ -22,8 +22,8 @@ function DecisionRow({ decision, owner, compactView }) {
       <div><dt>Vault</dt><dd>{decision.vault}</dd></div>
       <div><dt>Network</dt><dd>{decision.network}</dd></div>
       <div><dt>Decision expiry</dt><dd>{stamp(decision.expiresAt)}</dd></div>
-      <div><dt>Terms</dt><dd>serial {decision.terms?.serial} · liquidity {decision.terms?.liquidity} · nonce {decision.terms?.nonce} · deadline {stamp(new Date(Number(decision.terms?.deadline) * 1000).toISOString())}</dd></div>
-      <div><dt>Candidate</dt><dd>{decision.candidate?.id ?? '—'} · evidence {short(decision.snapshotDigest ?? decision.snapshot?.digest)}</dd></div>
+      <div><dt>Terms</dt><dd>serial {decision.terms?.serial} · liquidity {decision.terms?.liquidity} · <span title="A one-time counter: this approval can be used for exactly one transaction.">nonce</span> {decision.terms?.nonce} · deadline {stamp(new Date(Number(decision.terms?.deadline) * 1000).toISOString())}</dd></div>
+      <div><dt>Candidate</dt><dd>{decision.candidate?.id ?? '—'} · <span title="A fingerprint of the exact market inputs the agents decided on. If they change, the action is refused.">evidence</span> {short(decision.snapshotDigest ?? decision.snapshot?.digest)}</dd></div>
       <div><dt>Quant</dt><dd>{decision.verdict?.status} · {decision.scores?.output?.versusHold != null ? 'score versus hold ' + decision.scores.output.versusHold : 'expected net ' + (decision.scores?.output?.expectedNet ?? '—')} · <span data-testid="decision-fingerprint">{short(decision.quant?.sha256)}</span> @ {short(decision.quant?.commit)}</dd></div>
       <div><dt>Deterministic gate</dt><dd className={vetoes ? 'loss' : 'gain'}>{decision.verdict?.status} · {decision.verdict?.reason}</dd></div>
       <div><dt>Risk Officer</dt><dd className={risk?.status === 'VETO' ? 'loss' : ''} data-testid="decision-risk">

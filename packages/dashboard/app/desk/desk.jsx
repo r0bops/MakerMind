@@ -25,6 +25,19 @@ import { VENUES } from '../../lib/desk-engine';
 const VERIFIED_TABS = { price: 'Market price', 'live-decision': 'Live decision', position: 'Uniswap position', saucerswap: 'SaucerSwap', desk: 'Funded desk', activity: 'Activity',
   exposure: 'Exposure', shift: 'Venue shift', decision: 'Decision', code: 'Quant code' };
 
+const TAB_HELP = {
+  price: 'The reference market price the agents watch.',
+  'live-decision': 'Start here. The agents deciding right now on a live quote: three model votes, the risk check and the outcome.',
+  position: 'The funded Uniswap position on Robinhood Chain testnet, read from the chain.',
+  saucerswap: 'The funded SaucerSwap position on Hedera testnet, read from the chain.',
+  desk: 'Everything deployed, by venue, with fees and costs.',
+  activity: 'Each agent message and receipt, grouped by decision.',
+  exposure: 'The shared risk budget the venues draw from.',
+  shift: 'Capital moved from one venue to another, with both receipts.',
+  decision: 'Recorded decisions for this vault, from proposal to settlement receipt.',
+  code: 'The fingerprint of the scoring code, so scores can be reproduced.',
+};
+
 const MODES = {
   live: { short: 'Live', sub: 'Funded testnet positions', tag: 'VERIFIED' },
   depeg: { short: 'USDC depeg', title: 'USDC depeg', sub: '10–13 March 2023 · recorded data, simulated fills', tag: 'BACKTEST', venue: 'uniswap', chain: 'Ethereum · recorded pool', digits: 4 },
@@ -195,16 +208,17 @@ function useVerified(enabled, assetId) {
   const holdings = verifiedHoldings(snapshot, error);
   const source = snapshot?.source ?? {};
   const observedAt = source.chain?.observedAt ?? snapshot?.observedAt ?? null;
-  const status = position?.status === 'unavailable' || !position ? 'read unavailable'
+  const loading = !snapshot && !error;
+  const status = loading ? 'loading' : position?.status === 'unavailable' || !position ? 'read unavailable'
     : position.status === 'cached' || position.stale ? 'cached snapshot'
       : position.status === 'empty' ? 'no liquidity' : 'verified position';
   const hubMessages = liveStatus?.events ?? events.length;
-  const note = `VERIFIED TESTNET · owner ${snapshot?.owner ?? 'not read'} · vault ${snapshot?.vault ?? 'not read'} · ${status} · observed ${observedAt ? stamp(observedAt) : 'unavailable'} · source ${source.chain?.source ?? 'unavailable'}`;
+  const note = `VERIFIED TESTNET · owner ${snapshot?.owner ?? (loading ? 'loading' : 'unavailable')} · vault ${snapshot?.vault ?? (loading ? 'loading' : 'unavailable')} · ${status} · observed ${observedAt ? stamp(observedAt) : 'unavailable'} · source ${source.chain?.source ?? 'unavailable'}`;
   return {
     ready: true, verified: true, send, messages, active, latest, flow, capital: null, pending: null, running: false, dial: null,
     hourlyVol: null, econ: null, market: null, chain: snapshot?.chain ?? null, priceAge: null, spent: spend.current, budget: cap.current,
     setDial: () => {}, setRunning: () => {}, decide: () => {},
-    position, funded, snapshot, events, paused, setPaused, connection, error, liveStatus, note,
+    position, funded, snapshot, events, paused, setPaused, connection, error, liveStatus, note, loading,
     venues: VENUES.map(venue => ({ ...venue, ...holdings[venue.id] })), idleHoldings: holdings.vault, source, observedAt, status, hubMessages,
     exposure: snapshot?.exposure ?? (error ? { status: 'unavailable', reason: error, source: 'owner-exposure-ledger' } : null),
     shifts: snapshot?.shifts ?? (error ? { status: 'unavailable', reason: error, source: 'venue-settlement-journal', shifts: [] } : null),
@@ -346,6 +360,8 @@ export default function Desk({ registrations, initialMode, initialScenario, init
   const [marketCase, setMarketCase] = useState(mode === 'live' && initialView !== 'pressure' && Object.hasOwn(MARKET_CASES, initialScenario) && MARKET_CASES[initialScenario].moves ? initialScenario : null);
   const [session, setSession] = useState(null);
   const headerRef = useRef(null);
+  const tourRef = useRef(null);
+  const tour = (go) => { go(); if (tourRef.current) tourRef.current.open = false; };
   const footerRef = useRef(null);
   useEffect(() => {
     const header = headerRef.current;
@@ -450,12 +466,20 @@ export default function Desk({ registrations, initialMode, initialScenario, init
         <div data-anchor="venue:vault" data-align="above" className={'tag3 venue vault' + (view.capital && (view.capital.venues.includes('vault') || ['toVault', 'fromVault'].includes(view.capital.direction)) ? ' on' : '')}>
           <span><b>Vault</b></span>{view.verified ? <BalanceLines balances={view.idleHoldings.balances} /> : <strong>{money(view.vault)}</strong>}
           <small>{view.verified ? view.idleHoldings.range : `idle · total ${money(view.total)}`}</small></div></div>
-      </Scene> : <p className="wait">{mode === 'live' ? 'Reading the verified testnet position…' : 'Loading the recorded run…'}</p>}
+      </Scene> : <p className="wait">{mode === 'live' ? 'Loading the verified testnet position…' : 'Loading the recorded run…'}</p>}
 
       <header ref={headerRef} className="hud top">
         <Logo size={24} />
         <nav className="modes" aria-label="Mode">{scaffoldReplay && <a className="setup" href={guestReplay ? '/wallet' : '/desk'}>{guestReplay ? 'Set up my desk' : 'My desk'}</a>}{Object.entries(MODES).filter(([id]) => !scaffoldReplay || id !== 'live').map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
         <div className="event"><span className={'flag ' + (mode === 'live' ? 'verified' : 'rec')}>{config.tag}</span>{mode === 'live' ? <select className="asset" value={assetId} onChange={(event) => chooseAsset(event.target.value)} aria-label="Asset">{Object.values(ASSETS).map((item) => <option key={item.id} value={item.id}>{item.pair}</option>)}</select> : <b>{config.title}</b>}<small>{config.sub}</small></div>
+        {!scaffoldReplay && <details className="tour" ref={tourRef}>
+          <summary>Start here</summary>
+          <ol aria-label="Three-minute tour">
+            <li><button type="button" onClick={() => tour(() => { if (mode !== 'live') setMode('live'); selectTab('live-decision'); })}>Agents deciding now<small>Live quote, three model votes and the risk check</small></button></li>
+            <li><a href="/demo#receipts">Settled run<small>A reduction the agents settled, with four receipts</small></a></li>
+            <li><button type="button" onClick={() => tour(() => setMode('depeg'))}>2023 crash replay<small>The desk against the March 2023 stablecoin depeg. Press Play</small></button></li>
+          </ol>
+        </details>}
         {!scaffoldReplay && <select className="setup worker-picker" aria-label="Open worker log" value="" onChange={event => setWorker(event.target.value)}>
           <option value="" disabled>Worker logs</option>
           {AGENTS.filter(agent => agent.id !== 'Owner').map(agent => <option key={agent.id} value={agent.id === 'Quant' ? 'Quant engine' : agent.id}>{agent.label}</option>)}
@@ -476,14 +500,14 @@ export default function Desk({ registrations, initialMode, initialScenario, init
         {view.verified && <div className="modes small verified-tabs" role="tablist" aria-label="Verified testnet evidence">
           {Object.entries(VERIFIED_TABS).map(([key, label]) => {
             const selected = pressureBps == null && !marketCase && vtab === key;
-            return <button key={key} type="button" role="tab" aria-selected={selected} className={selected ? 'on' : ''}
-              onClick={() => selectTab(key)} data-testid={'verified-tab-' + key}>{label}</button>;
+            return <button key={key} type="button" role="tab" aria-selected={selected} className={(selected ? 'on' : '') + (key === 'live-decision' ? ' first' : '')}
+              title={TAB_HELP[key]} onClick={() => selectTab(key)} data-testid={'verified-tab-' + key}>{label}</button>;
           })}
         </div>}
         {pressureBps != null ? <PressureChart baseline={baseline} quote={pressureQuote} trade={pressureTrade} /> : marketCase && session ? <PriceChart {...scenarioChart(session)} />
           : view.verified && (marketCase || vtab === 'price') ? (reference.chart ? <div className="reference-chart"><PriceChart {...reference.chart} />
             <small>{reference.market.source || assetOf(assetId).candles.source} · {reference.market.stale || reference.error ? 'Cached' : 'Observed'} {stamp(reference.market.at)} UTC</small></div>
-            : <p className="chartcard" role="status">{reference.error || 'Reading the market price…'}</p>)
+            : <p className="chartcard" role="status">{reference.error || 'Loading the market price…'}</p>)
           : view.verified ? (vtab === 'saucerswap' ? <SaucerswapPosition position={view.chain?.saucerswapPosition} error={view.error} />
           : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} onOpenUniswap={() => selectTab('position')} />
           : vtab === 'activity' ? <VerifiedActivity mainnetAudit={mainnetAudit} events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
@@ -509,8 +533,8 @@ export default function Desk({ registrations, initialMode, initialScenario, init
           <button type="button" className="stat funded-stat" data-testid="funded-desk-summary" onClick={() => selectTab('desk')}>
             {fundedDeskSummary(view.chain?.fundedDesk).text}
           </button>
-          <span className="stat live"><i className="livedot" aria-hidden="true" />Verified testnet <b>{view.position?.network?.name ?? 'Robinhood Chain'}</b> · {view.position?.asOf?.block ? `block ${view.position.asOf.block}` : 'position read unavailable'} · observed {view.observedAt ? stamp(view.observedAt) : 'unavailable'}</span>
-          <span className={'stat ' + (view.status === 'verified position' ? '' : 'loss')}>Owner <b>{view.snapshot?.owner ?? 'not read'}</b> · vault <b>{view.snapshot?.vault ?? 'not read'}</b> · <SourceBadge descriptor={view.source?.chain} label={view.status} /></span>
+          <span className="stat live"><i className="livedot" aria-hidden="true" />Verified testnet <b>{view.position?.network?.name ?? 'Robinhood Chain'}</b> · {view.position?.asOf?.block ? `block ${view.position.asOf.block}` : view.loading ? 'loading position…' : 'position read unavailable'}{(view.observedAt || !view.loading) && ` · observed ${view.observedAt ? stamp(view.observedAt) : 'unavailable'}`}</span>
+          <span className={'stat ' + (view.status === 'verified position' || view.loading ? '' : 'loss')}>Owner <b>{view.snapshot?.owner ?? (view.loading ? '…' : 'unavailable')}</b> · vault <b>{view.snapshot?.vault ?? (view.loading ? '…' : 'unavailable')}</b> · <SourceBadge descriptor={view.source?.chain} label={view.status} pending={view.loading} /></span>
           <button type="button" className="play" onClick={() => view.setPaused(!view.paused)} data-testid="playback-toggle">{view.paused ? 'Resume playback' : 'Pause playback'}</button>
         </> : <>
           <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>

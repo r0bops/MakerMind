@@ -15,6 +15,7 @@ export default function Home() {
       <p className="line">Plug-and-play Multi-agent <span>market making desk</span> with custom goals and controls for <span className="last">independent LPs and bootstrapped DeFi protocols.</span></p>
       <div className="reach"><Row label="Venues" items={VENUES} /><Row label="Chains" items={CHAINS} /></div>
       <nav><a className="primary" href="/onboard">Create your desk</a><TemplateSetup /></nav>
+      <p className="proof-row"><span>No wallet needed:</span><a href="/demo">See a settled run and its receipts</a><a href="/desk">Open the live desk</a><a href="https://ethglobal.com/showcase/makermind-j5orp" target="_blank" rel="noreferrer">Watch the video ↗</a></p>
     </section>
   </main>;
 }

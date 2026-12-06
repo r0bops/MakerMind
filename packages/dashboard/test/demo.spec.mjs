@@ -88,7 +88,7 @@ test('judges reach the receipt walkthrough and can verify a swap without signing
   }));
   await page.goto('/desk?view=funded');
   await page.getByRole('link', { name: 'Testnet walkthrough' }).click();
-  await expect(page.getByRole('heading', { name: 'Stress-test a liquidity position' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agents cut a liquidity position and settled it on Hedera' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Reduction receipt' })).toHaveAttribute('href', proof.settlement.url);
   await page.getByText('Verify another testnet swap', { exact: true }).click();
   await page.getByLabel('Hedera transaction hash').fill(`https://hashscan.io/testnet/transaction/${hash}`);
