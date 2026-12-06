@@ -62,6 +62,16 @@ The verifier reads contract state at the block of each receipt. The default publ
 
 The recorded plans, hashes and addresses are in [`fixtures/layerzero-bridge-run.json`](../packages/decision/fixtures/layerzero-bridge-run.json).
 
+## Public testnet transfer through local PostgreSQL, 6 December 2026
+
+The Robinhood vault owner approved nonce 6 for exactly 1 mmbUSD to the Hedera vault. The restricted executor signed locally with an encrypted keystore. The submitter wrote the signed transaction to the local PostgreSQL ledger before broadcasting it. The two public receipts share LayerZero GUID `0x2bd61a43bee3c71e4d550090f5432533d2ee29287311558b4036cf8506ab0b8d`. [Owner approval](https://explorer.testnet.chain.robinhood.com/tx/0x4efa925c92246a0502aeb34f7bb0fd67abbdc029ce19d048ae2ed25bec29c2b3) · [LayerZero message](https://scan-testnet.layerzero-api.com/v1/messages/tx/0x2e568e98b0bfbed2d32e18a6be1cab49b81425203784c610baa1dcd1a9740a82)
+
+| Observation | Local bridge exposure (mock USD) | Evidence |
+| --- | ---: | --- |
+| Before executor signing | 1.000000 reserved | The owner cap was 276.972969, including 275.972969 for the existing Robinhood LP. The bridge reservation used the remaining 1.000000. |
+| Source transaction succeeded, 06:43:54 UTC | 1.000000 held | The executor sent 1 mmbUSD from the Robinhood vault in block 161633559. [Source receipt](https://explorer.testnet.chain.robinhood.com/tx/0x2e568e98b0bfbed2d32e18a6be1cab49b81425203784c610baa1dcd1a9740a82) |
+| Destination credit, 06:44:51 UTC | 1.000000 held pending source finality | The Hedera OFT credited 1,000,000 base units to vault `0x1375ecae7f9c790abebd8021364cd3d01eca2dbd` in block 43994278, 57 seconds after the source block. [Destination receipt](https://testnet.mirrornode.hedera.com/api/v1/contracts/results/0x32bd3f892ce06ed9cce46da930e0e033c019a70103a61413c4621f055018f300) |
+
 ## Owner controls
 
 The bridge vault holds one asset. Its constructor fixes each recipient vault and OFT peer by EID. The owner approves the destination chain, token amount, minimum received, native fee cap, deadline and relay options for a single nonce. The executor can use that approval once. The vault checks that the OFT peer still matches, derives the recipient from its fixed route, pays the quoted fee, and clears any token allowance after sending. The owner retains recovery and executor revocation. Hedera receiving vaults associate with the HTS asset before inbound delivery. [Bridge vault](../packages/foundry/contracts/BridgeTransferVault.sol)
