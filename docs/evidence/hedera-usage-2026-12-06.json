@@ -1,0 +1,218 @@
+{
+  "network": "hedera:testnet",
+  "start": "2026-12-03T19:43:00Z",
+  "endExclusive": "2026-12-06T07:45:00Z",
+  "scopedConsensusTransactions": 31,
+  "counts": {
+    "vault audit": 15,
+    "agent coordination": 8,
+    "LP mint": 1,
+    "LP approval": 1,
+    "LP reduction": 1,
+    "LP withdrawal": 1,
+    "x402 transfer": 2,
+    "Analyst profile": 1,
+    "Risk Officer profile": 1
+  },
+  "paidTinybars": "5000000",
+  "teamPayers": [
+    "0.0.11719995",
+    "0.0.11720073",
+    "0.0.11720934",
+    "0.0.11720937"
+  ],
+  "otherPayers": [
+    "0.0.9185802"
+  ],
+  "independentParticipants": null,
+  "returningIndependentOwners": null,
+  "externalDeposits": null,
+  "records": [
+    {
+      "category": "vault audit",
+      "at": "1796338591.159308104",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/1"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796339737.461584104",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/2"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796343008.263808748",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/3"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796343008.983654104",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/4"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796343010.581333104",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/5"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796343024.883160278",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/6"
+    },
+    {
+      "category": "agent coordination",
+      "at": "1796343670.303608104",
+      "payer": "0.0.11720934",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/1"
+    },
+    {
+      "category": "agent coordination",
+      "at": "1796343671.263694104",
+      "payer": "0.0.11720937",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/2"
+    },
+    {
+      "category": "LP mint",
+      "at": "1796344452.249107104",
+      "payer": "0.0.11720073",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11720073-1796344446-565751363"
+    },
+    {
+      "category": "LP approval",
+      "at": "1796344585.973837104",
+      "payer": "0.0.11720073",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11720073-1796344581-008033303"
+    },
+    {
+      "category": "agent coordination",
+      "at": "1796344589.453720104",
+      "payer": "0.0.11720934",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/3"
+    },
+    {
+      "category": "agent coordination",
+      "at": "1796344590.404335642",
+      "payer": "0.0.11720937",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/4"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796344597.906867402",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/7"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796344599.233783104",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/8"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796344600.493677104",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/9"
+    },
+    {
+      "category": "LP reduction",
+      "at": "1796344601.213961104",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11719995-1796344595-260474189"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796344606.143064104",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/10"
+    },
+    {
+      "category": "LP withdrawal",
+      "at": "1796344885.203051677",
+      "payer": "0.0.11720073",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11720073-1796344881-093155646"
+    },
+    {
+      "category": "agent coordination",
+      "at": "1796345414.102754104",
+      "payer": "0.0.11720934",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/5"
+    },
+    {
+      "category": "agent coordination",
+      "at": "1796345415.002585187",
+      "payer": "0.0.11720937",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/6"
+    },
+    {
+      "category": "agent coordination",
+      "at": "1796345431.442816104",
+      "payer": "0.0.11720934",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/7"
+    },
+    {
+      "category": "agent coordination",
+      "at": "1796345432.142438113",
+      "payer": "0.0.11720937",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/8"
+    },
+    {
+      "category": "x402 transfer",
+      "at": "1796346864.827180458",
+      "payer": "0.0.9185802",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.9185802-1796346857-584932617"
+    },
+    {
+      "category": "x402 transfer",
+      "at": "1796354914.326898537",
+      "payer": "0.0.9185802",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.9185802-1796354905-361806509"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796412255.045085169",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/11"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796477946.143185732",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796477946.983240596",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/13"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796478366.139521805",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14"
+    },
+    {
+      "category": "vault audit",
+      "at": "1796478366.919555314",
+      "payer": "0.0.11719995",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15"
+    },
+    {
+      "category": "Analyst profile",
+      "at": "1796540082.094736593",
+      "payer": "0.0.11720934",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11758207/messages/1"
+    },
+    {
+      "category": "Risk Officer profile",
+      "at": "1796540089.414856104",
+      "payer": "0.0.11720937",
+      "url": "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11758210/messages/1"
+    }
+  ]
+}

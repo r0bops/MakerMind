@@ -206,6 +206,8 @@ SaucerSwap's TVL is **about $17.0M** and Hedera's total DeFi TVL is **about $19.
 ### 4.3 Measured team usage and original soak targets
 From 00:35:38 to 00:38:24 UTC on 4 December 2026, the team replayer made 15 swaps on Hedera testnet pool `0.0.11721059`. This window includes one team account, zero external depositors and 89.673860 mmrUSDC of gross pool movement. Discovery interviews measure interest separately. Independent activity outside the measured window is unmeasured. [Counting rules and Mirror Node query](docs/USAGE_METRICS.md#measured-test-pool)
 
+Through 07:45 UTC on 6 December, the four desk topics, four #493 position operations and two x402 purchases account for 31 observed testnet transactions. [Transaction breakdown and scope](docs/USAGE_METRICS.md#measured-desk-transactions)
+
 The original soak targets below are planning estimates.
 
 | Metric | Original target | Measurement method |

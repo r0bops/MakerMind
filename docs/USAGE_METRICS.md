@@ -31,6 +31,22 @@ The window includes the replayer's seed mint and each swap through the last rece
 
 For each external deposit, attach a supporting transaction or position reference and explain owner attribution. For a returning owner, retain evidence of activity on two distinct days. Deduplicate by pseudonymous owner key, not by transaction hash. If the window contains only team test traffic, report that plainly and leave independent usage as `N/A` or zero only when the cohort was actually measured.
 
+### Measured desk transactions
+
+From 3 December 2026 at 19:43 UTC through 6 December at 07:45 UTC (exclusive), four desk topics and six identified testnet transfers or contract transactions yielded 31 distinct consensus timestamps.
+
+| Category | Transactions |
+| --- | ---: |
+| Vault audit messages | 15 |
+| Analyst and Risk Officer coordination messages | 8 |
+| Agent profile messages | 2 |
+| SaucerSwap position #493 mint, approval, reduction and withdrawal | 4 |
+| x402 signal purchases | 2 |
+
+Four team accounts paid network fees in this sample. The x402 facilitator covered the fees for both signal purchases. The Analyst paid 0.05 HBAR in total for the signals. This count covers the named topics and receipts only. Independent participants, returning owners and external deposits are unmeasured across this window. The separate team replay above covers a different set of operations.
+
+Run `node packages/decision/measure-testnet-usage.mjs` to reproduce the counts, consensus timestamps and payer IDs. [Public evidence and source URLs for all 31 transactions](evidence/hedera-usage-2026-12-06.json)
+
 ## Guardrails for comparisons
 
 Compare windows only when their duration, environment, and attribution rules match. Keep testnet fixture activity separate from production adoption. Do not treat wallet creation, page views, agent proposals, reverted transactions, or team-funded positions as external deposits or returning users. If deposits are valued in a common currency, record the conversion source and timestamp; also retain the original token amounts.
