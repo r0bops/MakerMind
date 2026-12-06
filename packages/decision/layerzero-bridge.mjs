@@ -5,7 +5,7 @@ import { sha256 } from './trail.mjs';
 
 export const LAYERZERO_TESTNETS = Object.freeze({
   40285: Object.freeze({ chainId: 296, name: 'Hedera', endpoint: '0xbd672d1562dd32c23b563c989d8140122483631d', rpc: 'https://testnet.hashio.io/api' }),
-  40451: Object.freeze({ chainId: 46630, name: 'Robinhood', endpoint: '0x3acaaf60502791d199a5a5f0b173d78229ebfe32', rpc: 'https://rpc.testnet.chain.robinhood.com' }),
+  40451: Object.freeze({ chainId: 46630, name: 'Robinhood', endpoint: '0x3acaaf60502791d199a5a5f0b173d78229ebfe32', rpc: 'https://robinhood-testnet.drpc.org' }),
   40161: Object.freeze({ chainId: 11155111, name: 'Sepolia', endpoint: '0x6edce65403992e310a62460808c4b910d972f10f', rpc: 'https://ethereum-sepolia-rpc.publicnode.com' }),
 });
 
