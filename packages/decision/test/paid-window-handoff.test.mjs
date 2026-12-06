@@ -14,7 +14,7 @@ const offer = buildWindowOffer(decision.snapshot, [1, 2].map(id => ({ id, price:
 const transaction = '0.0.9185802-1796346857-584932617';
 const resource = '/signals/usdc-window/' + offer.digest;
 const amount = '2500000';
-const receipt = { transactions: [{ transaction_id: transaction, name: 'CRYPTOTRANSFER', result: 'SUCCESS',
+const receipt = { transactions: [{ transaction_id: transaction, name: 'CRYPTOTRANSFER', result: 'SUCCESS', nonce: 0, scheduled: false,
   consensus_timestamp: decisionAt + '.000000001', charged_tx_fee: '100', transfers: [
     { account: SIGNAL_BUYER, amount: -2500000 }, { account: SIGNAL_MERCHANT, amount: 2500000 }] }] };
 const row = { transaction_id: transaction, buyer: SIGNAL_BUYER, merchant: SIGNAL_MERCHANT, status: 'settled',
@@ -47,4 +47,17 @@ test('old receipts, other decisions, undelivered resources and edited observatio
   }
   await assert.rejects(verifyWindowHandoff(decision, offer, transaction, { ...services, readTransfer: async () => ({ transactions: [] }) }));
   await assert.rejects(verifyWindowHandoff(decision, offer, transaction, { ...services, now: offer.signal.expiresAt }), /purchase window/);
+});
+
+test('a paid handoff uses exactly one successful parent transfer from the mirror response', async () => {
+  const [parent] = receipt.transactions;
+  const child = { ...parent, nonce: 1 };
+  const scheduled = { ...parent, scheduled: true };
+  const verify = transactions => verifyWindowHandoff(decision, offer, transaction,
+    { ...services, readTransfer: async () => ({ transactions }) });
+  for (const rows of [[child], [scheduled], [parent, parent]]) {
+    await assert.rejects(verify(rows), /one successful, unscheduled top-level payment/);
+  }
+  const result = await verify([child, scheduled, parent]);
+  assert.equal(result.transaction, transaction);
 });

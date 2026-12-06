@@ -2,8 +2,10 @@ export const SIGNAL_BUYER = '0.0.11720934';
 export const SIGNAL_MERCHANT = '0.0.11720073';
 
 export function validateSignalTransfer(result, { transaction, buyer, merchant, amount }) {
-  const payment = result?.transactions?.find(({ transaction_id, result }) => transaction_id === transaction && result === 'SUCCESS');
-  if (payment?.name !== 'CRYPTOTRANSFER') throw new Error('Payment remains unconfirmed or failed at consensus');
+  const matches = result?.transactions?.filter(row => row.transaction_id === transaction && row.result === 'SUCCESS' &&
+    row.nonce === 0 && row.scheduled === false && row.name === 'CRYPTOTRANSFER');
+  if (matches?.length !== 1) throw new Error('Expected one successful, unscheduled top-level payment at consensus');
+  const [payment] = matches;
   const transferred = (account) => payment.transfers.filter((row) => row.account === account)
     .reduce((sum, row) => sum + BigInt(row.amount), 0n);
   if (transferred(buyer) !== -BigInt(amount) || transferred(merchant) !== BigInt(amount)) {

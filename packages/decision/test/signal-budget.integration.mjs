@@ -78,7 +78,7 @@ test('the operator CLI binds the paid proposal to the buyer and merchant journal
   const transactionId = '0.0.1234-' + decisionAt + '-000000001';
   const resource = '/signals/usdc-window/' + offer.digest;
   const amount = '2500000';
-  const receipt = { transactions: [{ name: 'CRYPTOTRANSFER', result: 'SUCCESS', transaction_id: transactionId,
+  const receipt = { transactions: [{ name: 'CRYPTOTRANSFER', result: 'SUCCESS', nonce: 0, scheduled: false, transaction_id: transactionId,
     charged_tx_fee: 100, consensus_timestamp: decisionAt + '.000000002',
     transfers: [{ account: buyer, amount: -2500000 }, { account: merchant, amount: 2500000 }] }] };
   const planFile = join(dir, 'plan.json'), offerFile = join(dir, 'offer.json'), mirror = join(dir, 'mirror.mjs');
