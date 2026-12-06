@@ -6,6 +6,7 @@ Deadline: **Sunday 6 December 2026, 17:00 UTC**. Freeze code at **13:00 UTC** an
 
 | Item | State | Evidence |
 | --- | --- | --- |
+| Mainnet pilot | Funded Hedera owner, settled wallet swaps and live pool reads. The 19-step desk simulation uses paper fills. | [Addresses, receipts and simulation](../README.md#mainnet-pilot-and-simulation) |
 | Wallet-free evidence guide | Historical signals, testnet settlements and owner recovery, with five public records | [Judge guide](JUDGE_GUIDE.md) |
 | TSLA/USDG live reference + executable quote | Implemented, live read | [LIVE_DECISION.md](LIVE_DECISION.md) · [RWA evidence](evidence/rwa-tsla-usdg-2026-12-05.json) |
 | OpenCode Go models in the backend | Jev, Luna Decision, Gemini Decision, plus a separately prompted Gemini Risk Officer; fail-closed. 14 cases, 42 votes, 0 failures, 0 false-safe verdicts, 3 low-safety stressed-case actions exposed by the corrected gate | [Model benchmark](evidence/decision-model-benchmark.json) · [OpenAI comparison](evidence/decision-model-benchmark-openai.json) · [Risk Officer veto](evidence/risk-officer-veto-2026-12-05.json) · [Live decision](evidence/live-decision-2026-12-05.json) |

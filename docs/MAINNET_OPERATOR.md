@@ -1,6 +1,8 @@
-# Mainnet operator rehearsal
+# Mainnet operator guide
 
 The first configuration uses SaucerSwap V2 WETH/USDC in an owner-controlled Hedera MandateVault and a Uniswap v3 WETH/USDC NFT in the owner's Ethereum wallet. Both venues use pre-funded inventory. The restricted executor can act on the Hedera vault after exact approval. The Ethereum owner signs the position-manager call. The two legs settle separately.
+
+The team’s Hedera mainnet owner is [0.0.10979548 on HashScan](https://hashscan.io/mainnet/account/0.0.10979548). Its public swap receipts and the paper desk’s 19-step inventory simulation are recorded in the [mainnet evidence](../README.md#mainnet-pilot-and-simulation). The two-venue procedure below describes the owner-signed pilot workflow.
 
 ## Read the markets
 

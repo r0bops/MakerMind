@@ -1,0 +1,209 @@
+{
+  "network": "Hedera mainnet inputs, simulated fills",
+  "owner": "0.0.10979548",
+  "ownerEvmAddress": "0x9E15a220Cc2cfcFa3381C5488434291EB65EAa78",
+  "walletBlock": 103202364,
+  "marketBlock": 103202363,
+  "snapshotUTC": "2026-12-06T16:04:41.000Z",
+  "market": "SaucerSwap V2 HTS-WETH/USDC, 0.0.9774523",
+  "openingInventory": {
+    "usdc": 0.409569,
+    "weth": 0.00014276
+  },
+  "openingPriceUSDCPerWETH": 1436.3526879599763,
+  "analyst": "Rule-based Analyst",
+  "riskOfficer": "Built-in risk policy",
+  "scope": "First 19 consecutive steps of the operator paper session. Scenario prices and fills are simulated. value and versusHold are in USDC at each scenario price. versusHold compares with keeping the opening inventory.",
+  "steps": [
+    {
+      "step": 1,
+      "scenario": "up",
+      "price": 1508.1703223579752,
+      "choice": "BUY",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.6246323699580862,
+      "versusHold": -0.00024302526173825
+    },
+    {
+      "step": 2,
+      "scenario": "stale",
+      "price": 1436.3526879599763,
+      "choice": "HOLD",
+      "verdict": "VETO",
+      "filled": false,
+      "value": 0.6069523047219869,
+      "versusHold": -0.0076704050111793265
+    },
+    {
+      "step": 3,
+      "scenario": "stale",
+      "price": 1436.3526879599763,
+      "choice": "HOLD",
+      "verdict": "VETO",
+      "filled": false,
+      "value": 0.6069523047219869,
+      "versusHold": -0.0076704050111793265
+    },
+    {
+      "step": 4,
+      "scenario": "stale",
+      "price": 1436.3526879599763,
+      "choice": "HOLD",
+      "verdict": "VETO",
+      "filled": false,
+      "value": 0.6069523047219869,
+      "versusHold": -0.0076704050111793265
+    },
+    {
+      "step": 5,
+      "scenario": "up",
+      "price": 1508.1703223579752,
+      "choice": "BUY",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.6243890178834537,
+      "versusHold": -0.0004863773363708024
+    },
+    {
+      "step": 6,
+      "scenario": "up",
+      "price": 1508.1703223579752,
+      "choice": "BUY",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.6242316964239658,
+      "versusHold": -0.0006436987958586826
+    },
+    {
+      "step": 7,
+      "scenario": "down",
+      "price": 1364.5350535619773,
+      "choice": "SELL",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.5645686166772446,
+      "versusHold": -0.039801407569263314
+    },
+    {
+      "step": 8,
+      "scenario": "stale",
+      "price": 1436.3526879599763,
+      "choice": "HOLD",
+      "verdict": "VETO",
+      "filled": false,
+      "value": 0.5868629649234154,
+      "versusHold": -0.027759744809750853
+    },
+    {
+      "step": 9,
+      "scenario": "up",
+      "price": 1508.1703223579752,
+      "choice": "BUY",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.608938849355256,
+      "versusHold": -0.015936545864568497
+    },
+    {
+      "step": 10,
+      "scenario": "ethDemand",
+      "price": 1488.9626895391157,
+      "choice": "HOLD",
+      "verdict": "PASS",
+      "filled": false,
+      "value": 0.6011835755283133,
+      "versusHold": -0.020949738030290876
+    },
+    {
+      "step": 11,
+      "scenario": "ethDelay",
+      "price": 1373.315102002097,
+      "choice": "SELL",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.554281279188275,
+      "versusHold": -0.051342184773544464
+    },
+    {
+      "step": 12,
+      "scenario": "stale",
+      "price": 1373.315102002097,
+      "choice": "HOLD",
+      "verdict": "VETO",
+      "filled": false,
+      "value": 0.554281279188275,
+      "versusHold": -0.051342184773544464
+    },
+    {
+      "step": 13,
+      "scenario": "up",
+      "price": 1508.1703223579752,
+      "choice": "BUY",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.5948977836541033,
+      "versusHold": -0.029977611565721207
+    },
+    {
+      "step": 14,
+      "scenario": "ethDemand",
+      "price": 1488.9626895391157,
+      "choice": "HOLD",
+      "verdict": "PASS",
+      "filled": false,
+      "value": 0.5873213328887041,
+      "versusHold": -0.03481198066989999
+    },
+    {
+      "step": 15,
+      "scenario": "ethDelay",
+      "price": 1373.315102002097,
+      "choice": "SELL",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.5415005397763003,
+      "versusHold": -0.06412292418551913
+    },
+    {
+      "step": 16,
+      "scenario": "stale",
+      "price": 1373.315102002097,
+      "choice": "HOLD",
+      "verdict": "VETO",
+      "filled": false,
+      "value": 0.5415005397763003,
+      "versusHold": -0.06412292418551913
+    },
+    {
+      "step": 17,
+      "scenario": "ethDemand",
+      "price": 1488.9626895391157,
+      "choice": "BUY",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.5754989691337635,
+      "versusHold": -0.0466343444248406
+    },
+    {
+      "step": 18,
+      "scenario": "ethDelay",
+      "price": 1373.315102002097,
+      "choice": "SELL",
+      "verdict": "PASS",
+      "filled": true,
+      "value": 0.5306003149193879,
+      "versusHold": -0.07502314904243157
+    },
+    {
+      "step": 19,
+      "scenario": "stale",
+      "price": 1373.315102002097,
+      "choice": "HOLD",
+      "verdict": "VETO",
+      "filled": false,
+      "value": 0.5306003149193879,
+      "versusHold": -0.07502314904243157
+    }
+  ]
+}
