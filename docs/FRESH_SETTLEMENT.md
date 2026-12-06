@@ -219,3 +219,9 @@ The shared onboarding flow provisions no new agent accounts. A dedicated worker 
 At Hedera testnet block 43997376, the V1 factory returned no mmrUSDC/mmrUSD pair, and the only V2 match across the checked tiers was the execution pool itself. The public SaucerSwap catalogs listed 875 V1 pools and 41 V2 pools. Only the execution pool listed either token, so these catalogs supplied no two-hop benchmark route. Other venues and independent feeds remain outside this check. The #530 vault was withdraw-only and the Kraken USDC/USD benchmark remained read-only. [Block and market discovery](evidence/hedera-reference-venues-2026-12-06.json)
 
 Run `node packages/decision/qualify-hedera-market.mjs` to refresh the result. A newly discovered route still requires evidence of price independence, depth and freshness. Discovery alone cannot authorize a trade.
+
+### Separate WHBAR / USDC testnet candidate
+
+At Hedera block 43997528, SaucerSwap V1 and V2 both quoted the same WHBAR and Circle testnet USDC tokens. For 0.05 USDC, V1 quoted 1.01194662 WHBAR and V2 quoted 1.01853834 WHBAR, a 65 bps difference. At 0.50 USDC the difference reached 453 bps, above the 300 bps limit. The reverse V2 quote returned an HTS association error at both tested sizes.
+
+Rerun the qualification command and inspect `whbarUsdcCandidate.sizes` before proposing a separate position. These observations expire. Position #530 holds mmrUSDC/mmrUSD. Using WHBAR/USDC requires its own funded position, a reference approved by the owner, and matching vault terms. [Pinned quotes, pool identities and V1 reserve timestamp](evidence/hedera-whbar-usdc-size-quotes-2026-12-06.json)
