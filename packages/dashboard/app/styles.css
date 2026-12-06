@@ -1092,3 +1092,11 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard .range { width: 100%; accent-color: #8fdcb0; }
 .onboard .added small { display: block; margin-top: 2px; color: #8b8b93; font-size: 12.5px; }
 .onboard .rule button:disabled { opacity: .6; cursor: progress; }
+.onboard .conflict { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid #5c4a1f; border-radius: 10px; background: #17130a; color: #f5f5f5; font-size: 14px; }
+.onboard .conflict p { margin: 0; color: #e8d9a8; }
+.onboard .conflict ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.onboard .conflict li s { color: #8b8b93; }
+.onboard .conflict li small { display: block; color: #8b8b93; font-size: 12.5px; }
+.onboard .conflict div { display: flex; flex-wrap: wrap; gap: 8px; }
+.onboard .conflict button { padding: 8px 14px; border: 1px solid #34343c; border-radius: 8px; background: #1a1b21; color: #f5f5f5; font: inherit; font-weight: 600; cursor: pointer; }
+.onboard .conflict button.primary { border-color: #8fdcb0; background: #8fdcb0; color: #06070b; }

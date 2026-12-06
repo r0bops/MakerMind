@@ -7,6 +7,10 @@ export const GUARDRAILS = {
   active: { label: 'Active', baseBand: [0.25, 0.75], maxVenueShare: 1.00, maxActionShare: 1.00, dataBudget: 0.50 },
 };
 
+// A venue's own cap, if the owner set one, never loosens the cap that applies to every venue.
+export const venueCap = (guardrail, id) => Math.min(guardrail.maxVenueShare, guardrail.venueMax?.[id] ?? 1);
+export const venueFloor = (guardrail, id) => guardrail.venueMin?.[id] ?? 0;
+
 export const ACTION_LABELS = {
   resize: 'Resize a range',
   recentre: 'Recentre a range',
@@ -158,7 +162,7 @@ function candidates(desk, hourlyVol, guardrail) {
   if (totals.deployed > 1) {
     const from = [...desk.venues].sort((a, b) => (b.share - b.flowShare) - (a.share - a.flowShare))[0];
     const to = [...desk.venues].sort((a, b) => (b.flowShare - b.share) - (a.flowShare - a.share))[0];
-    const move = Math.min(from.share - from.flowShare, to.flowShare - to.share, guardrail.maxVenueShare - to.share);
+    const move = Math.min(from.share - from.flowShare, to.flowShare - to.share, venueCap(guardrail, to.id) - to.share, from.share - venueFloor(guardrail, from.id));
     if (from.id !== to.id && move > 0.08) {
       const value = totals.deployed * move;
       const gain = expectedNet(value, halfWidthOf(to.position), to, price, hourlyVol) - expectedNet(value, halfWidthOf(from.position), from, price, hourlyVol);
@@ -203,8 +207,12 @@ function review(action, desk, guardrail) {
   if (action.type === 'shift') {
     const to = desk.venues.find(({ id }) => id === action.to);
     if (desk.outOfSync?.[to.id]) return { status: 'VETO', reason: `${to.name}'s price is out of line with the other venues (${desk.outOfSync[to.id]}). No new liquidity goes there.` };
-    if (to.share + action.share > guardrail.maxVenueShare + 1e-9) {
-      return { status: 'VETO', reason: `That would put more than ${Math.round(guardrail.maxVenueShare * 100)}% on one venue.` };
+    if (to.share + action.share > venueCap(guardrail, to.id) + 1e-9) {
+      return { status: 'VETO', reason: `That would put more than ${Math.round(venueCap(guardrail, to.id) * 100)}% on ${guardrail.venueMax?.[to.id] != null ? to.name : 'one venue'}.` };
+    }
+    const from = desk.venues.find(({ id }) => id === action.from);
+    if (from && from.share - action.share < venueFloor(guardrail, from.id) - 1e-9) {
+      return { status: 'VETO', reason: `That would leave less than ${Math.round(venueFloor(guardrail, from.id) * 100)}% on ${from.name}.` };
     }
   }
   if (action.type === 'hedge' && action.route.chosen === 'rest' && action.urgent) {

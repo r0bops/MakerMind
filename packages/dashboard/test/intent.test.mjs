@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GUARDRAILS, createDesk, runPass, summary } from '../lib/desk-engine.js';
-import { EXAMPLE_RULES, applyChange, applyRule } from '../lib/intent.js';
+import { EXAMPLE_RULES, applyChange, applyRule, changedFields, findConflicts, fitShares } from '../lib/intent.js';
 
 const start = () => [{ ...GUARDRAILS.balanced }, { mode: 'auto', ask: [] }];
 
@@ -38,7 +38,8 @@ test('everyday sentences are understood, including several rules in one', () => 
   assert.equal(two.guardrail.maxVenueShare, 0.5);
   assert.equal(two.guardrail.maxActionShare, 0.2);
   const mixed = applyRule("I'm nervous about Robinhood, don't keep much there and check with me before you pull anything out", ...start);
-  assert.equal(mixed.guardrail.maxVenueShare, 0.4);
+  assert.equal(mixed.guardrail.venueMax.robinhood, 0.2);
+  assert.equal(mixed.guardrail.maxVenueShare, GUARDRAILS.balanced.maxVenueShare);
   assert.deepEqual(mixed.approval, { mode: 'selected', ask: ['reduce'] });
   assert.equal(applyRule('what is the weather today', ...start), null);
 });
@@ -52,4 +53,22 @@ test('a structured change is clamped to the range of the manual controls', () =>
   assert.equal(result.guardrail.dataBudget, 2);
   assert.deepEqual(result.approval, { mode: 'selected', ask: ['hedge'] });
   assert.equal(applyChange({ understood: false, note: 'Not a rule.' }, GUARDRAILS.balanced, { mode: 'auto', ask: [] }), null);
+});
+
+test('a minimum on a named venue is a minimum, and rules that cannot hold together are reported', () => {
+  const start = [GUARDRAILS.balanced, { mode: 'auto', ask: [] }];
+  const floor = applyRule('Always keep atleast 10% on Saucerswap'.replace('atleast', 'at least'), ...start);
+  assert.deepEqual(floor.guardrail.venueMin, { saucerswap: 0.1 });
+  assert.equal(floor.guardrail.maxVenueShare, GUARDRAILS.balanced.maxVenueShare);
+  assert.deepEqual(changedFields({ guardrail: start[0], approval: start[1] }, floor), ['venueMin.saucerswap']);
+  assert.deepEqual(findConflicts(floor.guardrail), []);
+  assert.match(findConflicts(floor.guardrail, ['robinhood', 'uniswap'])[0], /not one of the venues/);
+  const capped = applyChange({ understood: true, venueMinPct: { saucerswap: 60 }, venueMaxPct: { saucerswap: 30 } }, ...start);
+  assert.match(findConflicts(capped.guardrail)[0], /at least 60% on SaucerSwap, but another rule allows at most 30%/);
+  const tooMuch = applyChange({ understood: true, venueMinPct: { saucerswap: 60, robinhood: 50 } }, ...start);
+  assert.ok(findConflicts(tooMuch.guardrail).some((reason) => /add up to 110%/.test(reason)));
+  const shares = fitShares({ saucerswap: 0.45, robinhood: 0.35, uniswap: 0.2 }, { ...GUARDRAILS.balanced, venueMin: { uniswap: 0.4 }, venueMax: { robinhood: 0.1 } });
+  assert.equal(shares.uniswap, 0.4);
+  assert.equal(shares.robinhood, 0.1);
+  assert.ok(Math.abs(shares.saucerswap - 0.5) < 1e-9);
 });

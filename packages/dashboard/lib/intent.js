@@ -1,6 +1,6 @@
 // Owner rules in plain words. One function turns a phrase into a change to the guardrail or the
 // approval mode, so onboarding and the desk chat understand exactly the same things.
-import { ACTION_LABELS, GUARDRAILS } from './desk-engine.js';
+import { ACTION_LABELS, GUARDRAILS, VENUES, venueCap, venueFloor } from './desk-engine.js';
 
 export const EXAMPLE_RULES = [
   'Keep the asset between 40% and 60%',
@@ -48,6 +48,13 @@ function matchOne(text, guardrail, approval) {
     return done(`At most ${pct(share / 100)} of the position in one action.`, custom({ maxActionShare: Math.min(1, Math.max(0.1, share / 100)) })); }
   const band = text.match(/(\d+)\s*%?\s*(?:-|–|to|and)\s*(\d+)\s*%/);
   if (band && Number(band[1]) < Number(band[2])) return done(`Asset share kept between ${band[1]}% and ${band[2]}%.`, custom({ baseBand: [Number(band[1]) / 100, Number(band[2]) / 100] }));
+  const named = VENUES.find((venue) => text.includes(venue.id) || text.includes(venue.name.toLowerCase()));
+  if (named && !(ASKING.test(text) && actions.length)) {
+    const setVenue = (key, value, reply) => done(reply, custom({ [key]: { ...guardrail[key], [named.id]: value } }));
+    if (share != null && /at least|minimum|no less than|not less than|always keep|keep at least/.test(text)) return setVenue('venueMin', Math.min(1, share / 100), `At least ${pct(Math.min(1, share / 100))} stays on ${named.name}.`);
+    if (share != null) return setVenue('venueMax', Math.min(1, share / 100), `At most ${pct(Math.min(1, share / 100))} on ${named.name}.`);
+    if (/too much|not much|much there|less|limit|nervous|worried|risky|trust|careful|cautious|avoid/.test(text)) return setVenue('venueMax', 0.2, `At most 20% on ${named.name}.`);
+  }
   if (venueTalk && !(ASKING.test(text) && actions.length)) {
     if (share != null) { const value = Math.min(1, Math.max(0.2, share / 100));
       return done(`At most ${pct(value)} on any one venue.`, custom({ maxVenueShare: value })); }
@@ -113,6 +120,15 @@ export function applyChange(change, guardrail, approval) {
     next.baseBand = [low / 100, high / 100];
     said.push(`Asset share kept between ${low}% and ${high}%.`);
   }
+  for (const [key, field, word] of [['venueMinPct', 'venueMin', 'At least'], ['venueMaxPct', 'venueMax', 'At most']]) {
+    for (const venue of VENUES) {
+      const value = change[key]?.[venue.id];
+      if (!given(value)) continue;
+      const share = clamp(Math.round(value), 0, 100) / 100;
+      next[field] = { ...next[field], [venue.id]: share };
+      said.push(field === 'venueMin' ? `At least ${pct(share)} stays on ${venue.name}.` : `At most ${pct(share)} on ${venue.name}.`);
+    }
+  }
   if (given(change.maxVenueSharePct)) { next.maxVenueShare = clamp(Math.round(change.maxVenueSharePct), 20, 100) / 100; said.push(`At most ${pct(next.maxVenueShare)} on any one venue.`); }
   if (given(change.maxActionSharePct)) { next.maxActionShare = clamp(Math.round(change.maxActionSharePct), 10, 100) / 100; said.push(`At most ${pct(next.maxActionShare)} of the position in one action.`); }
   if (given(change.dataBudgetHbar)) { next.dataBudget = Math.round(clamp(change.dataBudgetHbar, 0, 2) * 100) / 100; said.push(`Data budget set to ${next.dataBudget} HBAR.`); }
@@ -126,15 +142,72 @@ export function applyChange(change, guardrail, approval) {
     said.push(`I will ask before: ${all.map((id) => ACTION_LABELS[id].toLowerCase()).join(', ')}.`);
   }
   if (!said.length) return null;
-  const limitsChanged = ['baseBand', 'maxVenueShare', 'maxActionShare', 'dataBudget'].some((key) => next[key] !== guardrail[key]);
+  const limitsChanged = ['baseBand', 'maxVenueShare', 'maxActionShare', 'dataBudget', 'venueMin', 'venueMax'].some((key) => next[key] !== guardrail[key]);
   return { guardrail: limitsChanged ? { ...next, label: 'Custom' } : guardrail, approval: nextApproval, reply: said.join(' ') };
+}
+
+/** Which limits differ between two states, as stable names. Used to tell which rule set what. */
+export function changedFields(before, after) {
+  const fields = [];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  for (const key of ['baseBand', 'maxVenueShare', 'maxActionShare', 'dataBudget']) if (!same(before.guardrail[key], after.guardrail[key])) fields.push(key);
+  for (const key of ['venueMin', 'venueMax']) for (const { id } of VENUES) if ((before.guardrail[key]?.[id] ?? null) !== (after.guardrail[key]?.[id] ?? null)) fields.push(`${key}.${id}`);
+  if (!same(before.approval, after.approval)) fields.push('approval');
+  return fields;
+}
+
+/** Reasons a set of limits cannot hold together. Empty when they can. `picked` is the venues the owner chose. */
+export function findConflicts(guardrail, picked = VENUES.map(({ id }) => id)) {
+  const problems = [];
+  const name = (id) => VENUES.find((venue) => venue.id === id).name;
+  let floors = 0;
+  for (const { id } of VENUES) {
+    const floor = venueFloor(guardrail, id);
+    if (!floor) continue;
+    floors += floor;
+    if (!picked.includes(id)) problems.push(`${name(id)} is not one of the venues you chose, so nothing can be kept there. Add it in the Venues step first.`);
+    else if (floor > venueCap(guardrail, id) + 1e-9) {
+      problems.push(guardrail.venueMax?.[id] != null && guardrail.venueMax[id] < guardrail.maxVenueShare
+        ? `You asked for at least ${pct(floor)} on ${name(id)}, but another rule allows at most ${pct(guardrail.venueMax[id])} there.`
+        : `You asked for at least ${pct(floor)} on ${name(id)}, but the cap for any one venue is ${pct(guardrail.maxVenueShare)}. Raise "Most on one venue" first.`);
+    }
+  }
+  if (floors > 1 + 1e-9) problems.push(`The minimums you set add up to ${pct(floors)}, which is more than the whole position.`);
+  const room = picked.reduce((sum, id) => sum + venueCap(guardrail, id), 0);
+  if (floors <= 1 && room < floors - 1e-9) problems.push('The venue caps leave less room than the minimums need.');
+  if (guardrail.baseBand[0] >= guardrail.baseBand[1]) problems.push('The lowest asset share must be below the highest.');
+  return problems;
+}
+
+/** The starting split across venues, moved the least needed to respect each venue's floor and cap. */
+export function fitShares(shares, guardrail) {
+  const ids = Object.keys(shares).filter((id) => shares[id] > 0);
+  let next = Object.fromEntries(ids.map((id) => [id, shares[id]]));
+  for (let round = 0; round < 6; round += 1) {
+    const fixed = {};
+    for (const id of ids) {
+      if (next[id] < venueFloor(guardrail, id)) fixed[id] = venueFloor(guardrail, id);
+      else if (next[id] > venueCap(guardrail, id)) fixed[id] = venueCap(guardrail, id);
+    }
+    if (!Object.keys(fixed).length) break;
+    const free = ids.filter((id) => !(id in fixed));
+    const left = 1 - Object.values(fixed).reduce((sum, value) => sum + value, 0);
+    const weight = free.reduce((sum, id) => sum + next[id], 0);
+    next = Object.fromEntries(ids.map((id) => [id, id in fixed ? fixed[id] : weight > 0 ? Math.max(0, left) * next[id] / weight : 0]));
+  }
+  return next;
 }
 
 /** What the desk will enforce, as short lines for display. */
 export function describeRules(guardrail, approval) {
+  const venueLines = VENUES.flatMap(({ id, name }) => [
+    guardrail.venueMin?.[id] ? `At least ${pct(guardrail.venueMin[id])} on ${name}` : null,
+    guardrail.venueMax?.[id] != null ? `At most ${pct(guardrail.venueMax[id])} on ${name}` : null,
+  ]).filter(Boolean);
   return [
     `Asset share ${pct(guardrail.baseBand[0])}–${pct(guardrail.baseBand[1])}`,
     `At most ${pct(guardrail.maxVenueShare)} on one venue`,
+    ...venueLines,
     `At most ${pct(guardrail.maxActionShare)} in one action`,
     `Data budget ${guardrail.dataBudget} HBAR`,
     approval.mode === 'auto' ? 'Approvals: automatic inside the guardrail' : approval.mode === 'manual' ? 'Approvals: ask every time'

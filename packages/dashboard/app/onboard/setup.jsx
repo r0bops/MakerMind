@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { GUARDRAILS, VENUES } from '../../lib/desk-engine';
-import { EXAMPLE_RULES, applyChange, applyRule, describeRules, saveSetup } from '../../lib/intent';
+import { EXAMPLE_RULES, applyChange, applyRule, changedFields, describeRules, findConflicts, fitShares, saveSetup } from '../../lib/intent';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
 
 const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3' };
@@ -68,29 +68,46 @@ export default function DeskSetup({ quantHash = null }) {
   const [missed, setMissed] = useState('');
   const [reading, setReading] = useState(false);
   const [understood, setUnderstood] = useState({});
+  const [setBy, setSetBy] = useState({});
+  const [pending, setPending] = useState(null);
 
   const all = picked.length === VENUES.length;
-  const shares = Object.fromEntries(VENUES.filter(({ id }) => picked.includes(id)).map((venue) => [venue.id, all ? venue.share : 1 / picked.length]));
-  const chooseGoal = (id) => { setGoal(id); setGuardrail({ ...GUARDRAILS[id] }); setRules([]); setUnderstood({}); setMissed(''); };
-  const accept = (text, result) => {
-    setMissed(''); setGuardrail(result.guardrail); setApproval(result.approval); setDraft('');
-    setRules((current) => [...current.filter((rule) => rule !== text), text]);
+  const shares = fitShares(Object.fromEntries(VENUES.filter(({ id }) => picked.includes(id)).map((venue) => [venue.id, all ? venue.share : 1 / picked.length])), guardrail);
+  const clearRules = () => { setRules([]); setUnderstood({}); setSetBy({}); setMissed(''); setPending(null); };
+  const chooseGoal = (id) => { setGoal(id); setGuardrail({ ...GUARDRAILS[id] }); clearRules(); };
+  const accept = (text, result, replaced = []) => {
+    const fields = changedFields({ guardrail, approval }, result);
+    setMissed(''); setPending(null); setGuardrail(result.guardrail); setApproval(result.approval); setDraft('');
+    setRules((current) => [...current.filter((rule) => rule !== text && !replaced.includes(rule)), text]);
     setUnderstood((current) => ({ ...current, [text]: result.reply }));
+    setSetBy((current) => ({ ...current, ...Object.fromEntries(fields.map((field) => [field, text])) }));
   };
-  // Common phrasings are matched at once. Anything else is read by the model, which can only set the same limits.
-  const addRule = async (text) => {
-    const direct = applyRule(text, guardrail, approval);
-    if (direct) return accept(text, direct);
-    setReading(true); setMissed('');
+  // A rule is checked before it is applied: the limits must still hold together, and a rule that undoes an earlier one needs a yes.
+  const consider = (text, result, flagged = [], why = '') => {
+    const problems = findConflicts(result.guardrail, picked);
+    if (problems.length) return setMissed(problems.join(' '));
+    const fields = changedFields({ guardrail, approval }, result);
+    const replaced = [...new Set([...fields.map((field) => setBy[field]), ...flagged])].filter((rule) => rule && rule !== text && rules.includes(rule));
+    if (replaced.length) return setPending({ text, result, replaced, why });
+    accept(text, result);
+  };
+  // The model reads the sentence. The built-in reader covers the example buttons and steps in if the model cannot be reached.
+  const addRule = async (text, { instant = false } = {}) => {
+    setMissed(''); setPending(null);
+    if (instant) { const direct = applyRule(text, guardrail, approval); return direct ? consider(text, direct) : setMissed('I did not understand that one.'); }
+    setReading(true);
     try {
-      const response = await fetch('/api/desk/intent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, guardrail, approval }) });
+      const response = await fetch('/api/desk/intent', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text, guardrail, approval, rules, venues: picked }), signal: AbortSignal.timeout(45_000) });
       const body = await response.json();
-      if (!response.ok) return setMissed(response.status === 503 ? 'I did not understand that one. Try one of the examples below.' : body.error);
+      if (!response.ok) throw new Error(body.error);
       const result = applyChange(body.change, guardrail, approval);
-      if (result) accept(text, result);
+      if (result) consider(text, result, body.change.conflictsWith ?? [], body.change.conflictReason ?? '');
       else setMissed(body.change?.note || 'That does not change any of the limits above. Try one of the examples below.');
-    } catch { setMissed('Could not read that rule just now. Try one of the examples below.'); }
-    finally { setReading(false); }
+    } catch {
+      const direct = applyRule(text, guardrail, approval);
+      if (direct) consider(text, direct); else setMissed('I did not understand that one. Try one of the examples below.');
+    } finally { setReading(false); }
   };
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
@@ -148,9 +165,15 @@ export default function DeskSetup({ quantHash = null }) {
           </form>
           {rules.length > 0 && <ul className="added" aria-live="polite">{rules.map((rule) => <li key={rule}>{rule}{understood[rule] && <small>{understood[rule]}</small>}</li>)}</ul>}
           {missed && <p className="missed" role="alert">{missed}</p>}
-          <div className="picks wrap">{EXAMPLE_RULES.map((rule) => <button type="button" key={rule} className={rules.includes(rule) ? 'on' : ''} onClick={() => addRule(rule)}>{rule}</button>)}</div>
+          {pending && <div className="conflict" role="alertdialog" aria-label="This rule changes an earlier one">
+            <p><b>This changes an earlier rule.</b> {pending.why || 'They set the same limit to different values.'}</p>
+            <ul>{pending.replaced.map((rule) => <li key={rule}><s>{rule}</s></li>)}<li>{pending.text}<small>{pending.result.reply}</small></li></ul>
+            <div><button type="button" className="primary" onClick={() => accept(pending.text, pending.result, pending.replaced)}>Replace the earlier rule</button>
+              <button type="button" onClick={() => setPending(null)}>Keep the earlier rule</button></div>
+          </div>}
+          <div className="picks wrap">{EXAMPLE_RULES.map((rule) => <button type="button" key={rule} className={rules.includes(rule) ? 'on' : ''} onClick={() => addRule(rule, { instant: true })}>{rule}</button>)}</div>
           <div className="approve"><span>Approvals</span>{[['auto', 'Automatic inside the rules'], ['selected', 'Ask for some actions'], ['manual', 'Ask every time']].map(([id, text]) =>
-            <button type="button" key={id} className={approval.mode === id ? 'on' : ''} onClick={() => id === 'selected' ? addRule('Ask me before hedges') : addRule(id === 'auto' ? 'auto-approve' : 'ask me every time')}>{text}</button>)}</div>
+            <button type="button" key={id} className={approval.mode === id ? 'on' : ''} onClick={() => addRule(id === 'selected' ? 'Ask me before hedges' : id === 'auto' ? 'auto-approve' : 'ask me every time', { instant: true })}>{text}</button>)}</div>
         </>}
         {step === 5 && <>
           <h1>Your agents <Info>These are the Hedera testnet identities this demo desk runs under. Each agent signs its own messages, and every message is written to the topic. Your own agent accounts are created when you deploy the Scaffold HBAR template.</Info></h1>
