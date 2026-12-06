@@ -100,6 +100,9 @@ test('funding entry shows the Sepolia LP alongside the other funded positions wi
     if (path.startsWith('/api/')) requests.push({ method: request.method(), path });
   });
   await page.goto('/onboard');
+  await expect(page.getByRole('heading', { name: 'Name your desk' })).toBeVisible();
+  await page.getByLabel('Desk name').fill('Test desk');
+  await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'How much capital?' })).toBeVisible();
   await expect(page.getByRole('slider')).toHaveCount(1);
   await page.goto('/desk?view=funded');

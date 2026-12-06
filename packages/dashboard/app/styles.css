@@ -1100,3 +1100,6 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard .conflict div { display: flex; flex-wrap: wrap; gap: 8px; }
 .onboard .conflict button { padding: 8px 14px; border: 1px solid #34343c; border-radius: 8px; background: #1a1b21; color: #f5f5f5; font: inherit; font-weight: 600; cursor: pointer; }
 .onboard .conflict button.primary { border-color: #8fdcb0; background: #8fdcb0; color: #06070b; }
+.onboard .missed .link { margin-left: 6px; padding: 0; border: 0; background: none; color: #8fdcb0; font: inherit; text-decoration: underline; cursor: pointer; }
+.onboard .review a { color: #8fdcb0; display: block; overflow-wrap: anywhere; }
+.onboard .panel footer button:disabled { opacity: .5; cursor: not-allowed; }

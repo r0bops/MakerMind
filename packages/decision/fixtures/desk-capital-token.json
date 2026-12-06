@@ -1,0 +1,8 @@
+{
+  "network": "hedera:testnet",
+  "token": "0.0.11757152",
+  "symbol": "mUSD",
+  "name": "MakerMind USD",
+  "decimals": 6,
+  "faucet": "0.0.11757151"
+}

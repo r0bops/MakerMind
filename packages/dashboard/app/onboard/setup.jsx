@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GUARDRAILS, VENUES } from '../../lib/desk-engine';
 import { EXAMPLE_RULES, applyChange, applyRule, changedFields, describeRules, findConflicts, fitShares, saveSetup } from '../../lib/intent';
 import { Info, Logo, PoweredByHedera, fonts } from '../brand';
+import { unlockAccount } from '../../lib/judge-wallet';
+import { CAPITAL_TOKEN, FAUCET_LIMITS, faucetClaimMessage } from '../../../decision/desk-capital.mjs';
 
 const VENUE_COLOR = { saucerswap: '#7CFF6B', robinhood: '#CCFF00', uniswap: '#FF4FA3' };
 const ASSETS = [
@@ -38,7 +40,7 @@ const LIMITS = [
   { key: 'dataBudget', label: 'Data budget', unit: 'HBAR', min: 0, max: 2, step: 0.05, raw: true,
     why: 'The most the Analyst may spend buying forecasts. A reading costs 0.005 HBAR, so 0.25 HBAR buys 50 readings. When it runs out the desk falls back to its own free estimate.' },
 ];
-const STEPS = ['Capital', 'Asset', 'Venues', 'Goal', 'Rules', 'Agents', 'Review'];
+const STEPS = ['Name', 'Capital', 'Asset', 'Venues', 'Goal', 'Rules', 'Agents', 'Review', 'Wallet'];
 const money = (value) => Math.round(value).toLocaleString('en-US');
 const toSlider = (value) => Math.log10(value / 1000) / 3 * 100;
 const fromSlider = (position) => { const raw = 1000 * 10 ** (position / 100 * 3); const unit = raw < 10_000 ? 500 : raw < 100_000 ? 5_000 : 50_000; return Math.round(raw / unit) * unit; };
@@ -57,6 +59,12 @@ const SOURCE = 'https://github.com/r0bops/MakerMind/blob/main/packages/decision/
 
 export default function DeskSetup({ quantHash = null }) {
   const [step, setStep] = useState(0);
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [funding, setFunding] = useState(false);
+  const [fundError, setFundError] = useState('');
+  const [wallet, setWallet] = useState(null);
+  const walletId = useRef(null);
   const [capital, setCapital] = useState(10_000);
   const [asset, setAsset] = useState('nvda');
   const [picked, setPicked] = useState(VENUES.map(({ id }) => id));
@@ -111,8 +119,27 @@ export default function DeskSetup({ quantHash = null }) {
   };
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
-  const launch = () => { saveSetup({ capital, asset, shares, goal, guardrail, approval, rules, source: 'simulation' }); window.location.href = `/desk?scenario=quiet&asset=${asset}`; };
-  const last = step === STEPS.length - 1;
+  const deskName = name.trim() || 'My desk';
+  const launch = () => { saveSetup({ name: deskName, capital, asset, shares, goal, guardrail, approval, rules, wallet, source: 'simulation' }); window.location.href = `/desk?scenario=quiet&asset=${asset}`; };
+  const at = STEPS[step];
+  // The wallet is made in this browser and encrypted with the password. The faucet mints the chosen capital to it.
+  const createWallet = async (event) => {
+    event.preventDefault(); setFunding(true); setFundError('');
+    try {
+      if (!window.isSecureContext || !navigator.locks) throw new Error('Open this page using HTTPS or localhost to create a wallet.');
+      walletId.current ??= crypto.randomUUID();
+      const owner = await unlockAccount(walletId.current, password);
+      localStorage.setItem('makermind.judge.last', walletId.current);
+      const amount = Math.min(FAUCET_LIMITS.max, Math.max(FAUCET_LIMITS.min, Math.round(capital)));
+      const signature = await owner.signMessage(faucetClaimMessage(owner.address, amount));
+      const response = await fetch('/api/desk/faucet', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ address: owner.address, amount, signature }), signal: AbortSignal.timeout(90_000) });
+      const grant = await response.json();
+      if (!response.ok) throw new Error(grant.error);
+      setWallet(grant); setPassword('');
+    } catch (error) { setFundError(error.code === 'INVALID_ARGUMENT' ? 'Could not unlock the wallet. Check your password.' : error.message || 'Funding did not complete. Try again.'); }
+    finally { setFunding(false); }
+  };
 
   return <main className={`onboard ${fonts}`}>
     <header><Logo size={22} /><PoweredByHedera /></header>
@@ -121,28 +148,34 @@ export default function DeskSetup({ quantHash = null }) {
         <button type="button" onClick={() => setStep(index)}><i>{index + 1}</i>{name}</button></li>)}</ol>
 
       <section className="panel">
-        {step === 0 && <>
-          <h1>How much capital? <Info>Testnet funds only. The desk holds them in your vault and deploys them to the venues you choose. You can withdraw at any time.</Info></h1>
+        {at === 'Name' && <>
+          <h1>Name your desk <Info>A label for your desk. It is shown on your desk and in your review, and you can use any name you like.</Info></h1>
+          <form className="rule" onSubmit={(event) => { event.preventDefault(); setStep(step + 1); }}>
+            <input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} placeholder="My desk" aria-label="Desk name" autoFocus />
+          </form>
+        </>}
+        {at === 'Capital' && <>
+          <h1>How much capital? <Info>Test dollars on Hedera testnet. In the last step your wallet is funded with exactly this amount of {CAPITAL_TOKEN.symbol} from the MakerMind faucet.</Info></h1>
           <p className="figure">{money(capital)} <small>mUSD</small></p>
           <input className="range" type="range" min="0" max="100" step="0.5" value={toSlider(capital)} onChange={(event) => setCapital(fromSlider(Number(event.target.value)))} aria-label="Capital" />
           <div className="picks">{[5_000, 10_000, 50_000, 100_000, 500_000].map((value) => <button type="button" key={value} className={capital === value ? 'on' : ''} onClick={() => setCapital(value)}>{money(value)}</button>)}</div>
         </>}
-        {step === 1 && <>
+        {at === 'Asset' && <>
           <h1>Which asset? <Info>The pair the desk provides liquidity for. One side is the asset, the other is a dollar token.</Info></h1>
           <div className="cards">{ASSETS.map((item) => <button type="button" key={item.id} disabled={!item.ready} className={asset === item.id ? 'on' : ''} onClick={() => setAsset(item.id)}>
             <b>{item.pair}</b><span>{item.name}</span><small>{item.note}</small></button>)}</div>
         </>}
-        {step === 2 && <>
+        {at === 'Venues' && <>
           <h1>Which venues? <Info>The desk spreads your liquidity across these and moves it towards the one with the most trading. Pick at least one.</Info></h1>
           <div className="cards three">{VENUES.map((venue) => <button type="button" key={venue.id} className={picked.includes(venue.id) ? 'on' : ''} onClick={() => toggleVenue(venue.id)} style={{ '--venue': VENUE_COLOR[venue.id] }}>
             <img src={venue.logo} alt="" /><b>{venue.name}</b><span>{venue.chain}</span><small>{picked.includes(venue.id) ? `${money(capital * shares[venue.id])} mUSD to start` : 'Not used'}</small></button>)}</div>
         </>}
-        {step === 3 && <>
+        {at === 'Goal' && <>
           <h1>What matters most? <Info>This sets your starting limits. You can change any of them in the next step.</Info></h1>
           <div className="cards three">{GOALS.map((item) => <button type="button" key={item.id} className={goal === item.id ? 'on' : ''} onClick={() => chooseGoal(item.id)}>
             <b>{item.title}</b><span>{item.text}</span></button>)}</div>
         </>}
-        {step === 4 && <>
+        {at === 'Rules' && <>
           <h1>Your rules <Info>The Risk Officer checks every action against these limits and blocks anything outside them. Set them directly, or type a rule and the desk will fill it in.</Info></h1>
           <div className="limits-edit">
             <p><span>{guardrail.label === 'Custom' ? 'Your limits' : <>Defaults for <b>{GOALS.find(({ id }) => id === goal).title.toLowerCase()}</b>. Edit any value.</>}</span>
@@ -175,15 +208,16 @@ export default function DeskSetup({ quantHash = null }) {
           <div className="approve"><span>Approvals</span>{[['auto', 'Automatic inside the rules'], ['selected', 'Ask for some actions'], ['manual', 'Ask every time']].map(([id, text]) =>
             <button type="button" key={id} className={approval.mode === id ? 'on' : ''} onClick={() => addRule(id === 'selected' ? 'Ask me before hedges' : id === 'auto' ? 'auto-approve' : 'ask me every time', { instant: true })}>{text}</button>)}</div>
         </>}
-        {step === 5 && <>
+        {at === 'Agents' && <>
           <h1>Your agents <Info>These are the Hedera testnet identities this demo desk runs under. Each agent signs its own messages, and every message is written to the topic. Your own agent accounts are created when you deploy the Scaffold HBAR template.</Info></h1>
           <ul className="agents">{AGENTS.map((agent) => <li key={agent.name} style={{ '--tone': agent.color }}><i />
             <div><b>{agent.name}</b><span>{agent.role}</span></div>
             {agent.id ? <a href={`https://hashscan.io/testnet/${agent.kind}/${agent.id}`} target="_blank" rel="noreferrer">{agent.id} ↗</a> : <em>{quantHash ? <a href={SOURCE} target="_blank" rel="noreferrer" title={`sha256 ${quantHash}`}>code {quantHash.slice(0, 10)}… ↗</a> : 'Fixed code'} <Info side="left">{agent.why}</Info></em>}</li>)}</ul>
         </>}
-        {last && <>
-          <h1>Ready to launch</h1>
+        {at === 'Review' && <>
+          <h1>Review your desk</h1>
           <dl className="review">
+            <div><dt>Desk</dt><dd>{deskName}</dd></div>
             <div><dt>Capital</dt><dd>{money(capital)} mUSD</dd></div>
             <div><dt>Asset</dt><dd>{ASSETS.find(({ id }) => id === asset).pair}</dd></div>
             <div><dt>Venues</dt><dd>{VENUES.filter(({ id }) => picked.includes(id)).map(({ name }) => name).join(', ')}</dd></div>
@@ -191,14 +225,31 @@ export default function DeskSetup({ quantHash = null }) {
             <div><dt>Rules</dt><dd>{describeRules(guardrail, approval).map((line) => <span key={line}>{line}</span>)}</dd></div>
           </dl>
         </>}
+        {at === 'Wallet' && <>
+          <h1>Create and fund your wallet <Info>The wallet is created in this browser and its key is encrypted with your password. Nothing is sent to MakerMind except the public address. These are testnet funds with no real value.</Info></h1>
+          {wallet ? <dl className="review">
+            <div><dt>Wallet</dt><dd><a href={`https://hashscan.io/testnet/account/${wallet.address}`} target="_blank" rel="noreferrer">{wallet.address} ↗</a></dd></div>
+            <div><dt>Funded with</dt><dd>{money(wallet.amount)} {wallet.symbol}{wallet.hbar ? ` and ${wallet.hbar} test HBAR for fees` : ''}{wallet.already ? ' (already funded)' : ''}</dd></div>
+            <div><dt>On Hedera</dt><dd>{wallet.transfer ? <a href={wallet.transfer} target="_blank" rel="noreferrer">Funding transaction ↗</a> : null}
+              <a href={`https://hashscan.io/testnet/token/${CAPITAL_TOKEN.token}`} target="_blank" rel="noreferrer">{CAPITAL_TOKEN.symbol} token {CAPITAL_TOKEN.token} ↗</a></dd></div>
+          </dl> : <>
+            <p className="or">The MakerMind faucet will send <b>{money(capital)} {CAPITAL_TOKEN.symbol}</b> and {FAUCET_LIMITS.hbar} test HBAR to a new Hedera testnet wallet.</p>
+            <form className="rule" onSubmit={createWallet}>
+              <input type="password" value={password} onChange={(event) => { setPassword(event.target.value); setFundError(''); }} minLength={10} required autoComplete="new-password" placeholder="Choose a wallet password (10 or more characters)" aria-label="Wallet password" />
+              <button type="submit" disabled={funding || password.length < 10}>{funding ? 'Creating and funding…' : 'Create and fund'}</button>
+            </form>
+            {fundError && <p className="missed" role="alert">{fundError} <button type="button" className="link" onClick={launch}>Launch without a wallet</button></p>}
+          </>}
+        </>}
         <footer>
           {step > 0 && <button type="button" className="ghost" onClick={() => setStep(step - 1)}>Back</button>}
-          {last ? <button type="button" className="primary" onClick={launch}>Launch your desk</button> : <button type="button" className="primary" onClick={() => setStep(step + 1)}>Continue</button>}
+          {at === 'Wallet' ? <button type="button" className="primary" disabled={!wallet} onClick={launch}>Launch your desk</button>
+            : <button type="button" className="primary" disabled={at === 'Name' && !name.trim()} onClick={() => setStep(step + 1)}>Continue</button>}
         </footer>
       </section>
 
       {step >= STEPS.indexOf('Rules') && <aside className="summary" aria-label="Your desk so far">
-        <h2>Your desk</h2>
+        <h2>{deskName}</h2>
         <p className="total">{money(capital)} <small>{asset === 'eth' ? 'USDC' : 'mUSD'} · {ASSETS.find(({ id }) => id === asset).pair}</small></p>
         <div className="split">{VENUES.map((venue) => { const share = shares[venue.id] ?? 0;
           return <div key={venue.id} className={share ? '' : 'off'} style={{ '--venue': VENUE_COLOR[venue.id] }}>
