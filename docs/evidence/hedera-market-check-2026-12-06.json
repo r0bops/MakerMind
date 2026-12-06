@@ -1,0 +1,94 @@
+{
+  "capturedAt": "2026-12-06T07:45:00.105Z",
+  "network": {
+    "name": "Hedera testnet",
+    "chainId": 296,
+    "mirror": "https://testnet.mirrornode.hedera.com/api/v1",
+    "rpc": "https://testnet.hashio.io/api"
+  },
+  "block": {
+    "number": "43996042",
+    "hash": "0xa22c143dc2a0bd485967925eade306f63269f08659d22afd0e4ecccd173e4403",
+    "timestamp": "2026-12-06T07:44:50.000Z"
+  },
+  "mainPosition": {
+    "serial": "530",
+    "vault": "0.0.11721194",
+    "pool": "0.0.11721059",
+    "reference": {
+      "source": "kraken:USDCUSD",
+      "kind": "benchmark",
+      "mapping": "mmrUSDC and mmrUSD are test stables mapped at par to USDC/USD. The reference is a labelled benchmark for the mock pair.",
+      "pair": "USDC/USD",
+      "price": "0.99980000",
+      "priceBaseUnits": "99980000",
+      "observedAt": 1796543094,
+      "fetchedAt": 1796543095,
+      "observationKind": "provider-timestamp",
+      "snapshot": "kraken:USDCUSD:trade:24896390",
+      "url": "https://api.kraken.com/0/public/Trades?pair=USDCUSD&count=1"
+    },
+    "quote": {
+      "amountIn": "500000",
+      "amountOut": "487391",
+      "minimumOut": "482517"
+    },
+    "marketStatus": "QUALIFIED",
+    "executionReady": false,
+    "executionBlockers": [
+      {
+        "code": "REFERENCE_READ_ONLY",
+        "detail": "A mapped benchmark supports read-only decisions. Execution needs a reference for the exact market assets."
+      },
+      {
+        "code": "HEARTBEAT_INACTIVE",
+        "detail": "The vault is withdraw-only until the owner re-arms the heartbeat"
+      }
+    ]
+  },
+  "whbarCandidate": {
+    "id": "0.0.9283328",
+    "address": "0x914b98992d7ed602d1f5d9084ece8160fc0e741a",
+    "pair": "USDC/WHBAR",
+    "block": "43996042",
+    "observedAt": "2026-12-06T07:44:50.000Z",
+    "token0": "0x0000000000000000000000000000000000001549",
+    "token1": "0x0000000000000000000000000000000000003aD2",
+    "fee": 3000,
+    "observedUsdcPerWhbar": "1.38740672",
+    "referenceUsdPerHbar": "0.04857000",
+    "referenceUsdcPerWhbar": "0.04857971",
+    "reference": {
+      "source": "kraken:HBARUSD/USDCUSD",
+      "decimals": 8,
+      "priceBaseUnits": "4857971",
+      "snapshot": "kraken:HBARUSD:trade:2930446/kraken:USDCUSD:trade:24896390",
+      "observedAt": 1796543060,
+      "hbar": {
+        "price": "0.04857000",
+        "priceBaseUnits": "4857000",
+        "observedAt": 1796543060,
+        "fetchedAt": 1796543099,
+        "observationKind": "provider-timestamp",
+        "snapshot": "kraken:HBARUSD:trade:2930446",
+        "url": "https://api.kraken.com/0/public/Trades?pair=HBARUSD&count=1"
+      },
+      "usdc": {
+        "price": "0.99980000",
+        "priceBaseUnits": "99980000",
+        "observedAt": 1796543094,
+        "fetchedAt": 1796543095,
+        "observationKind": "provider-timestamp",
+        "snapshot": "kraken:USDCUSD:trade:24896390",
+        "url": "https://api.kraken.com/0/public/Trades?pair=USDCUSD&count=1"
+      }
+    },
+    "gate": {
+      "valid": false,
+      "reason": "MARK_DIVERGENCE",
+      "ageSeconds": 10,
+      "divergenceBps": "275593"
+    },
+    "verdict": "REJECTED"
+  }
+}

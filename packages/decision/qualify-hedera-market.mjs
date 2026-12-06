@@ -13,7 +13,8 @@ import { Interface, formatUnits } from 'ethers';
 import { readKrakenTrade } from './kraken-trade.mjs';
 import marketFixture from './fixtures/hedera-depeg-market-run.json' with { type: 'json' };
 import { formatRaw } from './uniswap-math.mjs';
-import { formatPrice, priceForSqrt } from './pool-price.mjs';
+import { formatPrice } from './pool-price.mjs';
+import { validatePriceMark } from './price-mark.mjs';
 import { hederaAddress, marketDigest, qualifyHederaMarket, quotePriceBaseUnits, readCustody,
   resolveMarketConfig, REJECTED_WHBAR_POOL, VERIFIED_MARKET } from './hedera-market.mjs';
 import { call, hexAddress, mirror, rpc } from './testnet-market-replay.mjs';
@@ -32,12 +33,6 @@ const TOKEN_ABI = new Interface([
   'function balanceOf(address) view returns(uint256)',
   'function decimals() view returns(uint8)',
 ]);
-const WBAR_POOL = REJECTED_WHBAR_POOL.id;
-const WBAR_USDC = '0.0.5449';
-const WBAR = '0.0.15058';
-const WBAR_USDC_DECIMALS = 6;
-const WBAR_DECIMALS = 8;
-
 const iso = (seconds) => new Date(Number(seconds) * 1000).toISOString();
 const must = (condition, message) => { if (!condition) throw new Error(message); };
 
@@ -51,7 +46,7 @@ function referenceFrom(quote) {
   };
 }
 
-async function rejectedWhbarEvidence(block) {
+async function whbarSpotCheck(block, usdc) {
   const [slot0, token0, token1, fee, hbar] = await Promise.all([
     call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'slot0', [], {}, block.number),
     call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'token0', [], {}, block.number),
@@ -59,23 +54,32 @@ async function rejectedWhbarEvidence(block) {
     call(REJECTED_WHBAR_POOL.address, POOL_ABI, 'fee', [], {}, block.number),
     readKrakenTrade('HBARUSD'),
   ]);
-  const base = token0[0].toLowerCase() === hexAddress(WBAR_USDC).toLowerCase() ? WBAR_USDC : WBAR;
-  const quote = base === WBAR_USDC ? WBAR : WBAR_USDC;
-  const baseDecimals = base === WBAR_USDC ? WBAR_USDC_DECIMALS : WBAR_DECIMALS;
-  const quoteDecimals = quote === WBAR_USDC ? WBAR_USDC_DECIMALS : WBAR_DECIMALS;
-  const raw = priceForSqrt(slot0[0], base === WBAR_USDC);
-  const humanScaled8 = raw * 10n ** BigInt(baseDecimals) / 10n ** BigInt(quoteDecimals);
-  const usdcPerWhbar = humanScaled8 === 0n ? null : 10n ** 16n / humanScaled8;
-  const observedUsdcPerWhbar = usdcPerWhbar == null ? null : formatPrice(usdcPerWhbar);
-  return {
-    ...REJECTED_WHBAR_POOL,
-    block: String(BigInt(block.number)),
-    observedAt: iso(block.timestamp),
-    token0: token0[0], token1: token1[0], fee: Number(fee[0]),
-    observedUsdcPerWhbar,
-    referenceUsdPerHbar: hbar.price,
-    reference: { source: 'kraken:HBARUSD', pair: 'HBAR/USD', ...hbar },
-    verdict: 'REJECTED',
+  const usdcAddress = hexAddress('0.0.5449').toLowerCase();
+  const whbarAddress = hexAddress('0.0.15058').toLowerCase();
+  const addresses = [token0[0].toLowerCase(), token1[0].toLowerCase()];
+  must(addresses.includes(usdcAddress) && addresses.includes(whbarAddress) && Number(fee[0]) === REJECTED_WHBAR_POOL.fee,
+    'WHBAR candidate pool tokens or fee differ from the registered pair');
+  const [decimals0, decimals1] = await Promise.all(addresses.map(address =>
+    call(address, TOKEN_ABI, 'decimals', [], {}, block.number)));
+  const token0IsUsdc = addresses[0] === usdcAddress;
+  must(Number(decimals0[0]) === (token0IsUsdc ? 6 : 8) && Number(decimals1[0]) === (token0IsUsdc ? 8 : 6),
+    'WHBAR candidate pool token decimals differ from the registered pair');
+  const sqrtSquared = slot0[0] ** 2n;
+  const q192 = 1n << 192n;
+  const scale = 100_000_000n;
+  // One WHBAR has 100 times as many base units as one USDC.
+  const price = token0IsUsdc ? q192 * scale * 100n / sqrtSquared : sqrtSquared * scale * 100n / q192;
+  const referencePrice = BigInt(hbar.priceBaseUnits) * scale / BigInt(usdc.priceBaseUnits);
+  const reference = { source: 'kraken:HBARUSD/USDCUSD', decimals: 8, priceBaseUnits: String(referencePrice),
+    snapshot: hbar.snapshot + '/' + usdc.snapshot, observedAt: Math.min(hbar.observedAt, usdc.observedAt) };
+  const gate = validatePriceMark({ mark: { source: 'saucerswap-spot', decimals: 8, snapshot: block.hash,
+    observedAt: Number(BigInt(block.timestamp)), priceBaseUnits: String(price) }, reference,
+    decisionAt: Math.floor(Date.now() / 1000), policy: { source: 'saucerswap-spot', decimals: 8,
+      maxAgeSeconds: VERIFIED_MARKET.policy.maxReferenceAgeSeconds, maxDivergenceBps: VERIFIED_MARKET.policy.maxDivergenceBps } });
+  return { id: REJECTED_WHBAR_POOL.id, address: REJECTED_WHBAR_POOL.address, pair: 'USDC/WHBAR',
+    block: String(BigInt(block.number)), observedAt: iso(block.timestamp), token0: token0[0], token1: token1[0], fee: Number(fee[0]),
+    observedUsdcPerWhbar: formatPrice(price), referenceUsdPerHbar: hbar.price, referenceUsdcPerWhbar: formatPrice(referencePrice),
+    reference: { ...reference, hbar, usdc }, gate, verdict: gate.valid ? 'REQUIRES_SIZE_QUOTE_AND_CUSTODY' : 'REJECTED',
   };
 }
 
@@ -147,7 +151,9 @@ async function main() {
   const reference = referenceFrom(usdc);
   const decisionAt = Math.floor(Date.now() / 1000);
   const qualification = qualifyHederaMarket({ config, resolved, custody, quote, reference, decisionAt, now: decisionAt });
-  const rejected = await rejectedWhbarEvidence(block);
+  const whbar = await whbarSpotCheck(block, usdc).catch(error => ({
+    id: REJECTED_WHBAR_POOL.id, verdict: 'UNAVAILABLE', reason: error.message,
+  }));
   const report = {
     schemaVersion: 1,
     evidenceClass: 'live-read',
@@ -191,7 +197,8 @@ async function main() {
       gasBudgetHbar: formatUnits(BigInt(config.maxHbarFeeTinybars) * 10_000_000_000n, 18),
     },
     qualification,
-    rejected,
+    whbarCandidate: whbar,
+    rejected: whbar.verdict === 'REJECTED' ? whbar : null,
     checks: {
       marketEligible: qualification.eligible,
       executionReady: qualification.executionReady,
