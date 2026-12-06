@@ -10,7 +10,7 @@ MakerMind is especially built for **stablecoins, forex and tokenised stocks**. T
 
 - **Why a team of agents?** Separation of duties - Proposing, pricing, risk approval and execution are handled by different agents, so no single model's judgement is enough to move funds and agents check eachother's decisions. MakerMind uses an agentic architecture similar to the real-world market making desks.
 - **Why store every decision?** Accountability - Each proposal, veto, approval and settlement is written to a signed Hedera record, so you can review what the desk saw and why it acted, or chose not to. On testnet the record is public, which lets us track verifiable decisions and fine-tune the models. On mainnet it is encrypted with your key: Hedera holds only a signed commitment, so the record stays verifiable without exposing your strategy.
-- **Why give agents an identity?** Attribution - Each agent signs with its own key and holds only the permissions its role needs, so anyone can verify which agent said what.
+- **Why give agents an identity?** Attribution - Each agent signs with its own key and holds only the permissions its role needs, so anyone can verify which agent said what. The Executor carries an on-chain agent identity on Hedera (HCS-14), linked to a public profile (HCS-11).
 
 ![The MakerMind desk running on SaucerSwap and Uniswap across three chains](docs/images/desk-live.png)
 
@@ -283,6 +283,26 @@ npm run record -- verify <topic> <sequence> disclosure.json
 | **Agent standards** (HCS-10, -11, -14) | Agents exchange proposals and verdicts as HCS-10 messages. The Executor has an HCS-14 identifier linked to an HCS-11 profile.                                                           | [`testnet-identity.mjs` L17-L31](https://github.com/r0bops/MakerMind/blob/main/packages/decision/testnet-identity.mjs#L17-L31)                                                                                                                                                                                                                                                                                                                                                                             |
 | **Token Service** (HTS)                | The SaucerSwap position is an HTS NFT and the pool tokens are HTS tokens. The vault associates them through the HTS system contract.                                                    | [`MandateVault.sol` L178](https://github.com/r0bops/MakerMind/blob/main/packages/foundry/contracts/MandateVault.sol#L178) · [L275](https://github.com/r0bops/MakerMind/blob/main/packages/foundry/contracts/MandateVault.sol#L275)                                                                                                                                                                                                                                                                         |
 | **x402 payments in HBAR**              | The Analyst pays data agents per reading, inside a daily budget.                                                                                                                        | [`signal-service.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/signal-service.mjs) · [payment evidence](docs/X402_SIGNAL.md)                                                                                                                                                                                                                                                                                                                                                       |
+
+### Agent identity
+
+MakerMind uses Hedera's agent identity standard, **HCS-14**. It does not use ERC-8004.
+
+| What                 | Where it lives                                                                                                                                                                                                   |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Executor's agent ID  | `uaid:did:zQ3shsP37V8UT9A6MzbufNYXZQJTk81mzEkJCDaJjFNXojQMq;uid=0.0.11719995;registry=makermind;nativeId=hedera:testnet:0.0.11719995`                                                                            |
+| What the ID contains | The Executor's public key as a `did:key`, and its Hedera account. Anyone can derive the key from the ID and check it against the signatures on the decision record.                                              |
+| Public profile       | An HCS-11 profile on topic [`0.0.11720880`](https://hashscan.io/testnet/topic/0.0.11720880). The Executor's account [`0.0.11719995`](https://hashscan.io/testnet/account/0.0.11719995) points to it in its memo. |
+| Agent-to-agent       | The Analyst and the Risk Officer exchange proposals and verdicts over an HCS-10 connection, each signing with its own key.                                                                                       |
+
+The Executor is the agent that can move funds, so it is the one with a registered identity. Check it with no keys:
+
+```sh
+node packages/decision/testnet-identity.mjs verify \
+  'uaid:did:zQ3shsP37V8UT9A6MzbufNYXZQJTk81mzEkJCDaJjFNXojQMq;uid=0.0.11719995;registry=makermind;nativeId=hedera:testnet:0.0.11719995'
+```
+
+[`testnet-identity.mjs` L17-L31](https://github.com/r0bops/MakerMind/blob/main/packages/decision/testnet-identity.mjs#L17-L31) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/identity.test.mjs)
 
 ## Backtest results
 
