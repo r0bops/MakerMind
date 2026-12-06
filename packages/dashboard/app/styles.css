@@ -1188,3 +1188,8 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .landing .line span.last { display: block; white-space: normal; }
 .desk3 .inject.second { border-color: #5aa9ff; background: #5aa9ff; }
 .desk3 .inject.second:hover { background: #7fbcff; }
+
+.desk-registration { position: relative; font-size: .8rem; }
+.desk-registration summary { cursor: pointer; }
+.desk-registration details > div { position: absolute; z-index: 5; right: 0; width: min(19rem, 75vw); padding: .75rem; background: #101318; border: 1px solid var(--line); border-radius: .5rem; }
+.desk-registration details small, .desk-registration details a { display: block; padding: .2rem 0; }

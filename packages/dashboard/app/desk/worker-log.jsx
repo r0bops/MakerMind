@@ -48,7 +48,7 @@ export default function WorkerLog({ actor, identity, onClose }) {
     </header>
     {identity && <nav className="worker-identity" aria-label={actor + ' testnet identity'}>
       <a href={'https://hashscan.io/testnet/account/' + identity.account} target="_blank" rel="noreferrer">{identity.account} ↗</a>
-      <a href={'https://hashscan.io/testnet/topic/' + identity.profileTopic} target="_blank" rel="noreferrer">HCS-11 profile ↗</a>
+      {identity.profileTopic && <a href={'https://hashscan.io/testnet/topic/' + identity.profileTopic} target="_blank" rel="noreferrer">HCS-11 profile ↗</a>}
     </nav>}
     <div className="worker-output" tabIndex={0} role="region" aria-label={actor + ' log output'}>
       {lines.length ? <ol>{lines.map(({ job, at, state }) => <li key={job.id + state}>

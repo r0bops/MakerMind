@@ -44,6 +44,7 @@ services:
       MAKERMIND_ETHEREUM_LP_CUSTODIAN: ${MAKERMIND_ETHEREUM_LP_CUSTODIAN:-}
       MAKERMIND_ETHEREUM_RPC_URL: ${MAKERMIND_ETHEREUM_RPC_URL:-}
       MAKERMIND_ETH_USD_MAX_DIVERGENCE_BPS: ${MAKERMIND_ETH_USD_MAX_DIVERGENCE_BPS:-}
+      MAKERMIND_DESK_PUBLIC_REGISTRY: /run/makermind/public-desks
       MAKERMIND_DASHBOARD_VAULT_ID: ${MAKERMIND_DASHBOARD_VAULT_ID:-}
       MAKERMIND_RANGE_VAULT_ID: ${MAKERMIND_RANGE_VAULT_ID:-}
       MAKERMIND_WORKER_ACTIVITY_DATABASE_URL: *local-database
@@ -68,6 +69,8 @@ services:
       MAKERMIND_RHC_RPC_URL: ${MAKERMIND_RHC_RPC_URL:-https://robinhood-testnet.drpc.org}
       OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
       UNISWAP_API_KEY: ${UNISWAP_API_KEY:-}
+    volumes:
+      - ${MAKERMIND_PUBLIC_DESKS_SOURCE:-public-desks}:/run/makermind/public-desks:ro
     ports:
       - "127.0.0.1:${MAKERMIND_LOCAL_DASHBOARD_PORT:-3107}:3107"
     healthcheck:
@@ -116,4 +119,5 @@ services:
           create_host_path: false
 
 volumes:
+  public-desks:
   ledger:

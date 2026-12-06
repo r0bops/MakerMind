@@ -471,7 +471,9 @@ test('market scenarios use the desk engine, preserve the opening price and open 
 });
 
 test('each desk agent opens its own updating worker journal', async ({ page }) => {
-  await mockVerified(page);
+  const archived = snapshot();
+  archived.vault = archived.vaultState.vault = '0.0.11721019';
+  await mockVerified(page, archived);
   let completed = false;
   await page.route('**/api/desk/workers?actor=*', route => {
     const actor = new URL(route.request().url()).searchParams.get('actor');
@@ -552,4 +554,32 @@ test('each scenario reviews the displayed step and discards a superseded AI verd
       await expect(review).not.toContainText('Test reviewer');
     }
   }
+});
+
+test('registered agents follow the selected desk and an unknown vault stays pending', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('makermind.setup.v1', JSON.stringify({
+    name: 'Other wallet', wallet: { position: { serial: '999' } },
+  })));
+  await page.goto('/onboard?owner=0.0.100&vault=0.0.101');
+  const selector = page.getByRole('combobox', { name: 'Registered desk', exact: true });
+  await expect(selector).toHaveValue('0.0.100/0.0.101');
+  await expect(page.getByRole('link', { name: '0.0.102 ↗' })).toBeVisible();
+  await selector.selectOption('0.0.200/0.0.201');
+  await expect(page.getByRole('link', { name: '0.0.102 ↗' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '0.0.203 ↗' })).toBeVisible();
+  await page.getByRole('link', { name: 'Open registered desk (read-only)' }).click();
+  const team = page.getByLabel('Desk agent registration');
+  await team.getByText('Registered agents · read-only').click();
+  await expect(team.getByRole('link', { name: /Analyst 0.0.202/ })).toHaveAttribute('href', 'https://hashscan.io/testnet/account/0.0.202');
+  await expect(team.getByRole('link', { name: /HCS topic 0.0.204/ })).toBeVisible();
+  await expect(page.getByLabel('Your liquidity positions')).toHaveCount(0);
+  await page.reload();
+  await team.getByText('Registered agents · read-only').click();
+  await expect(team.getByText(/Vault 0.0.201/)).toBeVisible();
+  await page.goto('/desk/live?owner=0.0.100&vault=0.0.101');
+  await team.getByText('Registered agents · read-only').click();
+  await expect(team.getByRole('link', { name: /Risk Officer 0.0.103/ })).toBeVisible();
+  await page.goto('/desk/live?owner=0.0.100&vault=0.0.201');
+  await expect(team).toHaveText('Agent setup pending');
+  await expect(team.getByRole('link')).toHaveCount(0);
 });

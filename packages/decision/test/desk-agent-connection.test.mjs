@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PrivateKey } from '@hiero-ledger/sdk';
-import { deskAgentConnection, deskJournalKey } from '../desk-agent-connection.mjs';
+import { deskAgentConnection, deskJournalKey, publicDeskRegistrations } from '../desk-agent-connection.mjs';
 import identities from '../fixtures/hedera-agent-identities.json' with { type: 'json' };
 
 test('a dedicated connection exposes public IDs for exactly one owner and vault', t => {
@@ -42,4 +42,23 @@ test('a dedicated worker reads only the requested desk role from its operator jo
   assert.throws(() => deskJournalKey(decision, '../outside', prefix), /Analyst or Risk Officer/);
   writeFileSync(file, JSON.stringify({ ...manifest, coordination: { ...identities.coordination, topic: '0.0.999' } }));
   assert.throws(() => deskJournalKey(decision, 'risk', prefix), /differs from the prepared decision/);
+});
+
+test('the worker and public registry bind to the same owner/vault and expose only role IDs', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'public-desks-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const previous = process.env.MAKERMIND_DESK_PUBLIC_REGISTRY;
+  t.after(() => { if (previous === undefined) delete process.env.MAKERMIND_DESK_PUBLIC_REGISTRY; else process.env.MAKERMIND_DESK_PUBLIC_REGISTRY = previous; });
+  process.env.MAKERMIND_DESK_PUBLIC_REGISTRY = dir;
+  const manifest = { network: 'hedera:testnet', owner: '0.0.11', vault: '0.0.12', executor: '0.0.13',
+    unrelated: 'never expose', coordination: identities.coordination };
+  const file = join(dir, '0.0.11--0.0.12.desk-connection.json');
+  writeFileSync(file, JSON.stringify(manifest));
+  writeFileSync(join(dir, 'unrelated.json'), 'not a manifest');
+  const { analyst, risk, topic } = deskAgentConnection(manifest.owner, manifest.vault, manifest.executor);
+  assert.deepEqual(publicDeskRegistrations(), [{ owner: manifest.owner, vault: manifest.vault, executor: manifest.executor, analyst, risk, topic }]);
+  assert.throws(() => deskAgentConnection(manifest.owner, manifest.vault, '0.0.99'), /executor differs/);
+  assert.throws(() => deskAgentConnection(manifest.owner, '0.0.14', manifest.executor), /ENOENT/);
+  writeFileSync(file, JSON.stringify({ ...manifest, vault: '0.0.14' }));
+  assert.throws(() => publicDeskRegistrations(), /filename differs/);
 });
