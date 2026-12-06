@@ -17,6 +17,7 @@ test('size, direction and token identity constrain alternate WHBAR quotes', asyn
     if (method === 'token1') return [usdc];
     if (method === 'fee') return [1500n];
     if (method === 'getReserves') return [1n, 2n, 3n];
+    if (method === 'slot0') return [1n << 96n];
     if (method === 'liquidity') return [4n];
     if (method === 'getAmountsOut') return [[args[0], 1_000_000n]];
     assert.equal(method, 'quoteExactInput');
@@ -25,6 +26,15 @@ test('size, direction and token identity constrain alternate WHBAR quotes', asyn
   }
   const report = await checkWhbarReference(block, read);
   assert.deepEqual(report.sizes.map(row => row.status), ['UNAVAILABLE', 'UNAVAILABLE', 'WITHIN_BAND', 'DIVERGENT']);
+  assert.equal(report.sizes[2].withinQuoteImpactLimit, true);
   assert.equal(report.executionEligible, false);
+  const thin = await checkWhbarReference(block, (...args) => {
+    if (args[2] === 'getAmountsOut') return [[args[3][0], 49_000n]];
+    if (args[2] === 'quoteExactInput') return [49_000n];
+    return read(...args);
+  });
+  assert.equal(thin.sizes[2].status, 'WITHIN_BAND');
+  assert.equal(thin.sizes[2].withinQuoteImpactLimit, false);
+  assert.equal(thin.sizes[2].v2ShortfallFromSpotBps, '200');
   await assert.rejects(checkWhbarReference(block, (...args) => args[2] === 'getPair' ? [usdc] : read(...args)), /identity/);
 });

@@ -10,6 +10,7 @@ const abi = new Interface([
   'function quoteExactInput(bytes,uint256) returns(uint256,uint160[],uint32[],uint256)',
   'function getReserves() view returns(uint112,uint112,uint32)',
   'function decimals() view returns(uint8)',
+  'function slot0() view returns(uint160,int24,uint16,uint16,uint16,uint8,bool)',
   'function liquidity() view returns(uint128)',
   'function token0() view returns(address)',
   'function token1() view returns(address)',
@@ -31,10 +32,10 @@ export async function checkWhbarReference(block, readCall = call) {
       v2.toLowerCase() !== '0x80a50f005517ff37550a9315fd8cd790b2bd1860' || baseDecimals !== 8n || quoteDecimals !== 6n) {
     throw new Error('WHBAR/USDC pool identity or token decimals changed');
   }
-  const [[token0], [token1], [v2Token0], [v2Token1], [v2Fee], reserves, [liquidity]] = await Promise.all([
-    read(v1, 'token0'), read(v1, 'token1'), read(v2, 'token0'), read(v2, 'token1'), read(v2, 'fee'), read(v1, 'getReserves'), read(v2, 'liquidity'),
+  const [[token0], [token1], [v2Token0], [v2Token1], [v2Fee], reserves, [liquidity], [sqrtPriceX96]] = await Promise.all([
+    read(v1, 'token0'), read(v1, 'token1'), read(v2, 'token0'), read(v2, 'token1'), read(v2, 'fee'), read(v1, 'getReserves'), read(v2, 'liquidity'), read(v2, 'slot0'),
   ]);
-  if (token0.toLowerCase() !== whbar || token1.toLowerCase() !== usdc || v2Token0 !== token0 || v2Token1 !== token1 || v2Fee !== BigInt(fee) || liquidity === 0n) {
+  if (token0.toLowerCase() !== whbar || token1.toLowerCase() !== usdc || v2Token0 !== token0 || v2Token1 !== token1 || v2Fee !== BigInt(fee) || liquidity === 0n || sqrtPriceX96 === 0n) {
     throw new Error('Unexpected WHBAR/USDC reference orientation, fee or liquidity');
   }
   const requests = [
@@ -58,13 +59,21 @@ export async function checkWhbarReference(block, readCall = call) {
         ? 'TOKEN_NOT_ASSOCIATED_TO_ACCOUNT' : 'Either venue failed to return a positive size quote' };
     }
     const delta = (ref > quoted ? ref - quoted : quoted - ref) * 10_000n;
-    return { ...result, status: delta <= ref * BigInt(VERIFIED_MARKET.policy.maxDivergenceBps) ? 'WITHIN_BAND' : 'DIVERGENT',
+    const squared = sqrtPriceX96 ** 2n;
+    const q192 = 1n << 192n;
+    const spotNumerator = amount * (tokenIn === whbar ? squared : q192);
+    const quotedNumerator = quoted * (tokenIn === whbar ? q192 : squared);
+    const shortfall = spotNumerator > quotedNumerator ? (spotNumerator - quotedNumerator) * 10_000n : 0n;
+    return { ...result, v2ShortfallFromSpotBps: String(shortfall / spotNumerator),
+      withinQuoteImpactLimit: shortfall <= spotNumerator * BigInt(VERIFIED_MARKET.policy.maxQuoteImpactBps),
+      status: delta <= ref * BigInt(VERIFIED_MARKET.policy.maxDivergenceBps) ? 'WITHIN_BAND' : 'DIVERGENT',
       divergenceBps: String(delta / ref) };
   })));
   return { scope: 'Separate candidate for owner review', block: String(BigInt(block.number)), blockHash: block.hash,
     observedAt: new Date(Number(BigInt(block.timestamp)) * 1000).toISOString(), ids, v1, v2, fee, whbarDecimals: 8, usdcDecimals: 6,
     v1Reserves: { whbarRaw: String(reserves[0]), usdcRaw: String(reserves[1]), lastUpdateSeconds: Number(reserves[2]) },
-    v2ActiveLiquidity: String(liquidity), maxDivergenceBps: VERIFIED_MARKET.policy.maxDivergenceBps, sizes,
+    v2ActiveLiquidity: String(liquidity), v2SqrtPriceX96: String(sqrtPriceX96),
+    maxQuoteImpactBps: VERIFIED_MARKET.policy.maxQuoteImpactBps, maxDivergenceBps: VERIFIED_MARKET.policy.maxDivergenceBps, sizes,
     executionEligible: false, reason: 'Different assets from funded position #530. Owner-approved custody, reference and mandate are required.',
     sources: ['https://docs.saucerswap.finance/developers/contracts', 'https://developers.circle.com/stablecoins/usdc-contract-addresses'] };
 }

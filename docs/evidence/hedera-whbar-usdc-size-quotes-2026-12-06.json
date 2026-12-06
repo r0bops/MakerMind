@@ -22,6 +22,8 @@
     "lastUpdateSeconds": 1796546101
   },
   "v2ActiveLiquidity": "373786227",
+  "v2SqrtPriceX96": "1748799051351075518518508197",
+  "maxQuoteImpactBps": 80,
   "maxDivergenceBps": 300,
   "sizes": [
     {
@@ -48,6 +50,8 @@
       "amountInRaw": "50000",
       "v1AmountOutRaw": "101194662",
       "v2AmountOutRaw": "101853834",
+      "v2ShortfallFromSpotBps": "75",
+      "withinQuoteImpactLimit": true,
       "status": "WITHIN_BAND",
       "divergenceBps": "65"
     },
@@ -57,6 +61,8 @@
       "amountInRaw": "500000",
       "v1AmountOutRaw": "1008798464",
       "v2AmountOutRaw": "963000092",
+      "v2ShortfallFromSpotBps": "616",
+      "withinQuoteImpactLimit": false,
       "status": "DIVERGENT",
       "divergenceBps": "453"
     }
