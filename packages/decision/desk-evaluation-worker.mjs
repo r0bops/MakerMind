@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Interface } from 'ethers';
-import { deskAgentConnection } from './desk-agent-connection.mjs';
+import { deskAgentConnection, deskJournalKey } from './desk-agent-connection.mjs';
 import { captureDecisionSnapshot } from './capture-decision-snapshot.mjs';
 import { readDeskCoordination, verifyConnection } from './coordination.mjs';
 import { openDeskDecisionStore } from './desk-decisions.mjs';
@@ -25,16 +25,22 @@ async function evaluate(triggerReceipt) {
   const report = await captureDecisionSnapshot(receipt);
   const { owner, id, executor } = report.market.config.vault;
   const coordination = deskAgentConnection(owner, id, executor);
-  if (coordination.dedicated) await verifyConnection(coordination);
+  const registered = coordination.dedicated ? await verifyConnection(coordination) : null;
   const evaluation = await evaluateFundedPosition(report, { coordination, autonomousPosition: process.env.MAKERMIND_AUTONOMOUS_POSITION,
     readNonce: async snapshot => (await call(hederaAddress(snapshot.vault), nonceAbi, 'reductionNonce',
       [], {}, '0x' + BigInt(snapshot.decisionBlock.number).toString(16)))[0] });
   evaluation.result.coordination = coordination;
-  if (evaluation.plan && (!/^[a-f0-9]{40}$/.test(evaluation.prepared.decision.quant.commit) ||
-      !['MAKERMIND_HCS_ANALYST_KEY', 'MAKERMIND_HCS_RISK_KEY', 'MAKERMIND_EXECUTOR_ID', 'MAKERMIND_EXECUTOR_KEY']
-        .every(name => process.env[name]))) {
-    return { result: { ...evaluation.result, outcome: 'ESCALATE',
-      reason: 'The worker needs its scoring revision and registered signing identities before requesting owner approval.' } };
+  if (evaluation.plan) {
+    const decision = evaluation.prepared.decision;
+    const journal = process.env.MAKERMIND_DESK_ROLE_JOURNAL;
+    const roleKeysReady = journal
+      ? ['analyst', 'risk'].every(role => deskJournalKey(decision, role, journal).publicKey.toStringRaw() === registered?.[role])
+      : Boolean(process.env.MAKERMIND_HCS_ANALYST_KEY && process.env.MAKERMIND_HCS_RISK_KEY);
+    if (!roleKeysReady || !/^[a-f0-9]{40}$/.test(decision.quant.commit) ||
+        !process.env.MAKERMIND_EXECUTOR_ID || !process.env.MAKERMIND_EXECUTOR_KEY) {
+      return { result: { ...evaluation.result, outcome: 'ESCALATE',
+        reason: 'The worker needs its scoring revision and registered signing identities before requesting owner approval.' } };
+    }
   }
   return evaluation;
 }
@@ -43,6 +49,11 @@ async function command(file, args, { input, role } = {}) {
   const env = { ...process.env };
   for (const [key, allowed] of [['MAKERMIND_EXECUTOR_KEY', 'executor'], ['MAKERMIND_HCS_ANALYST_KEY', 'analyst'],
     ['MAKERMIND_HCS_RISK_KEY', 'risk']]) if (role !== allowed) delete env[key];
+  const journal = env.MAKERMIND_DESK_ROLE_JOURNAL;
+  delete env.MAKERMIND_DESK_ROLE_JOURNAL;
+  if (journal && (role === 'analyst' || role === 'risk')) {
+    env[role === 'analyst' ? 'MAKERMIND_HCS_ANALYST_KEY' : 'MAKERMIND_HCS_RISK_KEY'] = deskJournalKey(input.decision, role, journal).toStringRaw();
+  }
   const dir = input && await mkdtemp(join(tmpdir(), 'desk-evaluation-'));
   try {
     if (input) {

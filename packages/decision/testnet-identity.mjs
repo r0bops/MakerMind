@@ -6,6 +6,7 @@ import { AccountUpdateTransaction, Client, Hbar, PrivateKey, TopicCreateTransact
   TransactionReceiptQuery } from '@hiero-ledger/sdk';
 import { decodeBase58, encodeBase58, toBeArray } from 'ethers';
 import { readAgentMessage, topicMessages, verifyConnection } from './coordination.mjs';
+import { readProvisionedRoleKey } from './desk-agent-connection.mjs';
 import { historicalProvisionReceipt } from './testnet-provision-receipt.mjs';
 import { canonical, verifyTrail } from './trail.mjs';
 
@@ -244,14 +245,7 @@ export async function provisionDeskProfiles(prefix, manifest, {
       if (!PROFILE_MEMO.test(account.memo)) throw new Error('Preserving the existing ' + role + ' account memo');
       return { role, verified: await verify(uaid, coordination) };
     }
-    let key;
-    try {
-      const raw = JSON.parse(readFileSync(prefix + '.' + role + '-secret.json', 'utf8'));
-      if (typeof raw !== 'string' || !/^[0-9a-f]{64}$/i.test(raw)) throw new Error();
-      key = PrivateKey.fromStringECDSA(raw);
-    } catch {
-      throw new Error('A private provisioning journal is required for the ' + role + ' role');
-    }
+    const key = readProvisionedRoleKey(prefix, role);
     if (key.publicKey.toStringRaw() !== account.key.key) throw new Error('Provisioning key differs from the registered ' + role);
     return { role, key };
   }));

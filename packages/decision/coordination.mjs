@@ -98,6 +98,7 @@ export async function verifyConnection(connection, query = mirror) {
   const actorKeys = [analyst.key?.key, risk.key?.key];
   if (threshold?.threshold !== 1 || new Set(actorKeys).size !== 2 || writers.length !== 2 ||
       !actorKeys.every((key) => writers.includes(key))) throw new Error('HCS-10 submit key does not match the two agents');
+  return { analyst: analyst.key.key, risk: risk.key.key };
 }
 
 export function readAgentMessage(message, connection) {
