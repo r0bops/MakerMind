@@ -1,5 +1,29 @@
 # MakerMind
 
+[![Verify MakerMind](https://github.com/r0bops/MakerMind/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/r0bops/MakerMind/actions/workflows/verify.yml)
+[![Scaffold HBAR template](https://github.com/r0bops/MakerMind/actions/workflows/scaffold-hbar.yml/badge.svg?branch=main)](https://github.com/r0bops/MakerMind/actions/workflows/scaffold-hbar.yml)
+[![ETHGlobal Agentic Markets](https://img.shields.io/badge/ETHGlobal-Agentic%20Markets-5b6cff)](https://ethglobal.com/showcase/makermind-j5orp)
+[![Hedera testnet](https://img.shields.io/badge/Hedera-testnet-8fdcb0?logo=hedera&logoColor=white)](#how-we-use-hedera)
+[![Uniswap v3 and v4](https://img.shields.io/badge/Uniswap-v3%20%C2%B7%20v4-ff007a?logo=uniswap&logoColor=white)](#how-we-use-uniswap)
+[![SaucerSwap V2](https://img.shields.io/badge/SaucerSwap-V2-39d98a)](#markets-and-venues)
+[![x402 payments](https://img.shields.io/badge/x402-HBAR%20payments-f5f5f5)](docs/X402_SIGNAL.md)
+[![HCS-10 agents](https://img.shields.io/badge/HCS--10-agent%20messaging-8259ef)](#agent-identity)
+
+**[Watch the demo video and see the showcase page](https://ethglobal.com/showcase/makermind-j5orp)** · [Verify the demo in five public records](docs/JUDGE_GUIDE.md) · [Product requirements](HACKATHON-PRD.md) · [Pitch](MakerMind_Pitch.pdf)
+
+## The pitch in one minute
+
+| | |
+| --- | --- |
+| **Problem** | Liquidity providers lose to anyone faster than them. In 17 large Uniswap v3 pools they earned $199.3M in fees and lost $260.1M to price moves, about $61M worse than simply holding ([Loesch et al.](https://arxiv.org/abs/2111.09192)). Professional desks avoid this with people and models that independent LPs do not have. |
+| **Solution** | A market-making desk made of four agents. One proposes, one prices the move against holding, one can veto, and one executes only what the owner's limits allow. The owner keeps custody the whole time. |
+| **Proof** | On Hedera testnet the desk proposed, approved and settled a reduction of a funded SaucerSwap position, and the tokens returned to the owner's vault ([five public records](docs/JUDGE_GUIDE.md)). Replayed on the March 2023 USDC depeg, its worst loss was 2.4% against 11.8% for a fixed range. Replayed on the August 2026 HIMS squeeze, it finished at 10,297 while a rule-based rebalancer fell to 6,189 ([method](docs/HISTORICAL_BACKTEST.md)). |
+| **Why Hedera** | Hedera is the desk's control plane. The vault uses the Schedule Service to check on the agent by itself and locks to withdraw-only if the agent goes quiet. Every proposal, veto and receipt is an ordered consensus message, at $0.0008 each ([Hedera fees](https://docs.hedera.com/hedera/networks/mainnet/fees)), so a desk can afford to record every decision it makes. |
+| **Why now** | Stock markets are moving to round-the-clock hours: Nasdaq's 23/5 trading is scheduled to begin on 6 December 2026 ([Nasdaq](https://www.nasdaq.com/23-5-trading)). Stock tokens already trade all weekend while the route to mint and redeem them is closed ([Robinhood](https://docs.robinhood.com/chain/stock-tokens/)). Someone has to price that gap, and a fixed range cannot. |
+| **Market** | Tokenised stocks are a $3.86B market with 5.08M holders ([rwa.xyz](https://app.rwa.xyz/stocks), December 2026). DEXs handle about $3.2T of volume a year ([DeFiLlama](https://defillama.com/dexs)). Stablecoin flows move foreign-exchange pricing measurably: a 1% rise in net inflows widens parity deviations by about 40 basis points ([BIS Working Paper 1340](https://www.bis.org/publ/work1340.htm)). |
+| **Business** | 0.5–1% of assets a year, or a share of returns above holding, plus per-decision x402 payments from protocols and other agents. 200 desks averaging $1M is $2M a year before API revenue. |
+| **Where we are** | Working on three testnets with funded positions. 17 LP interviews and 2 protocol design partners. No outside users yet; shadow reports for interviewed LPs come next. |
+
 **MakerMind is a multi-agent market making desk with custom goals and controls for independent LPs and bootstrapped DeFi protocols.**
 
 You put your tokens in a vault and set your own goals and guardrails. Your agent desk team then rebalances your liquidity autonomously on SaucerSwap and Uniswap, across Hedera, Robinhood Chain and Ethereum while always staying within your guardrails. The desk gets ahead of risk using data and advisory it buys from specialised data agents with x402 payments.
@@ -12,13 +36,11 @@ MakerMind is especially built for **stablecoins, forex and tokenised stocks**. T
 - **Why store every decision?** Accountability - Each proposal, veto, approval and settlement is written to a signed Hedera record, so you can review what the desk saw and why it acted, or chose not to. On testnet the record is public, which lets us track verifiable decisions and fine-tune the models. On mainnet it is encrypted with your key: Hedera holds only a signed commitment, so the record stays verifiable without exposing your strategy.
 - **Why give agents an identity?** Attribution - Each agent signs with its own key and holds only the permissions its role needs, so anyone can verify which agent said what. Every agent carries an on-chain identity on Hedera (HCS-14), linked to a public profile (HCS-11).
 
-![The MakerMind desk running on SaucerSwap and Uniswap across three chains](docs/images/desk-live.png)
+![The MakerMind desk running on SaucerSwap and Uniswap across three chains](docs/images/makermind-dashboard.png)
 
-_The live desk in simulation mode. Left: the price and the liquidity in each of the three markets. Centre: the agents and the Hedera record. Right: one pass of the desk. The Analyst pays for a volatility forecast over x402, the Risk Officer vetoes a 100% withdrawal as too large, and a 60% withdrawal is approved inside the owner's guardrail._
+_The live desk signing on-chain. Left: the price, with each resize and reduction marked, and the liquidity on each venue. Centre: the agents and the Hedera record, with settled receipts. Right: one pass of the desk. The Analyst pays the quant model agent for a volatility forecast over x402, the Quant scores a 60% withdrawal against keeping the position, the Risk Officer approves it, and the Executor settles it inside the owner's rules._
 
 Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
-
-[Verify the demo in five public records](docs/JUDGE_GUIDE.md)
 
 ## The problem
 
@@ -35,6 +57,30 @@ A professional market-making desk handles this by adjusting all day. It widens a
 - **Independent LPs** cannot watch several markets around the clock, so most pick one pool and a fixed range and hope.
 - **Bootstrapped DeFi protocols** need a healthy market for their own token and cannot afford to hire a market maker.
 
+### What liquidity providers told us
+
+Before building, we interviewed **17 independent liquidity providers** who run forex-stablecoin positions of $100k to a few million dollars. The interviews are confidential, so the findings below are anonymised. Four problems came up again and again:
+
+1. **Fixed rules make the losses worse.** Static ranges and scheduled rebalances react late and predictably, and arbitrageurs profit from exactly that.
+2. **No desk-grade risk models.** Professional desks price inventory, volatility and tail risk. These LPs carry the same risks without the models.
+3. **Nobody to watch the market.** Running liquidity well takes attention around the clock, and they have no quant or operations team.
+4. **Capital stuck in one place.** Liquidity sits in one pool and cannot follow the trading to a better venue.
+
+Each one maps to something we built: paid warning signals, a Quant that scores every move against simply holding, agents that run without the owner present, and one desk across two venues on three chains.
+
+The published evidence agrees. In 17 large Uniswap v3 pools, LPs earned $199.3M in fees and lost $260.1M to impermanent loss, leaving them about $61M worse off than holding ([Loesch et al., 2021](https://arxiv.org/abs/2111.09192)). On Hedera, SaucerSwap's own order-book review reported that across 25 days of two-sided quoting the book's market maker received no outside fills ([governance forum, July 2026](https://gov.saucerswap.finance/t/saucerswap-v3-order-book-calibration-contract-migration-market-set-and-fee-configuration/385)).
+
+**Where validation stands today.** We keep four counts apart and do not round any of them up:
+
+| Stage | Count |
+| --- | ---: |
+| Discovery interviews with independent LPs | 17 |
+| Protocol design partners (Aqua0 and one confidential partner) | 2 |
+| Outside LPs who have run the product | 0 |
+| Paying users | 0 |
+
+Interviews show the problem is real. They are not yet proof that people will use the product. The next step is a free shadow report for interviewed LPs, which shows what the desk would have done with their own position against what they did and against holding. [Validation plan and milestones](HACKATHON-PRD.md#8-validation-strategy) · [how we count usage](docs/USAGE_METRICS.md)
+
 ## What makes MakerMind different
 
 |                                       | Fixed-range LP | Rebalancing bot     | Managed vault      | **MakerMind**                       |
@@ -45,6 +91,45 @@ A professional market-making desk handles this by adjusting all day. It widens a
 | Follows your own goals and limits     | No             | One fixed rule      | The manager's      | **Yes**                             |
 | You keep custody                      | Yes            | Usually             | No                 | **Yes**                             |
 | You can see why each action was taken | n/a            | No                  | No                 | **Yes, on a verifiable record**     |
+
+### What is new
+
+Six things here are, as far as we can find, not done elsewhere on Hedera, and the first is not done on any chain we know of.
+
+| | What is new | Where to check it |
+| --- | --- | --- |
+| 1 | **A kill switch the network enforces.** The vault schedules its own check on the agent through HIP-1215. If the Executor misses a check-in, the scheduled call runs and the vault becomes withdraw-only. Nobody has to run a keeper, including us. | [`MandateVault.sol` L509-L511](https://github.com/r0bops/MakerMind/blob/main/packages/foundry/contracts/MandateVault.sol#L509-L511) · [executed schedules on testnet](docs/TESTNET_FIXTURE.md) |
+| 2 | **Hedera as the control plane for other chains.** Moves on Robinhood Chain and Ethereum are proposed, risk-checked and recorded on Hedera before anything is signed there. | [`coordination.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/coordination.mjs) · [bridge](docs/BRIDGE_TESTNET.md) |
+| 3 | **A veto is a public, ordered event.** The Analyst and Risk Officer argue over HCS-10 from separate accounts, so a refusal is on the record with a consensus timestamp, the same as an approval. | [`testnet-coordination.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/testnet-coordination.mjs) · [recorded escalation](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15) |
+| 4 | **The record keeps what the desk chose not to do.** Each decision stores the rejected alternatives and their scores against holding, not only the action taken. | [`build-hedera-hold.mjs` L122](https://github.com/r0bops/MakerMind/blob/main/packages/decision/build-hedera-hold.mjs#L122) · [`hedera-score-record.mjs` L77-L80](https://github.com/r0bops/MakerMind/blob/main/packages/decision/hedera-score-record.mjs#L77-L80) |
+| 5 | **Verifiable and private at once.** On mainnet the record is encrypted with the owner's key and Hedera holds a signed commitment. The owner can disclose one decision to an auditor without publishing the strategy. | [`record-store.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/record-store.mjs) · [`mainnet-audit.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/mainnet-audit.mjs) |
+| 6 | **Agents that pay for their own information.** The Analyst buys each warning signal over x402 in HBAR, inside a daily budget the owner sets. | [`signal-budget.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/signal-budget.mjs) · [purchase receipt](docs/X402_SIGNAL.md) |
+
+It also plugs into what Hedera already has. SaucerSwap is the venue, HTS holds the position, the agent standards (HCS-10, -11, -14) give each agent an identity other agents can address, and the whole desk is a [Scaffold HBAR](https://docs.hedera.com/solutions/tools/scaffold-hbar) template that anyone can start with one command.
+
+### How it meets the Smartest DeFi Agent brief
+
+| The brief asks for | Where MakerMind shows it |
+| --- | --- |
+| An agent that chooses and executes a DeFi action on Hedera | A settled reduction of a SaucerSwap position: [judge guide](docs/JUDGE_GUIDE.md) |
+| The market input | Live reference price and executable quote, pinned to a block: [live decision](docs/LIVE_DECISION.md) |
+| The alternatives considered | Quant-scored candidates, including the rejected ones: [how the desk decides](#how-the-desk-decides) |
+| The risk decision | A deterministic gate plus a separate AI Risk Officer with a veto: [method](docs/RISK_OFFICER_REPLAY.md) |
+| The resulting transaction | Executor receipt on HashScan, checked back against the chain: [decision replay](docs/DECISION_REPLAY.md) |
+| Spending limits and owner approval | `MandateVault` exact-terms approval and standing mandate: [you keep control](#you-keep-control-of-the-money) |
+| Decision records on HCS, agent coordination, on-chain identity | [How we use Hedera](#how-we-use-hedera) · [agent identity](#agent-identity) |
+| x402 data payments | [x402 purchase](docs/X402_SIGNAL.md) |
+
+How that compares with products that exist today:
+
+| Product | What it is | What MakerMind adds |
+| --- | --- | --- |
+| [ICHI vaults on SaucerSwap](https://www.saucerswap.finance/blog/saucerswap-enhancing-v2-with-autopools) (Auto Pools, since 2024) | Rule-based single-token vaults on Hedera | A test against holding before every move, a separate risk agent with a veto, and limits the owner sets |
+| [Yieldera](https://ethglobal.com/showcase/yieldera-kavd6) (ETHOnline 2025 project) | An AI agent that rebalances SaucerSwap positions | Separation of duties across four agents, more than one venue, and a public record of rejected alternatives |
+| Arrakis, Gamma and other liquidity managers | Fixed strategies run by the manager, who holds the funds | You keep custody, and the vault enforces your limits on-chain |
+| Professional market-making desks | Closed and institutional | The same division of roles, open source, for a $100k position |
+
+We have not found another product, on Hedera or elsewhere, in which a vault schedules its own check on the agent and locks itself to withdraw-only when the agent goes quiet. [Full landscape and sources](HACKATHON-PRD.md#5-innovation--differentiation)
 
 In short: the judgement of a desk, the custody of doing it yourself, and a verifiable record of every call.
 
@@ -166,6 +251,10 @@ A venue is where the desk trades. A chain is where that venue runs. MakerMind wo
 | Stablecoins      | USDC depeg backtest, and a funded stablecoin pair on Hedera testnet                              |
 | Tokenised stocks | HIMS squeeze backtest, a funded TSLA position and live NVDA prices on Robinhood Chain            |
 | Forex            | The same engine applies to non-dollar stablecoin pairs. There is no forex pair in this demo yet. |
+
+![Agents coordinate over the Hedera Consensus Service; LayerZero V2 and hash-bound authorization carry the decision to SaucerSwap on Hedera and Uniswap on Robinhood Chain and Ethereum](docs/images/cross-chain-coordination.png)
+
+_Hedera coordinates the agents. A decision agreed over HCS-10 becomes an authorization bound to the hash of the exact action, and LayerZero V2 carries it to the venue's chain._
 
 The desk holds a funded testnet position on each of the three chains and reads all three live. One exposure budget covers them all, so moving liquidity from one venue to another can never add up to more risk than you allowed. Tokens move between chains through owner-controlled bridge vaults over LayerZero V2. On 6 December 2026 a test token crossed all six routes between Hedera, Robinhood Chain and Ethereum Sepolia, each transfer approved by the owner and sent by a restricted executor, with automatic deliveries in 44 to 135 seconds. [Bridge run and receipts](docs/BRIDGE_TESTNET.md#public-round-trip-6-december-2026)
 
@@ -317,6 +406,78 @@ The live Analyst and Risk Officer sign their own proposals and verdicts on the H
 
 [`testnet-identity.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/testnet-identity.mjs) · [`coordination.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/coordination.mjs) · [recorded identities](packages/decision/fixtures/hedera-live-agent-identities.json) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/identity.test.mjs)
 
+### What MakerMind means for Hedera
+
+The desk's control plane lives on Hedera even when the liquidity is on another chain. Decisions about Uniswap positions on Robinhood Chain and Ethereum are still proposed, risk-checked and recorded on Hedera.
+
+| What grows | How | Status |
+| --- | --- | --- |
+| **Accounts** | Each desk is an owner plus an Analyst, a Risk Officer, an Executor and a payment wallet, each with its own account and topics | Built. The hosted demo shares one agent team across desks |
+| **Transactions** | Each decision cycle writes about four consensus messages, plus heartbeats, x402 payments and vault calls | Built and measured on testnet |
+| **Locked value** | Target LPs deploy $100k to a few million dollars. SaucerSwap holds about $17M ([DeFiLlama](https://defillama.com/protocol/saucerswap), December 2026), so a single $1M desk with a quarter on SaucerSwap adds about 1.5% | Projection |
+| **New audiences** | Uniswap and Robinhood Chain LPs get a Hedera account for approvals and the audit trail | Designed. The demo creates a browser wallet instead |
+| **Developers** | `npx scaffold-hbar` with this template starts a new agent team with its own accounts and topics | Built and published |
+
+**Measured so far.** 31 Hedera testnet transactions between 3 and 6 December 2026: 25 consensus messages, 4 vault and position operations and 2 x402 purchases, all from team accounts. Run `node packages/decision/measure-testnet-usage.mjs` to reproduce the count. No independent user activity has been measured yet.
+
+**Projected, with the assumptions shown.** At one decision cycle every five minutes, a desk produces roughly 1,500 Hedera transactions a day. Fifty desks would mean about 100,000 transactions a day and about $12.5M deployed on Hedera venues; two hundred would mean about 400,000 a day and $50M. These are forecasts, not results. [Mechanisms and the full projection](HACKATHON-PRD.md#4-hedera-network-impact)
+
+### Business model and what comes next
+
+| | |
+| --- | --- |
+| **Customers** | Independent LPs with $100k to a few million dollars deployed. Bootstrapped protocols and treasuries that need depth. Providers of just-in-time and intent liquidity. |
+| **Problem** | Fixed-rule strategies lose to arbitrageurs. Independent LPs have no desk-grade models or staff. Capital stuck on one venue earns less. |
+| **Value** | A market-making desk for LPs who cannot afford one. It decides where, when and how much, inside your limits, with every decision on a record you can check. |
+| **Solution** | A desk bound by an on-chain mandate. A Quant that scores every move against holding, and a Risk Officer that can veto. One engine across pools and order books on several chains. |
+| **Revenue** | LPs pay 0.5–1% of assets a year, or a share of returns above holding. Protocols and agents pay per decision over x402, or a monthly licence. Treasury market-making retainers. |
+| **Costs** | Model inference, paid data, network fees ($0.0008 per consensus message), infrastructure, calibration time and security audits. |
+| **Channels** | Interviewed LPs, through free shadow reports. Protocol partners. SaucerSwap's market-maker programme and governance forum. The open-source template. |
+| **Key metrics** | Assets under mandate, return against holding, veto rate, decisions sold, churn, and monthly active Hedera accounts. |
+| **Advantage** | Quant and risk expertise from Fullmetal Finance, calibration data from design partners, and what 17 LP interviews taught us. |
+
+**Size of the opportunity.** DEXs handle about $3.2T of volume a year and tokenised stocks are a $3.86B market ([rwa.xyz](https://app.rwa.xyz/stocks), December 2026). Bottom-up, 200 desks averaging $1M at 1% is $2M a year before API revenue.
+
+**Roadmap.**
+
+| When | What ships | How we learn from the market |
+| --- | --- | --- |
+| Months 1–2 | Shadow mode with ten interviewed LPs. The pricing policy API for Aqua0 on testnet. A pilot desk with Fullmetal Finance. Application to SaucerSwap's market-maker programme. | Each LP sees the desk's choices against their own and against holding, and we calibrate on their real fills. |
+| Months 3–6 | A guarded mainnet pilot with capped mandates, forex stablecoins first and stock tokens after. SaucerSwap order-book quoting. A security audit of `MandateVault`. | Capped real deposits. Target: three fee-paying mandates by month 3. |
+| Months 6–12 | The intelligence API open to protocols and solvers, paid per decision over x402. 200 mandates. Ethereum and Base. | Monthly growth and churn, reported with the counting rules in [usage measurement](docs/USAGE_METRICS.md). |
+
+Mainnet is not a rewrite. The mainnet operator, the encrypted record and wallet-role setup are already in the repo: [mainnet operator](docs/MAINNET_OPERATOR.md).
+
+### The team and how we worked
+
+| | Role | Owns |
+| --- | --- | --- |
+| **Adrija Chakravorty** | Product lead, quantitative risk. Founder of Fullmetal Finance. | Scope, the Quant engine, Risk Officer policy, backtests, validation and the pitch |
+| **Roberto** | Engineering lead | Architecture, the vault and scheduling, venue adapters, the agents, x402, the dashboard, tests and CI |
+
+- **Interfaces first.** The Quant-to-agent schema and the vault interface were fixed early, so both of us could build in parallel.
+- **Decisions written down.** Scope cuts and technical choices are logged with their reasons in [design decisions](docs/DECISIONS.md).
+- **Humans own what touches funds.** AI coding agents wrote much of the dashboard and adapter code. We wrote and reviewed the vault, the risk rules and the Quant model ourselves.
+- **Checked on every change.** 269 commits over the build, with decision tests against PostgreSQL, the vault's Foundry tests and the template check running in CI.
+
+[Go-to-market](HACKATHON-PRD.md#9-go-to-market-strategy) · [full roadmap](https://github.com/r0bops/MakerMind/issues/1) · [validation milestones](HACKATHON-PRD.md#8-validation-strategy)
+
+### What the first version includes, and why
+
+We had 72 hours, so each piece had to earn its place. The rule was: build what an LP must be able to trust before they would delegate anything.
+
+| In the first version | Why we chose it |
+| --- | --- |
+| A vault with exact-terms approval, a standing mandate and owner-only withdrawal | Interviewed LPs would not hand over custody. Limits have to be enforced by the contract, not promised by us. |
+| The heartbeat kill switch | The first question about any agent is what happens when it breaks. |
+| Four separate agents with their own accounts | One model deciding and executing is the failure LPs fear most. |
+| A Quant that scores every move against holding | LPs judge themselves against holding, so the desk must too. Doing nothing is always on the menu. |
+| A public record of every decision, including refusals | An LP who was not watching needs to see why the desk acted or did not. |
+| Two venues on three chains | "Capital stuck in one place" was one of the four problems LPs raised. |
+| Two replays on real events | A live testnet cannot show a crisis on demand. Recorded prices can. |
+
+Left out on purpose: the SaucerSwap order book (its API was not available on testnet during the build), selling the desk's pricing policy over x402 (it runs locally and is not yet sold), and one agent team per desk on the hosted demo (it shares one team). [Design decisions](docs/DECISIONS.md)
+
 ## Backtest results
 
 We replayed two real events with recorded prices. Each portfolio starts at 10,000. Fills are simulated.
@@ -464,6 +625,22 @@ npm run verify:scoring
 npm run verify:hedera-scores --prefix packages/decision docs/evidence/hedera-fresh-decision-2026-12-05.json
 ```
 
+## Questions we expect
+
+**What can the agents actually do with my money?** Only what the vault allows. The Executor can submit the exact terms you approved, or a move inside a standing mandate you signed with a size, frequency and expiry. It cannot send tokens anywhere except back to the vault, and only you can withdraw. [You keep control of the money](#you-keep-control-of-the-money)
+
+**What happens if a model is wrong?** A wrong proposal still has to pass the Quant's score against holding, a deterministic rule check that no model can override, and a separately prompted Risk Officer. If the models disagree, the desk escalates to you and does nothing. If the agent stops responding, the vault locks to withdraw-only by itself.
+
+**Why does this need a blockchain, and why Hedera?** The money and the venues are already on-chain, and delegating bounded authority over self-custodied funds needs limits that a contract enforces. Hedera adds two things we could not get elsewhere in one place: a contract that can schedule its own future call, and consensus-ordered messages cheap enough to record every decision.
+
+**Did you pick backtests that flatter you?** We picked two real events and report where the desk did not win. In the depeg replay MakerMind had the smallest worst-case loss but did not finish highest, and the README says why. Fills are simulated and labelled as such. [Backtest results](#backtest-results)
+
+**Is this live with real users?** No. It runs on three testnets with funded positions and team accounts. We have 17 discovery interviews and two protocol design partners, and no outside user has run a desk yet. [What liquidity providers told us](#what-liquidity-providers-told-us)
+
+**How is this different from a managed vault?** A managed vault holds your funds and follows its manager's strategy. Here you hold the funds, set the goals and limits yourself, and can read the reason for every action. [What makes MakerMind different](#what-makes-makermind-different)
+
+**How does it make money?** A yearly fee on assets or a share of returns above holding for LPs, and per-decision payments from protocols and agents that buy the desk's pricing and risk policy. [Business model](#business-model-and-what-comes-next)
+
 ## What is in the repo
 
 ```
@@ -486,4 +663,4 @@ The repo includes Uniswap's MIT-licensed [`swap-integration` skill](.agents/skil
 - **Testnet receipts:** [decision replay and settlement](docs/DECISION_REPLAY.md) · [x402 purchase](docs/X402_SIGNAL.md) · [funded desk report](docs/FUNDED_DESK_REPORT.md) · [evidence index](docs/evidence/README.md)
 - **Design:** [technical stack](docs/TECH_STACK.md) · [design decisions](docs/DECISIONS.md) · [vault and heartbeat](docs/TESTNET_FIXTURE.md) · [shared exposure budget](docs/EXPOSURE_BUDGET.md) · [bridge](docs/BRIDGE_TESTNET.md)
 - **Venues:** [order book or pool on SaucerSwap](docs/ORDERBOOK_ECONOMICS.md) · [Uniswap on Robinhood Chain](docs/UNISWAP_VENUE_CHECK.md) · [Aqua0 mock](docs/JIT_POLICY.md)
-- **Project:** [product requirements](HACKATHON-PRD.md) · [pitch](MakerMind_Pitch.pdf) · [tracks and rules](docs/TRACKS.md) · [roadmap](https://github.com/r0bops/MakerMind/issues/1)
+- **Project:** [showcase and demo video](https://ethglobal.com/showcase/makermind-j5orp) · [product requirements](HACKATHON-PRD.md) · [pitch](MakerMind_Pitch.pdf) · [usage measurement](docs/USAGE_METRICS.md) · [tracks and rules](docs/TRACKS.md) · [roadmap](https://github.com/r0bops/MakerMind/issues/1)
