@@ -1,37 +1,9 @@
 // Local entry point for a project generated with Scaffold HBAR.
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { example, networks, readProfile, saveProfile } from './operator-profile.mjs';
 import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-
-const profilePath = resolve('.makermind/operator.json');
-const networks = {
-  testnet: 'https://testnet.mirrornode.hedera.com',
-  mainnet: 'https://mainnet-public.mirrornode.hedera.com',
-};
-const example = 'scaffold/example-agent.mjs';
-
-function validate(profile) {
-  if (!Object.hasOwn(networks, profile.network)) throw new Error('Choose testnet or mainnet.');
-  for (const key of ['owner', 'agentAccount']) {
-    if (!/^(?:0\.0\.[1-9]\d{0,18}|0x[\da-fA-F]{40})$/.test(profile[key] ?? '')) {
-      throw new Error('Enter a public Hedera account ID or EVM address for ' + key + '.');
-    }
-  }
-  if (typeof profile.module !== 'string' || !profile.module.trim()) throw new Error('Enter the path to your agent module.');
-  return profile;
-}
-
-async function readProfile() {
-  try {
-    return validate(JSON.parse(await readFile(profilePath, 'utf8')));
-  } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  }
-}
 
 async function setup(args) {
   const { values } = parseArgs({ args, options: {
@@ -47,23 +19,13 @@ async function setup(args) {
     return answer.trim() || fallback;
   }
   try {
-    const profile = validate({
+    const profile = {
       network: await field('network', 'Hedera network', previous?.network ?? 'testnet'),
       owner: await field('owner', 'Your public owner wallet', previous?.owner),
       agentAccount: await field('agent-account', 'Your public agent account', previous?.agentAccount),
       module: await field('module', 'Your agent module', previous?.module ?? example),
-    });
-    const entry = resolve(profile.module);
-    if (!(await stat(entry)).isFile()) throw new Error('The agent module must be a file.');
-    profile.module = relative(process.cwd(), entry);
-    await mkdir(dirname(profilePath), { recursive: true, mode: 0o700 });
-    const temp = profilePath + '.' + randomUUID();
-    try {
-      await writeFile(temp, JSON.stringify(profile, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-      await rename(temp, profilePath);
-    } finally {
-      await rm(temp, { force: true });
-    }
+    };
+    await saveProfile(profile);
     console.log('Saved .makermind/operator.json. Run npm run agent:run to request a recommendation.');
   } finally {
     if (prompts) prompts.close();

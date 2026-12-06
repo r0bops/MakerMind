@@ -11,6 +11,7 @@
   "scripts": {
     "install:packages": "npm ci --prefix packages/decision && npm ci --prefix packages/dashboard",
     "install": "npm run install:packages",
+    "setup:browser": "node scaffold/setup-server.mjs",
     "setup:operator": "node scaffold/operator.mjs setup",
     "agent:run": "node --env-file-if-exists=.env scaffold/operator.mjs run",
     "replay": "npm run replay --prefix packages/decision",

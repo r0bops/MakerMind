@@ -27,8 +27,12 @@
               "command": "npm install"
             },
             {
-              "label": "Configure your owner wallet, agent account and local module",
-              "command": "npm run setup:operator"
+              "label": "Start browser setup for your owner wallet and agent",
+              "command": "npm run setup:browser"
+            },
+            {
+              "label": "Open setup in your browser",
+              "url": "http://127.0.0.1:4186/"
             },
             {
               "label": "Run your agent against the selected Hedera accounts",

@@ -1,0 +1,19 @@
+:root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background: #0b100f; color: #e9efec; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { padding: 20px clamp(20px,6vw,80px); border-bottom: 1px solid #313d37; font-size: 20px; font-weight: 650; }
+header span { color: #a8b8ae; font-size: 14px; font-weight: 400; margin-left: 10px; }
+main { max-width: 610px; margin: 48px auto; padding: 0 20px; }
+h1 { font-size: clamp(30px,5vw,42px); margin-bottom: 10px; }
+p, small { color: #b8c5bc; line-height: 1.55; }
+form { display: grid; margin-top: 26px; }
+label { margin: 18px 0 7px; font-weight: 600; }
+input, select, button { font: inherit; padding: 11px 13px; border: 1px solid #49594e; border-radius: 6px; background: #17201b; color: inherit; }
+input { min-width: 0; width: 100%; }
+small { margin-top: 6px; }
+.wallet { display: flex; gap: 8px; }
+button { cursor: pointer; }
+.wallet button { flex: none; }
+button[type=submit] { justify-self: start; margin-top: 26px; color: #102017; background: #a5dfb8; font-weight: 650; }
+[role=alert] { color: #ffc4af; }
+@media (max-width: 480px) { .wallet { display: grid; } .wallet button { justify-self: start; } }
