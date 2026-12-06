@@ -1,0 +1,96 @@
+{
+  "date": "2026-12-06",
+  "token": {
+    "name": "MakerMind Bridge USD",
+    "symbol": "mmbUSD",
+    "sharedDecimals": 6,
+    "htsTokenId": "0.0.11754724"
+  },
+  "contracts": {
+    "40285": {
+      "network": "Hedera testnet",
+      "chainId": 296,
+      "oft": "0x37bf879d35653e29e4164472fadc01129283cb24",
+      "oftDeployment": "0xde90ddb557d008fdf444b05cbfbb8fbab7abaec2a9a51bc2c0334bff58b788a4",
+      "vault": "0x24349b9d3bffd5537075b0664c6ca4e549fbd906",
+      "vaultDeployment": "0xf3f86b1ad992a15422a1ecae2249328df31e448fd1640f8cb333c25b0e9c66ab",
+      "owner": "0x57301e1d8dd11ff234ca28a873bd00eb03d24028",
+      "setExecutor": "0x5610727fe9d0307daf86f513131ddcc3677d24606eb0a637079be92862563c4b",
+      "associateAsset": "0x5c28252b5f915b9ba96d8b6a5186f8752942cbffabb566e3b24a9353e48aafa0",
+      "setPeer": "0x5429a1091fa73815b4568798ec3e6a57164065bf0c95ded15b79c186227c676b",
+      "setEnforcedOptions": "0xbf1f29d3303f69d713732e91ba8c6dd7680b67a2cbbbe83a853b9bc5929e80c7"
+    },
+    "40451": {
+      "network": "Robinhood Chain testnet",
+      "chainId": 46630,
+      "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0",
+      "oftDeployment": "0xd50074b48770b1e97e4917e6bd5cb8fb39d16a407e6e6f4fb4fc488fcb3346da",
+      "vault": "0xfee7c89ed50ff9cc17e59516de626c80893a617b",
+      "vaultDeployment": "0xf1cf6f74d5c38136da07cb53f6d390841e5abc4ffb49494206bc4bbe39f599f7",
+      "owner": "0xc4b4319aaaa96394a930184cca9812ded8fa4299",
+      "setExecutor": "0x8d71023644a03c42cfdd9deba61756fbfbdd227288043a74c3438a19324c7861",
+      "seed": "0x7e0d25e3f342c997c8d3a1445c56fec62e63558d4c0db31f4ed58b962c7391f6",
+      "setPeer": "0xbc792e5aacd115c7ef95ce3d61098ec8addaddbedea4e7caabf34750761c2b9c",
+      "setEnforcedOptions": "0x1b4c9195aaf403fee7abe54c290d91a4663f44f02fcfb2f7c31817d1b2a7b9fa"
+    }
+  },
+  "executor": "0x42c488e89a876405ed2138af3082587fa7d63fe5",
+  "transfers": [
+    {
+      "label": "Robinhood Chain to Hedera",
+      "plan": {
+        "sourceEid": 40451,
+        "source": {
+          "vault": "0xfee7c89ed50ff9cc17e59516de626c80893a617b",
+          "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
+        },
+        "destination": {
+          "vault": "0x24349b9d3bffd5537075b0664c6ca4e549fbd906",
+          "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
+        },
+        "nonce": "2",
+        "terms": {
+          "destination": 40285,
+          "amount": "50000000000000000000",
+          "minimum": "50000000000000000000",
+          "maxNativeFee": "172728474958922",
+          "deadline": 1796524427,
+          "options": "0x"
+        }
+      },
+      "ownerApproval": "0x89f5d8943793923de249b8c8df192240548978f09ec77cf8fdb03adf8b2c99cd",
+      "approvalDigest": "0xd37f77cbbe93b42d149031cb53d180c9174869dc7105674f0b182c58efbed736",
+      "sourceHash": "0xdb623055820c4c132674d4b3e45924dd91b73b6fd30bca83a1a9db97d361c8b7",
+      "destinationHash": "0xe38f61cc0f4b1b02a25a759eae14de99382dc8dc5677883d50272801a2041465",
+      "guid": "0x022e9e224004dbe9de91f4194caf93995a9a4d59bf42c9f2f8351bde8ad22eb1"
+    },
+    {
+      "label": "Hedera to Robinhood Chain",
+      "plan": {
+        "sourceEid": 40285,
+        "source": {
+          "vault": "0x24349b9d3bffd5537075b0664c6ca4e549fbd906",
+          "oft": "0x37bf879d35653e29e4164472fadc01129283cb24"
+        },
+        "destination": {
+          "vault": "0xfee7c89ed50ff9cc17e59516de626c80893a617b",
+          "oft": "0x82d2e3d41f1a915bd4319b4e090b4202b20cd4e0"
+        },
+        "nonce": "2",
+        "terms": {
+          "destination": 40451,
+          "amount": "20000000",
+          "minimum": "20000000",
+          "maxNativeFee": "47172646",
+          "deadline": 1796524631,
+          "options": "0x"
+        }
+      },
+      "ownerApproval": "0x457a8d7d9de06eec2c4a603fadca991ac3ce67c900bcf4ab8602d4baf51fccb3",
+      "approvalDigest": "0xade4cb62792d47a1310657067774a81e578f733db63d30d4c7be2d1a728437d9",
+      "sourceHash": "0x9df74bee643bcbcf9db2b5b487b6405f94c7b3f89fd55accfa3f4d28d2a04a19",
+      "destinationHash": "0x116be2e5d0b6bbb45f66e302bc8649cbd34e3e424018452631552313cfb65814",
+      "guid": "0xbdf32ba00fbb8fdbda24c152fdf03aefb8672fc3ff0efa4df9ba8d5e7b59fda6"
+    }
+  ]
+}

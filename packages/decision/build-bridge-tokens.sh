@@ -45,7 +45,7 @@ fetch_library OpenZeppelin/openzeppelin-contracts-upgradeable 7bf4727aacdbfaa0f3
 fetch_library gnsps/solidity-bytes-utils f4413cd6137b78403e3a1156bee6aceab46b46fa solidity-bytes-utils
 
 # Keep the HTS connector at OFT's six shared decimals, inside HTS's signed int64 supply range.
-sed -i 's/HTS_DECIMALS = 18;/HTS_DECIMALS = 6;/' "$source_dir/contracts/layerzero/hts/HTSConnector.sol"
+perl -pi -e 's/HTS_DECIMALS = 18;/HTS_DECIMALS = 6;/' "$source_dir/contracts/layerzero/hts/HTSConnector.sol"
 
 cat > "$source_dir/foundry.toml" <<'CONFIG'
 [profile.default]
