@@ -37,10 +37,15 @@ export function checkDeskVerdict({ decision, proposal, verdict, now = Date.now()
   if (verdict.proposalSequence !== proposal.sequence) {
     throw new Error('The Risk Officer verdict does not answer this Analyst proposal');
   }
-  const quant = decision.quant?.sha256 ?? decision.proposal?.quant?.sha256;
+  const manifest = decision.quant ?? decision.proposal?.quant;
+  const quant = manifest?.sha256;
   const evidence = decision.snapshotDigest ?? decision.snapshot?.digest;
   if (!quant || proposal.quant?.sha256 !== quant || verdict.quant?.sha256 !== quant) {
     throw new Error('The HCS-10 records do not carry the decision Quant fingerprint');
+  }
+  if (!/^[a-f0-9]{40}$/.test(manifest.commit ?? '') ||
+      proposal.quant?.commit !== manifest.commit || verdict.quant?.commit !== manifest.commit) {
+    throw new Error('The HCS-10 records do not carry the decision Quant commit');
   }
   if (!evidence || proposal.evidenceDigest !== evidence || verdict.evidenceDigest !== evidence) {
     throw new Error('The HCS-10 records do not carry the decision evidence digest');
@@ -51,9 +56,13 @@ export function checkDeskVerdict({ decision, proposal, verdict, now = Date.now()
     throw new Error('The HCS-10 records do not choose the persisted candidate');
   }
   const calldata = decision.candidate?.calldata ?? decision.proposal?.calldata;
-  const matchesCalldata = (message) => message.calldataHash == null ? same(message.calldata, calldata) :
-    same(message.calldataHash, sha256(calldata.toLowerCase())) && message.quant?.commit === decision.quant?.commit &&
-    String(message.nonce) === String(decision.terms?.nonce);
+  const matchesCalldata = (message) => {
+    // Earlier records carry full calldata. Their action digest already binds the nonce.
+    if (message.nonce != null && String(message.nonce) !== String(decision.terms?.nonce)) return false;
+    if (message.calldata != null && !same(message.calldata, calldata)) return false;
+    if (message.calldataHash == null) return message.calldata != null;
+    return message.nonce != null && same(message.calldataHash, sha256(calldata.toLowerCase()));
+  };
   if (!calldata || !matchesCalldata(proposal) || !matchesCalldata(verdict)) {
     throw new Error('The HCS-10 records do not bind the expected execution calldata');
   }

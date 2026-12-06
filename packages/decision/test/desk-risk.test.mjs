@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { sha256 } from '../trail.mjs';
 import { deskActionBinding } from '../coordination.mjs';
 import { assertLiveRisk, assertStoredRisk, checkDeskVerdict, expectedRiskBinding } from '../desk-risk.mjs';
 
@@ -69,6 +70,21 @@ test('changed terms, evidence, candidate, calldata or score fingerprint cannot r
   assert.throws(() => checkDeskVerdict({ decision, proposal: { ...proposal, candidate: 'other' }, verdict, now }), /persisted candidate/);
   assert.throws(() => checkDeskVerdict({ decision, proposal: { ...proposal, calldata: '0xbeef' }, verdict, now }), /calldata/);
   assert.throws(() => checkDeskVerdict({ decision, proposal: { ...proposal, expiresAt: now + 999 }, verdict, now }), /expiry/);
+});
+
+test('both HCS encodings identify the same scoring revision and exact transaction', () => {
+  const compact = { ...proposal, calldata: undefined, calldataHash: sha256(decision.candidate.calldata), nonce: decision.terms.nonce };
+  const check = (changedProposal, changedVerdict = verdict, draft = decision) =>
+    checkDeskVerdict({ decision: draft, proposal: changedProposal, verdict: changedVerdict, now });
+  assert.equal(check(compact).status, 'APPROVE');
+  assert.equal(check(compact, verdict, { ...decision, quant: undefined, proposal: { quant: decision.quant } }).status, 'APPROVE');
+  for (const message of [proposal, compact]) {
+    assert.throws(() => check({ ...message, quant: { ...decision.quant, commit: 'f'.repeat(40) } }), /Quant commit/);
+  }
+  assert.throws(() => check(proposal, { ...verdict, quant: { sha256: decision.quant.sha256 } }), /Quant commit/);
+  assert.throws(() => check({ ...proposal, nonce: '9' }), /calldata/);
+  assert.throws(() => check({ ...compact, calldata: '0xbeef' }), /calldata/);
+  assert.throws(() => check({ ...compact, nonce: undefined }), /calldata/);
 });
 
 function storedRisk(overrides = {}) {
