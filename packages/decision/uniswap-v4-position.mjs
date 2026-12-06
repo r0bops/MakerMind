@@ -1,4 +1,5 @@
 import { AbiCoder, Interface, ZeroAddress, getAddress, keccak256, toQuantity } from 'ethers';
+import permit2AllowanceAbi from './abi/permit2-allowance.json' with { type: 'json' };
 import { sdkLiquidityCalldata, sdkMintCalldata } from './uniswap-sdk.mjs';
 
 export const robinhoodPool = Object.freeze({
@@ -25,8 +26,7 @@ const pool = new Interface(['function extsload(bytes32 slot) view returns (bytes
 const token = new Interface(['function approve(address spender,uint256 amount) returns (bool)',
   'function balanceOf(address owner) view returns (uint256)', 'function allowance(address owner,address spender) view returns (uint256)',
   'event Transfer(address indexed from,address indexed to,uint256 value)']);
-const permit = new Interface(['function approve(address token,address spender,uint160 amount,uint48 expiration)',
-  'function allowance(address owner,address token,address spender) view returns (uint160 amount,uint48 expiration,uint48 nonce)']);
+const permit = new Interface(permit2AllowanceAbi);
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const comparable = (address) => getAddress(address).toLowerCase();
 const UINT128_MAX = 2n ** 128n - 1n;
