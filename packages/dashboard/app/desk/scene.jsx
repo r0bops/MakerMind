@@ -119,7 +119,7 @@ function build(container, operatorView) {
       }
       if (agents[flow.from]) agents[flow.from].spokeAt = now;
       // Agent-to-agent messages are also written to the Hedera topic: flash the line to it.
-      if (flow.from !== 'Data' && flow.to !== 'Data' && AGENT_AT[flow.from]) {
+      if (!operatorView && flow.from !== 'Data' && flow.to !== 'Data' && AGENT_AT[flow.from]) {
         fading.push({ item: line([vec(AGENT_AT[flow.from]), vec(HUB)], '#f5f5f5', 0.7), start: now, life: 2.2 }); agents.Hub.spokeAt = now + 0.6;
       }
     },

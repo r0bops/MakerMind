@@ -311,7 +311,7 @@ export function prepareVaultDeployment(market, owner, artifact) {
   };
 }
 
-export async function hederaRpc(method, params) {
+export async function hederaRpc(method, params, { allowPending = false } = {}) {
   const response = await fetch(process.env.MAKERMIND_HEDERA_MAINNET_RPC_URL || 'https://mainnet.hashio.io/api', {
     method: 'POST',
     redirect: 'error',
@@ -321,7 +321,11 @@ export async function hederaRpc(method, params) {
   });
   if (!response.ok) throw new Error('Hedera RPC HTTP ' + response.status);
   const result = await response.json();
-  if (result.error || result.result == null) throw new Error('Hedera RPC failed for ' + method);
+  if (result.error) {
+    const limited = result.error.code === -32005 || /rate.?limit|too many requests/i.test(result.error.message ?? '');
+    throw new Error(limited ? 'Hedera RPC HTTP 429' : 'Hedera RPC failed for ' + method);
+  }
+  if (result.result == null && !(allowPending && result.result === null)) throw new Error('Hedera RPC failed for ' + method);
   return result.result;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

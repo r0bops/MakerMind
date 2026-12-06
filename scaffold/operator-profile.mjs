@@ -6,7 +6,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { validReserve } from './reserve-rule.mjs';
 export { units } from './reserve-rule.mjs';
 
-const profilePath = resolve('.makermind/operator.json');
+const operatorDirectory = process.env.MAKERMIND_OPERATOR_DIR || '.makermind';
 export const networks = {
   testnet: 'https://testnet.mirrornode.hedera.com',
   mainnet: 'https://mainnet-public.mirrornode.hedera.com',
@@ -57,7 +57,9 @@ function validate(profile) {
   return profile;
 }
 
-export async function readProfile() {
+export async function readProfile(directory = operatorDirectory) {
+  if (!directory) return null;
+  const profilePath = resolve(directory, 'operator.json');
   try {
     return validate(JSON.parse(await readFile(profilePath, 'utf8')));
   } catch (error) {
@@ -78,7 +80,8 @@ export async function prepareProfile(profile) {
   profile.module = relative(process.cwd(), entry);
 }
 
-export async function writePreparedProfile(profile) {
+export async function writePreparedProfile(profile, directory = operatorDirectory) {
+  const profilePath = resolve(directory, 'operator.json');
   await mkdir(dirname(profilePath), { recursive: true, mode: 0o700 });
   const temp = profilePath + '.' + randomUUID();
   try {
@@ -89,9 +92,9 @@ export async function writePreparedProfile(profile) {
   }
 }
 
-export async function saveProfile(profile) {
+export async function saveProfile(profile, directory = operatorDirectory) {
   await prepareProfile(profile);
-  await writePreparedProfile(profile);
+  await writePreparedProfile(profile, directory);
 }
 
 export async function readAccount(network, id, role) {
@@ -99,7 +102,10 @@ export async function readAccount(network, id, role) {
   const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
   if (response.status === 404) {
     const error = new Error('The ' + role + ' account ' + id + ' was not found on ' + network + '. Check the network and address.');
-    if (role === 'agent' && /^0x[0-9a-f]{40}$/i.test(id)) {
+    if (role === 'owner' && network === 'mainnet' && /^0x[0-9a-f]{40}$/i.test(id) && !/^0x0{24}/i.test(id)) {
+      error.code = 'OWNER_ADDRESS_NOT_INDEXED';
+      error.message += ' For a new owner wallet, receive native HBAR on Hedera mainnet, then check again.';
+    } else if (role === 'agent' && /^0x[0-9a-f]{40}$/i.test(id)) {
       error.code = 'AGENT_ADDRESS_NOT_INDEXED';
       error.message += ' For a new wallet, send HBAR to this address on the selected network and allow time for indexing.';
     }

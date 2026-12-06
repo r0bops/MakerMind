@@ -1,5 +1,7 @@
-// Loaded only for a missing EVM address on Hedera testnet.
-const recipient = document.querySelector('#recipient').textContent;
+const field = document.querySelector('#recipient');
+const recipient = field.textContent;
+const mirror = field.dataset.network === 'mainnet'
+  ? 'https://mainnet-public.mirrornode.hedera.com' : 'https://testnet.mirrornode.hedera.com';
 const status = document.querySelector('#funding-status');
 const form = document.querySelector('form[action$="/resume"]');
 const waiting = 'Keep this tab open. Setup will continue when Hedera indexes the funded account.';
@@ -8,7 +10,7 @@ status.textContent = waiting;
 async function checkFunding() {
   let retryMs = 8000;
   try {
-    const response = await fetch('https://testnet.mirrornode.hedera.com/api/v1/accounts/' + encodeURIComponent(recipient), {
+    const response = await fetch(mirror + '/api/v1/accounts/' + encodeURIComponent(recipient), {
       cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(8000),
     });
     if (response.ok) {

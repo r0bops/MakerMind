@@ -9,6 +9,7 @@
 
 # Generated project operator settings
 /.makermind/operator.json*
+/.makermind/browsers/
 
 # Root install and local tooling
 /node_modules/
