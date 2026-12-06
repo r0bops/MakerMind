@@ -1,7 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { AccountCreateTransaction, Client, Hbar, KeyList, PrivateKey, TopicCreateTransaction,
   TopicMessageSubmitTransaction, TransactionReceiptQuery } from '@hiero-ledger/sdk';
-import { actionReference, checkCoordinatedAction, readCoordination } from './coordination.mjs';
+import { actionReference, checkCoordinatedAction, readCoordination, verifyConnection } from './coordination.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
 import { canonical } from './trail.mjs';
 import { withWorkerActivity } from './worker-activity.mjs';
@@ -48,8 +48,22 @@ async function submit(prefix, name, actor, topic, fields, memo) {
     .setTransactionMemo(memo).setMaxChunks(1).setMessage(message))).topicSequenceNumber.toString());
 }
 
-async function main(prefix) {
+async function main(prefix, args) {
   if (!prefix) throw new Error('Use testnet-coordination.mjs <local-journal-prefix>');
+  let desk;
+  if (args.length) {
+    const [mode, owner, vault] = args;
+    if (args.length !== 3 || mode !== '--desk' || ![owner, vault].every(value => /^0\.0\.[1-9]\d*$/.test(value)) || owner === vault) {
+      throw new Error('Use <new-journal-prefix> --desk <owner-account-id> <vault-contract-id>');
+    }
+    if (!existsSync(prefix + '.desk.json') && ['analyst-secret', 'risk-secret', 'veto-plan'].some(name => existsSync(prefix + '.' + name + '.json'))) {
+      throw new Error('Use a fresh journal prefix for a dedicated desk');
+    }
+    desk = { network: 'hedera:testnet', owner, vault };
+    const scope = localRecord(prefix + '.desk.json', () => desk).value;
+    if (canonical(desk) !== canonical(scope)) throw new Error('This journal already belongs to a different desk');
+  }
+  if (!desk && existsSync(prefix + '.desk.json')) throw new Error('Resume the dedicated journal with its original --desk owner and vault');
   const id = process.env.HEDERA_TESTNET_OPERATOR_ID;
   if (process.env.HEDERA_NETWORK !== 'testnet' || !/^0\.0\.\d+$/.test(id)) throw new Error('Funded Hedera testnet operator required');
   const account = await fetch(`https://testnet.mirrornode.hedera.com/api/v1/accounts/${id}`, { signal: AbortSignal.timeout(12_000) });
@@ -86,6 +100,14 @@ async function main(prefix) {
         connection_request_id: requestSequence, operator_id: riskId }, 'hcs-10:op:4:2');
 
     const coordination = { topic, analyst: analyst.id, analystInbound, risk: risk.id, riskInbound, requestSequence, confirmedSequence };
+    if (desk) {
+      await verifyConnection(coordination);
+      const manifest = { ...desk, coordination };
+      const saved = localRecord(prefix + '.connection.json', () => manifest).value;
+      if (canonical(saved) !== canonical(manifest)) throw new Error('Journal connection differs from the registered pair');
+      console.log(canonical(manifest));
+      return;
+    }
     const { value: plan } = localRecord(`${prefix}.veto-plan.json`, () => {
       const prior = JSON.parse(readFileSync(new URL('./fixtures/hedera-decision-run.json', import.meta.url), 'utf8'));
       const { approvalTx, ...unapproved } = prior;
@@ -121,7 +143,7 @@ async function main(prefix) {
   }
 }
 
-main(process.argv[2]).catch((error) => {
+main(process.argv[2], process.argv.slice(3)).catch((error) => {
   console.error(error.status?.toString() ?? error.message);
   process.exitCode = 1;
 });

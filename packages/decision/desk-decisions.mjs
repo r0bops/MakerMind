@@ -157,7 +157,7 @@ export async function createDeskDecision(pool, input, { verifiedOperator = false
   const id = deskDecisionId({ owner, vault, network, asset, action, terms: exactTerms, verifiedOperator,
     marketId: market?.id ?? null, candidateId: candidate?.id ?? null,
     calldataHash: candidate?.calldata ? sha256(candidate.calldata.toLowerCase()) : null,
-    snapshotDigest: snapshot?.digest ?? null, quantSha: quant.sha256, expiresAt });
+    snapshotDigest: snapshot?.digest ?? null, quantSha: quant.sha256, expiresAt, coordination });
   if (snapshot) {
     assert(snapshot.decisionId === id, 'The snapshot decision ID does not match the exact decision');
   }
@@ -432,9 +432,10 @@ export function openDeskDecisionStore(connectionString) {
 
 export const deskDecisionId = ({ owner, vault, network, asset, action, terms, verifiedOperator = false,
   marketId = null, candidateId = null, calldataHash = null, snapshotDigest = null, quantSha = null,
-  expiresAt = null }) =>
+  expiresAt = null, coordination = null }) =>
   `desk:${sha256({ owner, vault, network, asset: asset ?? null, action, terms,
     ...(verifiedOperator ? { verifiedOperator } : {}),
+    ...(coordination?.dedicated ? { coordination } : {}),
     ...(marketId ? { marketId } : {}), ...(candidateId ? { candidateId } : {}),
     ...(calldataHash ? { calldataHash } : {}),
     ...(snapshotDigest ? { snapshotDigest } : {}), ...(quantSha ? { quantSha } : {}),

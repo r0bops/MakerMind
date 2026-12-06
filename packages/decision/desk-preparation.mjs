@@ -64,7 +64,7 @@ export function prepareDeskDecision({
   const quant = scoringManifest(candidate?.scoreInput?.version === 2 ? 'quant-scoring-v2' : 'quant-scoring-v1');
   const id = deskDecisionId({ owner, vault, network, asset, action, terms, verifiedOperator: true,
     marketId: market.id, candidateId: candidate.id, calldataHash,
-    snapshotDigest: snapshot.digest, quantSha: quant.sha256, expiresAt });
+    snapshotDigest: snapshot.digest, quantSha: quant.sha256, expiresAt, coordination });
   const boundSnapshot = { ...snapshot, decisionId: id };
   assert(verifySnapshotDigest(boundSnapshot), 'The bound snapshot digest does not reproduce');
   const quantMenu = (Array.isArray(candidates) && candidates.length ? candidates : [candidate])

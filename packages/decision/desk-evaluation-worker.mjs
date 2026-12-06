@@ -6,9 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Interface } from 'ethers';
-import connection from './fixtures/hedera-coordination-veto.json' with { type: 'json' };
+import { deskAgentConnection } from './desk-agent-connection.mjs';
 import { captureDecisionSnapshot } from './capture-decision-snapshot.mjs';
-import { readDeskCoordination } from './coordination.mjs';
+import { readDeskCoordination, verifyConnection } from './coordination.mjs';
 import { openDeskDecisionStore } from './desk-decisions.mjs';
 import { enqueueConfirmedBuys, prepareEvaluationStorage, saveEvaluation } from './desk-evaluations.mjs';
 import { evaluateFundedPosition } from './evaluate-funded-position.mjs';
@@ -23,9 +23,13 @@ const nonceAbi = new Interface(['function reductionNonce() view returns (uint256
 async function evaluate(triggerReceipt) {
   const receipt = triggerReceipt ?? (process.env.MAKERMIND_DECISION_TRIGGER || trigger);
   const report = await captureDecisionSnapshot(receipt);
-  const evaluation = await evaluateFundedPosition(report, { coordination: connection.coordination, autonomousPosition: process.env.MAKERMIND_AUTONOMOUS_POSITION,
+  const { owner, id, executor } = report.market.config.vault;
+  const coordination = deskAgentConnection(owner, id, executor);
+  if (coordination.dedicated) await verifyConnection(coordination);
+  const evaluation = await evaluateFundedPosition(report, { coordination, autonomousPosition: process.env.MAKERMIND_AUTONOMOUS_POSITION,
     readNonce: async snapshot => (await call(hederaAddress(snapshot.vault), nonceAbi, 'reductionNonce',
       [], {}, '0x' + BigInt(snapshot.decisionBlock.number).toString(16)))[0] });
+  evaluation.result.coordination = coordination;
   if (evaluation.plan && (!/^[a-f0-9]{40}$/.test(evaluation.prepared.decision.quant.commit) ||
       !['MAKERMIND_HCS_ANALYST_KEY', 'MAKERMIND_HCS_RISK_KEY', 'MAKERMIND_EXECUTOR_ID', 'MAKERMIND_EXECUTOR_KEY']
         .every(name => process.env[name]))) {

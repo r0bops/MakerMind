@@ -203,3 +203,13 @@ one-minute window. Custody or authority failures stop the run. An unavailable
 binding or a risk veto cannot be cleared by refreshing the quote.
 
 The read-only HCS publishers support an offline preflight. Run `node packages/decision/publish-hedera-decision-hcs.mjs --check` for the recorded Hedera decision or `node packages/decision/publish-live-decision-hcs.mjs --check` for the Robinhood observation. Both proposal and risk payloads carry the scoring version, digest, full commit, and a hash of the saved decision. The preflight checks the scoring files at that Git revision and the single-message size limit. Publication time and observation time are separate.
+
+## Optional dedicated testnet agent pair
+
+The hosted hackathon desk uses the shared Analyst and Risk Officer. An operator running a worker for a specific funded market can provision separate Hedera accounts and a connection topic. Provisioning uses the operator’s testnet HBAR for two initial balances of 5 HBAR each and registration fees.
+
+1. Set the testnet funding operator environment as described in the coordination setup. Choose a new journal prefix in a private directory outside the checkout. Run `node packages/decision/testnet-coordination.mjs "$JOURNAL_PREFIX" --desk "$OWNER_ID" "$VAULT_ID"`. Reuse that prefix and scope when resuming. This mode ends after verifying the registered connection and writes its public fields to `$JOURNAL_PREFIX.connection.json`.
+2. Supply the Analyst and Risk Officer keys from the corresponding private journal files to the worker’s existing role-specific environment variables. Set `MAKERMIND_HCS_CONNECTION` to the public manifest to run the existing `testnet-identity.mjs publish-agent` command for each role. Each role needs its own profile journal prefix.
+3. Set `MAKERMIND_DESK_HCS_CONNECTION` to the manifest for the decision worker. The worker checks its owner and vault against the funded market it actually read, then verifies the connection against the Mirror Node. A dedicated decision ID binds the connection and both actors. The funded evaluation panel links the two accounts and topic.
+
+The shared onboarding flow provisions no new agent accounts. A dedicated worker still needs a configured, funded market, a verified restricted executor and an eligible reference to submit reductions.

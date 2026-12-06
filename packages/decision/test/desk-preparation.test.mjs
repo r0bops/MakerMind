@@ -104,3 +104,12 @@ test('the snapshot must bind the selected market configuration and named referen
       /Unknown market reference kind|mapped benchmark/);
   }
 });
+
+test('a dedicated desk decision binds its registered topic and signers', () => {
+  const dedicated = { ...coordination, dedicated: true };
+  const first = prepare({ coordination: dedicated });
+  const second = prepare({ coordination: { ...dedicated, topic: '0.0.555' } });
+  assert.notEqual(first.decision.id, second.decision.id);
+  assert.notEqual(first.action, second.action);
+  assert.notEqual(first.decision.id, prepare().decision.id);
+});

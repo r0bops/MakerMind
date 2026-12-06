@@ -80,6 +80,9 @@ export function FundedEvaluation({ linkedRequestId } = {}) {
       </details>}
       {evaluation.serial && <p>Position #{evaluation.serial} · {evaluation.block && <a href={'https://testnet.mirrornode.hedera.com/api/v1/blocks/' + evaluation.block}>Hedera testnet block {evaluation.block} ↗</a>}</p>}
       {id && <p>Decision <code style={{ overflowWrap: 'anywhere' }}>{id}</code></p>}
+      {evaluation.coordination && <p>Analyst <a href={'https://hashscan.io/testnet/account/' + evaluation.coordination.analyst}>{evaluation.coordination.analyst}</a>
+        {' · '}Risk Officer <a href={'https://hashscan.io/testnet/account/' + evaluation.coordination.risk}>{evaluation.coordination.risk}</a>
+        {' · '}<a href={'https://hashscan.io/testnet/topic/' + evaluation.coordination.topic}>Decision topic ↗</a></p>}
       {evaluation.risk && <p>Risk Officer · {evaluation.risk.status} · {evaluation.risk.reason}</p>}
       {evaluation.hcs && <p><a href={'https://testnet.mirrornode.hedera.com/api/v1/topics/' + evaluation.hcs.topic + '/messages/' + evaluation.hcs.verdictSequence}>Published risk verdict ↗</a></p>}
       {evaluation.note && <p>{evaluation.note}</p>}
