@@ -50,11 +50,12 @@ function limited(client) {
 }
 
 export async function POST(request) {
+  // Behind the site's proxy the Host header is the local upstream, so the public name comes from X-Forwarded-Host.
   const origin = request.headers.get('origin');
-  const host = request.headers.get('host');
-  if (origin && origin !== new URL(request.url).origin && origin !== `https://${host}` && origin !== `http://${host}`) {
-    return Response.json({ error: 'Open this from the desk.' }, { status: 403 });
-  }
+  const hosts = [new URL(request.url).host, request.headers.get('host'), request.headers.get('x-forwarded-host')].filter(Boolean);
+  let caller = null;
+  try { caller = origin ? new URL(origin).host : null; } catch { caller = ''; }
+  if (origin && !hosts.includes(caller)) return Response.json({ error: 'Open this from the desk.' }, { status: 403 });
   if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) return Response.json({ error: 'Rule reading is not configured.' }, { status: 503 });
   let text, guardrail, approval, rules, venues;
   try {
