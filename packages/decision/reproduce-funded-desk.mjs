@@ -7,9 +7,12 @@
 import { buildFundedDesk } from './funded-desk.mjs';
 import { readRobinhoodPosition } from './robinhood-position.mjs';
 import { readSaucerswapPosition } from './saucerswap-position.mjs';
+import { readSepoliaPositionCached } from './sepolia-position.mjs';
 
-const [robinhood, saucerswap] = await Promise.all([readRobinhoodPosition(), readSaucerswapPosition()]);
-const fundedDesk = buildFundedDesk({ robinhood, saucerswap });
+const [robinhood, saucerswap, ethereum] = await Promise.all([
+  readRobinhoodPosition(), readSaucerswapPosition(), readSepoliaPositionCached(),
+]);
+const fundedDesk = buildFundedDesk({ robinhood, saucerswap, ethereum });
 
 const trimRobinhood = (position) => ({
   status: position.status,

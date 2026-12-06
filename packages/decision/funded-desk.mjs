@@ -54,6 +54,7 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
     network: ethereum?.network ?? null,
     status: ethereum?.status ?? 'not-configured', asOf: ethereum?.asOf ?? null,
     position: ethereum?.position ?? null, amounts: ethereum?.amounts ?? null,
+    valuation: ethereum?.valuation ?? null,
     mint: ethereum?.mint ?? null, evidence: ethereum?.evidence ?? null,
     valueRaw: null, holdRaw: null, differenceRaw: null,
     reason: ethereum?.reason ?? (ethereum ? 'The pool uses its own test USDC token. This position is reported in token units.' : 'No funded MakerMind position is configured on Ethereum.'),
@@ -70,6 +71,7 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
     ? sum([robinhood.net.netRaw, saucerswap.net.netRaw]) : null;
   const anyUnavailable = configured.some((venue) => ['unavailable', 'owner-mismatch'].includes(venue.status) || venue.valueRaw == null)
     || ['unavailable', 'owner-mismatch'].includes(ethereumVenue.status)
+    || (ethereumVenue.valuation != null && ethereumVenue.valuation.status !== 'reconciled')
     || ['unavailable', 'indexing'].includes(demoPosition?.status);
   const anyCached = demoPosition?.status === 'cached' || venues.some((venue) => venue.status === 'cached' || venue.stale || venue.source === 'cache');
   const status = anyUnavailable ? 'partial' : anyCached ? 'cached' : 'live';
