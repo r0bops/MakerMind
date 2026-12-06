@@ -1106,3 +1106,25 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .onboard .review dd span { display: block; }
 .onboard .review dd .link { padding: 0; border: 0; background: none; color: #8fdcb0; font: inherit; text-decoration: underline; cursor: pointer; }
 .onboard .review dt small { display: block; color: #6f6f78; font-size: 11.5px; }
+/* The owner's own desk: two charts, the agents, one control. */
+.desk3.mine .chartdock { gap: 10px; }
+.desk3 .inject { padding: 10px 18px; border: 1px solid #8fdcb0; border-radius: 999px; background: #8fdcb0; color: #06070b; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.desk3 .inject:hover { background: #a6e8c2; }
+.desk3 .inject.calm { border-color: #34343c; background: #1a1b21; color: #f5f5f5; }
+.desk3 .inject:disabled { opacity: .7; cursor: progress; }
+.desk3 .desk-report { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 62%); backdrop-filter: blur(3px); }
+.desk3 .desk-report > div { display: grid; gap: 16px; width: min(560px, 100%); padding: 26px 28px; border: 1px solid #2c2c33; border-radius: 16px; background: #0b0c10; box-shadow: 0 24px 80px rgb(0 0 0 / 60%); }
+.desk3 .desk-report small { color: #8fdcb0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.desk3 .desk-report h2 { margin: 0; font-family: var(--font-display), sans-serif; font-size: 22px; font-weight: 500; line-height: 1.3; letter-spacing: -.01em; }
+.desk3 .desk-report h2 b { color: #ffb454; font-weight: 700; }
+.desk3 .desk-report ol { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 1.45; }
+.desk3 .desk-report li { padding-left: 12px; border-left: 3px solid var(--tone, #8b8b93); }
+.desk3 .desk-report li b { color: var(--tone, #f5f5f5); font-weight: 800; }
+.desk3 .desk-report li.analyst { --tone: var(--analyst); } .desk3 .desk-report li.quant { --tone: var(--quant); } .desk3 .desk-report li.risk { --tone: var(--risk); }
+.desk3 .desk-report li.executor { --tone: var(--executor); } .desk3 .desk-report li.owner { --tone: var(--owner); }
+.desk3 .desk-report dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; padding-top: 14px; border-top: 1px solid #1f2026; }
+.desk3 .desk-report dt { color: #8b8b93; font-size: 12px; }
+.desk3 .desk-report dd { margin: 4px 0 0; font-size: 17px; font-variant-numeric: tabular-nums; }
+.desk3 .desk-report dd b { color: #8fdcb0; }
+.desk3 .desk-report button { justify-self: start; padding: 10px 18px; border: 1px solid #8fdcb0; border-radius: 8px; background: #8fdcb0; color: #06070b; font: inherit; font-weight: 700; cursor: pointer; }
+.desk3.mine .chartcard .ranges { display: none; }

@@ -138,7 +138,10 @@ function build(container) {
     focus(name) { goal = VIEWS[name] ?? VIEWS.all; settling = 200; },
     resize() {
       const { clientWidth: width, clientHeight: height } = container;
-      renderer.setSize(width, height); camera.aspect = width / height; camera.updateProjectionMatrix();
+      renderer.setSize(width, height); camera.aspect = width / height;
+      // The scene is framed for a wide panel. On a narrower one the view widens so nothing is cut off at the sides.
+      camera.fov = 2 * Math.atan(Math.tan(Math.PI / 10) * Math.max(1, 1.62 / camera.aspect)) * 180 / Math.PI;
+      camera.updateProjectionMatrix();
     },
     dispose() { for (const chip of chips) chip.element.remove(); cancelAnimationFrame(frameId); controls.dispose(); renderer.dispose(); renderer.domElement.remove(); },
   };

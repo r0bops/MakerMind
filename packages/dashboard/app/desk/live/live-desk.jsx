@@ -1,0 +1,321 @@
+'use client';
+
+// The owner's desk after onboarding: the live price, the payoff of the concentrated-liquidity positions,
+// the agents at work, and one control that injects a volatility forecast to show how the desk reacts.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Scene, { VENUE_COLOR } from '../scene';
+import { PayoffChart, PriceChart } from '../chart';
+import { Info, Logo, PoweredByHedera, fonts } from '../../brand';
+import { applyRule, loadSetup } from '../../../lib/intent';
+import { ASSETS, assetOf } from '../../../lib/assets';
+import { ACTION_LABELS, GUARDRAILS, VENUES, createDesk, economics, execute, halfWidthOf, payoffCurve, positionValue, runPass, summary } from '../../../lib/desk-engine';
+
+const AGENTS = [
+  { id: 'Analyst', label: 'Analyst', role: 'market and data', tone: 'analyst' },
+  { id: 'Quant', label: 'Quant', role: 'scores actions', tone: 'quant' },
+  { id: 'Risk Officer', label: 'Risk Officer', role: 'guardrail, veto', tone: 'risk' },
+  { id: 'Owner', label: 'You', role: 'owner', tone: 'owner' },
+  { id: 'Executor', label: 'Executor', role: 'moves capital', tone: 'executor' },
+];
+const TONE = Object.fromEntries(AGENTS.map(({ id, tone }) => [id, tone]));
+const money = (value, digits = 0) => value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const pct = (value, digits = 1) => `${(value * 100).toFixed(digits)}%`;
+const clock = (at) => new Date(at).toISOString().slice(11, 19);
+const REPORT = { from: 'Executor', to: 'all', kind: 'info', label: 'SETTLED' };
+const STEP_MS = 2100, PASS_MS = 6000;
+const FORECAST = 0.03;   // the hourly volatility the quant model agent predicts when the forecast is injected
+
+// What each event says in the chat, and the message it sends across the mesh.
+function read(event) {
+  const { type, payload, actor } = event;
+  const say = (text, flow, extra = {}) => ({ text, flow, ...extra });
+  if (type === 'payment.settled') return say(`x402: asked the quant model agent for its volatility forecast, got "402 Payment Required", paid ${payload.amount} ${payload.asset}`,
+    { from: 'Analyst', to: 'Data', kind: 'pay', amount: payload.amount, packets: [
+      { from: 'Analyst', to: 'Data', label: 'GET /volatility', kind: 'info' },
+      { from: 'Data', to: 'Analyst', label: '402 Payment Required', kind: 'veto', delay: 1.5 },
+      { from: 'Analyst', to: 'Data', label: `PAY ${payload.amount} ℏ`, kind: 'pay', delay: 3.0 }] }, { hold: 5200 });
+  if (type === 'signal') return say(payload.forecast ? `Forecast delivered: hourly volatility ${payload.value}, from the quant model agent` : `Hourly volatility ${payload.value}${payload.source === 'paid' ? ' (paid forecast delivered)' : ' (free estimate)'}`,
+    payload.source === 'paid' ? { from: 'Data', to: 'Analyst', kind: 'data', label: `200 OK · σ ${payload.value}` } : null);
+  if (type === 'proposal') return say(payload.task, { from: 'Analyst', to: 'Quant', kind: 'info', label: 'PROPOSAL' });
+  if (type === 'score') { const best = payload.options.find(({ chosen }) => chosen) ?? payload.options[0];
+    return say(`${best.label}: ${best.score >= 0 ? '+' : ''}${best.score.toFixed(2)} an hour against keeping. ${payload.options.length} actions scored.`, { from: 'Quant', to: 'Risk Officer', kind: 'info', label: 'SCORES' }); }
+  if (type === 'route') { const chosen = payload.routes.find(({ id }) => id === payload.chosen);
+    return say(`Route: ${chosen.label.toLowerCase()}`, { from: 'Quant', to: 'Risk Officer', kind: 'info', label: 'ROUTE' }); }
+  if (type === 'risk.verdict') return payload.status === 'VETO' ? say(`Veto: ${payload.action}. ${payload.reason}`, { from: 'Risk Officer', to: 'Analyst', kind: 'veto', label: 'VETO' }, { veto: true })
+    : say(`Approved. ${payload.reason}`, { from: 'Risk Officer', to: 'Owner', kind: 'info', label: 'APPROVED' });
+  if (type === 'approval.requested') return say(`Needs your approval: ${payload.action}`, { from: 'Risk Officer', to: 'Owner', kind: 'test', label: 'APPROVE?' }, { ask: true });
+  if (type === 'approval.auto') return say('Inside your rules. Approved automatically.', { from: 'Owner', to: 'Executor', kind: 'info', label: 'GO · AUTO' });
+  if (type === 'approval.owner') return say(payload.approved ? 'Approved.' : 'Rejected.', payload.approved ? { from: 'Owner', to: 'Executor', kind: 'info', label: 'GO' } : { from: 'Owner', to: 'Analyst', kind: 'veto', label: 'REJECTED' });
+  if (type === 'position.changed') return say(payload.change === 'reduce' ? `Withdrew ${payload.removed} of the liquidity from every venue to the vault` : payload.change === 'redeploy' ? 'Redeployed idle funds from the vault into new ranges'
+    : `${payload.venue}: range now ${payload.range[0].toFixed(2)} – ${payload.range[1].toFixed(2)}`, REPORT, { capital: { venues: payload.venues, direction: payload.direction ?? 'range' } });
+  if (type === 'venue.transfer') return say(`Bridge ${payload.status === 'IN_TRANSIT' ? 'sent' : 'delivered'}: ${payload.amount} mUSD, ${payload.venue}, via ${payload.via}`, payload.status === 'DELIVERED' ? REPORT : null, { capital: { venues: payload.venues, direction: 'bridge' } });
+  if (type === 'hedge.updated') return say(`Hedge settled. Asset share ${payload.beforePct}% → ${payload.afterPct}%.`, REPORT, { capital: { venues: ['vault'], direction: 'hedge' } });
+  return actor === 'Executor' || type.startsWith('agent.') ? null : say(payload.text ?? type, null);
+}
+
+// The short account of what the desk did after a forecast, taken from the events it produced.
+function summarise(story) {
+  const of = (type) => story.events.filter((event) => event.type === type);
+  const paid = of('payment.settled')[0];
+  const vetoes = of('risk.verdict').filter(({ payload }) => payload.status === 'VETO');
+  const moves = [...of('position.changed'), ...of('hedge.updated'), ...of('venue.transfer').filter(({ payload }) => payload.status === 'DELIVERED')];
+  const best = of('score').map(({ payload }) => payload.options.find(({ chosen }) => chosen)).filter(Boolean)[0];
+  const describe = ({ type, payload }) => type === 'hedge.updated' ? `hedged the asset share from ${payload.beforePct}% to ${payload.afterPct}%`
+    : type === 'venue.transfer' ? `moved ${payload.amount} mUSD ${payload.venue}` : payload.change === 'reduce' ? `withdrew ${payload.removed} of the liquidity from every venue to the vault`
+      : payload.change === 'redeploy' ? 'redeployed idle funds into new ranges' : `${payload.change === 'resize' ? 'resized' : 'recentred'} the ${payload.venue} range to ${payload.range[0].toFixed(2)} – ${payload.range[1].toFixed(2)}`;
+  const waiting = of('approval.requested').length > of('approval.owner').length;
+  // Several withdrawals in a row read as one: how much came out in total, and in how many steps.
+  const deployed = (desk) => desk.venues.reduce((sum, venue) => sum + positionValue(venue.position, desk.price), 0);
+  const withdrawals = moves.filter(({ payload }) => payload.change === 'reduce');
+  const pulled = deployed(story.before) > 0 ? 1 - deployed(story.after) / deployed(story.before) : 0;
+  const steps = [
+    ...(withdrawals.length > 1 ? [`pulled ${Math.round(pulled * 100)}% of the liquidity back to the vault in ${withdrawals.length} steps of ${withdrawals[0].payload.removed} each`] : withdrawals.map(describe)),
+    ...moves.filter(({ payload }) => payload.change !== 'reduce').map(describe),
+  ];
+  return {
+    forecast: story.forecast, breakEven: story.breakEven, before: story.before, after: story.after, waiting,
+    lines: [
+      paid && ['Analyst', `bought the forecast from the quant model agent for ${paid.payload.amount} ℏ over x402.`],
+      best && ['Quant', `scored the options. Best: ${best.label.toLowerCase()}, ${best.score >= 0 ? '+' : ''}${best.score.toFixed(2)} an hour against keeping.`],
+      vetoes.length ? ['Risk Officer', `vetoed "${vetoes[0].payload.action}". ${vetoes[0].payload.reason}`] : null,
+      of('risk.verdict').some(({ payload }) => payload.status === 'APPROVE') && moves.length ? ['Risk Officer', 'approved the action that fits your rules.'] : null,
+      waiting ? ['You', 'are asked to approve before anything moves.'] : moves.length ? ['Executor', `${steps.join(', then ')}.`] : ['Executor', 'did nothing. Keeping the positions was the best option.'],
+    ].filter(Boolean),
+  };
+}
+
+function Chat({ messages, chips, onSend, placeholder }) {
+  const [text, setText] = useState('');
+  const box = useRef(null);
+  useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [messages.length]);
+  const submit = (event) => { event.preventDefault(); if (text.trim()) { onSend(text.trim()); setText(''); } };
+  return <aside className="talk">
+    <header><b>Your agents</b><Info side="left">Every message the agents send each other appears here. You can also type a rule, for example "max 30% per action" or "ask me before hedges".</Info></header>
+    <ol ref={box}>{messages.map((message) => <li key={message.id} className={(TONE[message.actor] ?? 'sys') + (message.veto ? ' veto' : '') + (message.ask ? ' ask' : '') + (message.mine ? ' mine' : '')}>
+      <b>{message.actor === 'Owner' ? 'You' : message.actor}<time>{message.time}</time></b><p>{message.text}</p></li>)}</ol>
+    <div className="chips">{chips.map((chip) => <button type="button" key={chip.label} className={chip.tone ?? ''} onClick={() => onSend(chip.send ?? chip.label)}>{chip.label}</button>)}</div>
+    <form onSubmit={submit}>
+      <input value={text} onChange={(event) => setText(event.target.value)} placeholder={placeholder} aria-label="Message the desk" />
+      <button type="submit" aria-label="Send">↑</button>
+    </form>
+  </aside>;
+}
+
+function useLive(assetId) {
+  const asset = assetOf(assetId);
+  const [market, setMarket] = useState(null);
+  const [desk, setDesk] = useState(null);
+  const [shown, setShown] = useState(null);
+  const [guardrail, setGuardrail] = useState({ ...GUARDRAILS.balanced });
+  const [approval, setApproval] = useState({ mode: 'auto', ask: [] });
+  const [running, setRunning] = useState(true);
+  const [dial, setDial] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [active, setActive] = useState(null);
+  const [latest, setLatest] = useState({});
+  const [flow, setFlow] = useState(null);
+  const [capital, setCapital] = useState(null);
+  const [ticks, setTicks] = useState([]);
+  const [markers, setMarkers] = useState([]);
+  const [clockNow, setClockNow] = useState(Date.now());
+  const [idle, setIdle] = useState(true);
+  const [report, setReport] = useState(null);
+  const [setup, setSetup] = useState(null);
+  const queue = useRef([]);
+  const state = useRef({});
+  const story = useRef(null);
+  const flowShares = useRef(VENUES.map(({ flowShare }) => flowShare));
+  state.current = { desk, market, guardrail, approval, dial };
+
+  useEffect(() => {
+    let stop = false;
+    const load = async () => { try { const body = await (await fetch(`/api/desk/market?asset=${asset.id}`, { cache: 'no-store' })).json();
+      if (!stop && body.price) { setMarket({ ...body, readAt: Date.now() }); setTicks((current) => [...current, [Date.now(), body.price]].slice(-400)); } } catch { /* keep the last reading */ } };
+    load();
+    const timer = setInterval(load, 15_000), tick = setInterval(() => setClockNow(Date.now()), 1000);
+    return () => { stop = true; clearInterval(timer); clearInterval(tick); };
+  }, [asset.id]);
+  useEffect(() => { const saved = loadSetup(); if (!saved) return; setSetup(saved);
+    if (saved.guardrail) setGuardrail(saved.guardrail); if (saved.approval) setApproval(saved.approval);
+    if (saved.shares) flowShares.current = VENUES.map(({ id }) => saved.shares[id] ?? 0); }, []);
+  useEffect(() => { if (market && !desk) { const saved = loadSetup(); const fresh = createDesk({ price: market.price, capital: saved?.capital ?? 10_000, shares: saved?.shares ?? null }); setDesk(fresh); setShown(fresh); } }, [market, desk]);
+
+  const say = useCallback((actor, text, extra = {}) => setMessages((current) => [...current, { id: `${Date.now()}-${current.length}`, actor, time: clock(Date.now()), text, ...extra }].slice(-120)), []);
+  const push = useCallback((events, after) => { setIdle(false); queue.current.push(...events.map((event) => ({ event })), ...(after ? [{ after }] : [])); }, []);
+
+  useEffect(() => {
+    let timer = 0;
+    // Reveal one queued event at a time, so each message can be read.
+    const reveal = () => {
+      const item = queue.current.shift();
+      if (!item) {
+        setActive(null); setFlow(null); setCapital(null); setIdle(true);
+        if (story.current?.done) { setReport(summarise(story.current)); story.current = null; }
+        return 500;
+      }
+      if (item.after) { setShown(item.after); return 60; }
+      const { event } = item;
+      const line = read(event);
+      setActive(event.type === 'agent.completed' ? null : event.actor);
+      if (!line) return 250;
+      setLatest((current) => ({ ...current, [event.actor]: line.text }));
+      setFlow(line.flow); setCapital(line.capital ?? null);
+      say(event.actor, line.text, { veto: line.veto, ask: line.ask });
+      if (line.capital && event.type !== 'venue.transfer') setMarkers((current) => [...current, { x: Date.now(), label: event.payload.change ?? 'hedge', color: '#4ade80' }].slice(-8));
+      return line.hold ?? (line.capital ? STEP_MS + 1400 : STEP_MS);
+    };
+    const step = () => { timer = setTimeout(step, reveal()); };
+    timer = setTimeout(step, 400);
+    return () => clearTimeout(timer);
+  }, [say]);
+
+  useEffect(() => {
+    if (!running) return undefined;
+    const pass = () => {
+      const now = state.current;
+      if (!now.desk || !now.market || now.desk.pending || queue.current.length) return;
+      const drift = flowShares.current.map((share) => share <= 0 ? 0 : Math.max(0.08, share + (Math.random() - 0.5) * 0.06));
+      const sum = drift.reduce((total, share) => total + share, 0);
+      flowShares.current = drift.map((share) => share / sum);
+      const result = runPass(now.desk, { price: now.market.price, liveVol: now.market.hourlyVol, dialVol: now.dial, dialSource: 'forecast', guardrail: now.guardrail, approval: now.approval,
+        flowShares: flowShares.current, elapsedHours: PASS_MS / 3_600_000, at: Date.now() });
+      if (story.current && !story.current.done) {
+        const tale = story.current;
+        tale.events.push(...result.events); tale.passes += 1; tale.after = result.desk;
+        const moved = result.events.some(({ type }) => ['position.changed', 'hedge.updated', 'venue.transfer'].includes(type));
+        // The story ends once the desk settles, asks the owner, or has acted three times.
+        if (!moved || result.desk.pending || tale.passes >= 3) tale.done = true;
+      }
+      setDesk(result.desk); push(result.events, result.desk);
+    };
+    pass();
+    const timer = setInterval(pass, PASS_MS);
+    return () => clearInterval(timer);
+  }, [running, push]);
+
+  const decide = (approved) => {
+    const pending = desk?.pending; if (!pending) return;
+    const events = [{ id: `${pending.id}:owner`, decisionId: pending.id, at: Date.now(), actor: 'Owner', type: 'approval.owner', payload: { approved, action: pending.label } }];
+    const next = approved ? execute(desk, pending, { id: pending.id, at: Date.now(), events, injected: pending.injected }) : { ...desk, pending: null };
+    setDesk(next); push(events, next);
+  };
+  const inject = () => {
+    if (!desk || !market) return;
+    story.current = { forecast: FORECAST, breakEven: economics(desk, FORECAST).breakEven, before: desk, after: desk, events: [], passes: 0, done: false };
+    setReport(null); setDial(FORECAST); setRunning(true);
+    say('Quant model agent', `New forecast available: hourly volatility ${pct(FORECAST, 2)}. Price 0.005 ℏ over x402.`);
+  };
+  const calm = () => { setDial(null); story.current = null; say('Desk', 'Back on the live volatility reading.'); };
+
+  const send = (raw) => {
+    const text = raw.toLowerCase();
+    if (desk?.pending && /^(approve|yes|ok|go)/.test(text)) return decide(true);
+    if (desk?.pending && /^(reject|no|deny)/.test(text)) return decide(false);
+    say('Owner', raw, { mine: true });
+    if (/^(start|resume|run)\b/.test(text)) { setRunning(true); return say('Desk', 'Desk running.'); }
+    if (/^(pause|stop)\b/.test(text)) { setRunning(false); return say('Desk', 'Desk paused. Nothing moves until you resume.'); }
+    if (/inject|forecast|spike/.test(text)) return inject();
+    if (/live volatility|calm|reset/.test(text)) return calm();
+    const rule = applyRule(raw, guardrail, approval);
+    if (rule) { setGuardrail(rule.guardrail); setApproval(rule.approval); return say('Desk', rule.reply); }
+    return say('Desk', 'I did not catch that. Try "max 30% per action", "ask me before hedges", "conservative" or "pause".');
+  };
+
+  if (!market || !desk || !shown) return { ready: false, send, messages, setup };
+  const hourlyVol = dial ?? market.hourlyVol;
+  const totals = summary(shown);
+  const econ = economics(shown, hourlyVol);
+  const now = Date.now();
+  const from = now - 140 * 60_000;
+  const price = [...market.closes.filter(([time]) => time >= from && time < (ticks[0]?.[0] ?? now)), ...ticks];
+  const pending = desk.pending && idle ? desk.pending : null;
+  const deployed = shown.venues.filter((venue) => positionValue(venue.position, shown.price) > 1);
+  return {
+    ready: true, send, messages, active, latest, flow, capital, pending, running, dial, hourlyVol, econ, market, shown, setup, report, setReport, inject, calm, decide,
+    busy: !!story.current, spent: desk.spent, budget: guardrail.dataBudget, readAgo: Math.max(0, Math.round((clockNow - market.readAt) / 1000)),
+    chart: { title: `${asset.symbol ?? asset.pair} price · live`, points: price, bucketMs: 3 * 60_000,
+      domain: [Math.floor(now / 180_000) * 180_000 - 42 * 180_000, Math.floor(now / 180_000) * 180_000 + 2 * 180_000], last: market.price, digits: 2,
+      subtitle: 'Each candle is three minutes. The coloured bands are the concentrated-liquidity ranges, one per venue. Fees are earned only while the price is inside a band.',
+      ranges: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price); return { id: venue.id, name: venue.name, logo: venue.logo, short: venue.name.slice(0, 3).toUpperCase(), color: VENUE_COLOR[venue.id],
+        lower: venue.position.lower, upper: venue.position.upper, active: value > 1, weight: 1, note: `±${pct(halfWidthOf(venue.position), 2)}` }; }),
+      markers: markers.filter(({ x }) => x >= from), timeLabel: (time) => new Date(time).toISOString().slice(11, 16) + ' UTC' },
+    payoff: { curve: payoffCurve(shown), price: shown.price, lower: deployed.length ? Math.min(...deployed.map(({ position }) => position.lower)) : 0,
+      upper: deployed.length ? Math.max(...deployed.map(({ position }) => position.upper)) : 0, breakEven: econ.breakEven, hourlyVol, fees: econ.fees, loss: econ.lvr },
+    venues: shown.venues.map((venue) => { const value = positionValue(venue.position, shown.price);
+      return { ...venue, value, range: `range ${venue.position.lower.toFixed(2)} – ${venue.position.upper.toFixed(2)} (±${pct(halfWidthOf(venue.position), 1)})` }; }),
+    vault: totals.idle, total: totals.value, baseShare: totals.baseShare, band: guardrail.baseBand,
+    note: `${guardrail.label} rules · ${approval.mode === 'auto' ? 'automatic inside your rules' : approval.mode === 'manual' ? 'asks every time' : `asks before ${approval.ask.map((id) => ACTION_LABELS[id].toLowerCase()).join(', ')}`} · data ${desk.spent.toFixed(3)} of ${guardrail.dataBudget} ℏ · ${totals.value - totals.hold >= 0 ? '+' : ''}${money(totals.value - totals.hold, 2)} against holding`,
+    chips: pending ? [{ label: 'Approve', tone: 'go' }, { label: 'Reject', tone: 'stop' }]
+      : [{ label: running ? 'Pause' : 'Resume', tone: running ? '' : 'go' }, { label: approval.mode === 'auto' ? 'Ask me before hedges' : 'Auto-approve' }],
+  };
+}
+
+function Report({ report, onClose }) {
+  const deployed = (desk) => desk.venues.reduce((sum, venue) => sum + positionValue(venue.position, desk.price), 0);
+  const before = deployed(report.before), after = deployed(report.after);
+  const loss = (desk) => economics(desk, report.forecast).lvr;
+  return <div className="desk-report" role="dialog" aria-modal="true" aria-labelledby="desk-report-title">
+    <div>
+      <small>What your desk just did</small>
+      <h2 id="desk-report-title">Volatility forecast <b>{pct(report.forecast, 1)}</b> an hour. Your break-even is <b>{pct(report.breakEven, 2)}</b>.</h2>
+      <ol>{report.lines.map(([who, what]) => <li key={who + what} className={TONE[who === 'You' ? 'Owner' : who] ?? ''}><b>{who}</b> {what}</li>)}</ol>
+      <dl>
+        <div><dt>Liquidity in the pools</dt><dd>{money(before)} → <b>{money(after)}</b></dd></div>
+        <div><dt>Expected loss at this volatility</dt><dd>{money(loss(report.before), 1)} → <b>{money(loss(report.after), 1)}</b> an hour</dd></div>
+      </dl>
+      <button type="button" onClick={onClose} autoFocus>Back to the desk</button>
+    </div>
+  </div>;
+}
+
+export default function LiveDesk({ initialAsset }) {
+  const [assetId, setAssetId] = useState(ASSETS[initialAsset] ? initialAsset : 'nvda');
+  useEffect(() => { const wanted = initialAsset ?? loadSetup()?.asset; if (ASSETS[wanted]) setAssetId(wanted); }, [initialAsset]);
+  const view = useLive(assetId);
+  const paying = view.flow?.kind === 'pay' || view.flow?.kind === 'data';
+  const wallet = view.setup?.wallet;
+
+  return <main className={`desk3 mine ${fonts}`}>
+    <section className="world">
+      {view.ready ? <Scene view={view}>
+        {AGENTS.map((agent) => { const speaking = view.active === agent.id || (view.pending && agent.id === 'Owner'); const to = view.flow?.from === agent.id ? view.flow.to : null;
+          return <div key={agent.id} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
+            <b>{agent.label}</b><small>{agent.role}</small>
+            {speaking && view.latest[agent.id] && <p>{to && <i>to {to === 'all' ? 'everyone' : to === 'Owner' ? 'you' : to === 'Data' ? 'the quant model agent' : to}</i>}{view.latest[agent.id]}</p>}</div>; })}
+        <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>decision record</small></div>
+        <div data-anchor="agent:Data" className={'tag3 agent data' + (paying ? ' on' : '')}><b>Quant model agent</b>
+          <small>{paying ? (view.flow.kind === 'pay' ? `x402 · paying ${view.flow.amount} ℏ` : 'x402 · paid, forecast delivered') : `x402 · ${view.spent.toFixed(3)} of ${view.budget} ℏ spent`}</small></div>
+        {view.venues.map((venue) => <div key={venue.id} data-anchor={`venue:${venue.id}`} data-align="above" className={`tag3 venue${venue.value < 1 ? ' empty' : ''}${view.capital?.venues?.includes(venue.id) ? ' on' : ''}`} style={{ '--venue': VENUE_COLOR[venue.id] }}>
+          <span><img src={venue.logo} alt="" /><b>{venue.name}</b></span><strong>{money(venue.value)}</strong><small>{venue.value < 1 ? 'nothing deployed' : venue.range}</small></div>)}
+        <div data-anchor="venue:vault" data-align="above" className={'tag3 venue vault' + (view.capital && (view.capital.venues.includes('vault') || ['toVault', 'fromVault'].includes(view.capital.direction)) ? ' on' : '')}>
+          <span><b>Vault</b></span><strong>{money(view.vault)}</strong><small>idle · total {money(view.total)}</small></div>
+      </Scene> : <p className="wait">Reading the live price…</p>}
+
+      <header className="hud top">
+        <Logo size={24} />
+        <div className="event"><span className="flag live">LIVE</span><b>{view.setup?.name ?? 'Your desk'}</b><small>{assetOf(assetId).pair} · concentrated liquidity on {view.ready ? view.venues.filter(({ value }) => value > 1).length : 3} venues</small></div>
+        {wallet?.position?.serial != null && <a className="setup" href={`https://hashscan.io/testnet/token/0.0.1310436/${wallet.position.serial}`} target="_blank" rel="noreferrer">SaucerSwap #{wallet.position.serial} ↗</a>}
+        {wallet?.uniswap?.id && <a className="setup" href={`https://app.uniswap.org/positions/v3/ethereum_sepolia/${wallet.uniswap.id}`} target="_blank" rel="noreferrer">Uniswap #{wallet.uniswap.id} ↗</a>}
+        <PoweredByHedera />
+      </header>
+
+      {view.ready && <div className="chartdock">
+        <PriceChart {...view.chart} />
+        <PayoffChart {...view.payoff} />
+      </div>}
+
+      {view.ready && <footer className="hud bottom">
+        {view.dial == null
+          ? <button type="button" className="inject" onClick={view.inject}>Inject a volatility forecast</button>
+          : <button type="button" className="inject calm" onClick={view.calm} disabled={view.busy}>{view.busy ? 'The desk is reacting…' : 'Back to live volatility'}</button>}
+        <span className={'stat' + (view.dial != null ? ' loss' : '')}>Volatility <b>{pct(view.hourlyVol, 2)}</b> an hour{view.dial != null ? ' · forecast' : ''} · break-even <b>{pct(view.econ.breakEven, 2)}</b></span>
+        <span className="stat live"><i className="livedot" aria-hidden="true" />{assetOf(assetId).symbol ?? 'Price'} <b>{view.market.price.toFixed(2)}</b> · read {view.readAgo}s ago</span>
+        <span className="stat">Fees <b>{money(view.econ.fees, 1)}</b>/h · expected loss <b className="loss">{money(view.econ.lvr, 1)}</b>/h</span>
+        <span className="stat">{view.payoff.upper > view.payoff.lower ? <>Concentrated liquidity · earning only between <b>{view.payoff.lower.toFixed(2)}</b> and <b>{view.payoff.upper.toFixed(2)}</b></> : <>Concentrated liquidity · <b>all withdrawn to the vault</b></>}</span>
+        <Info side="up">{view.note}</Info>
+      </footer>}
+      {view.report && <Report report={view.report} onClose={() => view.setReport(null)} />}
+    </section>
+    <Chat messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send} placeholder={view.pending ? 'Approve or reject…' : 'Tell the desk what to do…'} />
+  </main>;
+}

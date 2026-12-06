@@ -84,3 +84,13 @@ test('a venue cap can justify paying to withdraw while the owner retains veto po
   const total = summary(after);
   assert.ok(total.deployed * 0.8 / total.value <= GUARDRAILS.balanced.maxVenueShare + 1e-9);
 });
+
+test('a forecast from an outside model is bought over x402 and can pull liquidity', () => {
+  const desk = createDesk({ price: 100 });
+  const { events, desk: after } = runPass(desk, { price: 100, liveVol: 0.004, dialVol: 0.03, dialSource: 'forecast', guardrail: GUARDRAILS.balanced, approval: { mode: 'auto', ask: [] }, at: 1 });
+  const paid = events.find(({ type }) => type === 'payment.settled');
+  assert.equal(paid.payload.protocol, 'x402');
+  assert.deepEqual(events.find(({ type }) => type === 'signal').payload, { name: 'Hourly volatility', value: '3.0%', source: 'paid', forecast: true });
+  assert.ok(events.some(({ type, payload }) => type === 'position.changed' && payload.change === 'reduce'));
+  assert.ok(summary(after).deployed < summary(desk).deployed);
+});

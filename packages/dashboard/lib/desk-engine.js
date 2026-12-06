@@ -232,7 +232,7 @@ export const needsOwner = (action, approval) => action.type !== 'keep'
  * One pass: Analyst reads and buys data, Quant scores, Risk Officer reviews, then either the
  * Executor acts or the action waits for the owner. Returns the next desk and the events to show.
  */
-export function runPass(desk, { price, liveVol, dialVol = null, scenarioPrice = false, guardrail, approval, flowShares, elapsedHours = 0, at, outOfSync = {} }) {
+export function runPass(desk, { price, liveVol, dialVol = null, dialSource = 'dial', scenarioPrice = false, guardrail, approval, flowShares, elapsedHours = 0, at, outOfSync = {} }) {
   const next = structuredClone(desk);
   next.outOfSync = outOfSync;   // venues whose own price disagrees with the others: no new liquidity goes there
   next.pass += 1; next.price = price;
@@ -247,7 +247,12 @@ export function runPass(desk, { price, liveVol, dialVol = null, scenarioPrice = 
   const injected = dialVol != null || scenarioPrice;
   const hourlyVol = dialVol ?? liveVol;
   emit('Analyst', 'agent.started', { task: 'Reading prices on three venues' });
-  if (dialVol != null) {
+  if (dialVol != null && dialSource === 'forecast') {
+    // A forecast from an outside model: the Analyst buys it over x402 like any other reading.
+    next.spent += SIGNAL_PRICE;
+    emit('Analyst', 'payment.settled', { amount: SIGNAL_PRICE, asset: 'HBAR', resource: 'Volatility forecast from the quant model agent', protocol: 'x402' });
+    emit('Analyst', 'signal', { name: 'Hourly volatility', value: pct(hourlyVol), source: 'paid', forecast: true });
+  } else if (dialVol != null) {
     emit('Analyst', 'signal', { name: 'Hourly volatility', value: pct(hourlyVol), source: 'injected', note: 'Test reading from the dial' });
   } else if (next.spent + SIGNAL_PRICE <= guardrail.dataBudget + 1e-9) {
     next.spent += SIGNAL_PRICE;
