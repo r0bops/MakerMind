@@ -47,7 +47,7 @@ What this run covers, and what it does not:
 
 - **Covered:** the HTS-backed connector on Hedera and standard OFTs on Robinhood Chain and Sepolia, peers and enforced receive options on every pair, vaults fixed to each other, HTS association of the Hedera vaults, owner approval and executor submission on each chain, and delivery on all six routes.
 - **Seeded on Robinhood Chain.** The token's supply was minted on Robinhood Chain, because that deployment ran before a Sepolia wallet was funded. The Sepolia token started at zero and was funded over the bridge.
-- **No exposure ledger.** The transfers were approved and sent directly through the vaults. The PostgreSQL reservation steps (`submit`, `reconcile`) were not part of this run. [Issue #77](https://github.com/r0bops/MakerMind/issues/77)
+- **No exposure ledger.** The transfers were approved and sent directly through the vaults. The PostgreSQL reservation steps (`submit`, `reconcile`) were not part of this run. [Subsequent local PostgreSQL run](#public-testnet-transfer-through-local-postgresql-6-december-2026) · [Issue #77](https://github.com/r0bops/MakerMind/issues/77)
 - **A mock token.** mmbUSD is a test token issued for this run. It is not the token in the funded SaucerSwap pool.
 
 Check the run against public receipts. The command uses the same settlement verifier as the executor and needs no keys:
@@ -71,7 +71,9 @@ The Robinhood vault owner approved nonce 6 for exactly 1 mmbUSD to the Hedera va
 | Before executor signing | 1.000000 reserved | The owner cap was 276.972969, including 275.972969 for the existing Robinhood LP. The bridge reservation used the remaining 1.000000. |
 | Source transaction succeeded, 06:43:54 UTC | 1.000000 held | The executor sent 1 mmbUSD from the Robinhood vault in block 161633559. [Source receipt](https://explorer.testnet.chain.robinhood.com/tx/0x2e568e98b0bfbed2d32e18a6be1cab49b81425203784c610baa1dcd1a9740a82) |
 | Destination credit, 06:44:51 UTC | 1.000000 held pending source finality | The Hedera OFT credited 1,000,000 base units to vault `0x1375ecae7f9c790abebd8021364cd3d01eca2dbd` in block 43994278, 57 seconds after the source block. [Destination receipt](https://testnet.mirrornode.hedera.com/api/v1/contracts/results/0x32bd3f892ce06ed9cce46da930e0e033c019a70103a61413c4621f055018f300) |
-| After source finality, checked 07:10:54 UTC | 0.000000 reserved | The source finalized height reached 161636444, past the send block 161633559. Reconciliation matched the destination credit and GUID, closed the reservation, and returned total exposure to 275.972969 mock USD. |
+| Finalized receipt reconciliation, 07:10:54 UTC | 0.000000 held | PostgreSQL recorded `IN_TRANSIT` and `DELIVERED`, closed the reservation and restored 1.000000 mock USD of available capacity. The Robinhood finalized head reached 161636444, past the send block 161633559. Total exposure returned to 275.972969 mock USD. |
+
+The local run used the shared submit and reconcile functions with a user-unlocked executor keystore. Deployment-ledger verification and the ongoing executor custody decision remain tracked in [issue #77](https://github.com/r0bops/MakerMind/issues/77).
 
 ## Owner controls
 
