@@ -1,0 +1,96 @@
+{
+  "ETH": [
+    {
+      "hash": "0xd163f0c618d7f8eb064be7637d30317dab2e3944fe1b9421cd06d2e88d03581b",
+      "receipt": "https://explorer.testnet.chain.robinhood.com/api/v2/transactions/0xd163f0c618d7f8eb064be7637d30317dab2e3944fe1b9421cd06d2e88d03581b",
+      "at": "2026-12-04T17:32:37.000000Z",
+      "nativeRaw": "1148070000000",
+      "source": "https://api.exchange.coinbase.com/products/ETH-USD/candles?start=2026-12-04T17%3A31%3A00.000Z&end=2026-12-04T17%3A32%3A00.000Z&granularity=60",
+      "rateAt": "2026-12-04T17:32:00.000Z",
+      "microUsdNumerator": "1550100000",
+      "nativeDenominator": "1000000000000000000"
+    },
+    {
+      "hash": "0xc4f20e5d3967721e0d96295734c095fa317f005ebd227e056134fc29237f863d",
+      "receipt": "https://explorer.testnet.chain.robinhood.com/api/v2/transactions/0xc4f20e5d3967721e0d96295734c095fa317f005ebd227e056134fc29237f863d",
+      "at": "2026-12-04T17:32:54.000000Z",
+      "nativeRaw": "1243810000000",
+      "source": "https://api.exchange.coinbase.com/products/ETH-USD/candles?start=2026-12-04T17%3A31%3A00.000Z&end=2026-12-04T17%3A32%3A00.000Z&granularity=60",
+      "rateAt": "2026-12-04T17:32:00.000Z",
+      "microUsdNumerator": "1550100000",
+      "nativeDenominator": "1000000000000000000"
+    },
+    {
+      "hash": "0xf8600c465e053623fddc89fbb75b99b1df5382faeac5ced5e9212d5c9dfefabb",
+      "receipt": "https://explorer.testnet.chain.robinhood.com/api/v2/transactions/0xf8600c465e053623fddc89fbb75b99b1df5382faeac5ced5e9212d5c9dfefabb",
+      "at": "2026-12-04T17:33:09.000000Z",
+      "nativeRaw": "1174070000000",
+      "source": "https://api.exchange.coinbase.com/products/ETH-USD/candles?start=2026-12-04T17%3A32%3A00.000Z&end=2026-12-04T17%3A33%3A00.000Z&granularity=60",
+      "rateAt": "2026-12-04T17:33:00.000Z",
+      "microUsdNumerator": "1551650000",
+      "nativeDenominator": "1000000000000000000"
+    },
+    {
+      "hash": "0x6b879b331e46da261d9e68efd7ad2d61cb4ec7be9a64e1f1ff40182b92ba75de",
+      "receipt": "https://explorer.testnet.chain.robinhood.com/api/v2/transactions/0x6b879b331e46da261d9e68efd7ad2d61cb4ec7be9a64e1f1ff40182b92ba75de",
+      "at": "2026-12-04T17:33:24.000000Z",
+      "nativeRaw": "1244050000000",
+      "source": "https://api.exchange.coinbase.com/products/ETH-USD/candles?start=2026-12-04T17%3A32%3A00.000Z&end=2026-12-04T17%3A33%3A00.000Z&granularity=60",
+      "rateAt": "2026-12-04T17:33:00.000Z",
+      "microUsdNumerator": "1551650000",
+      "nativeDenominator": "1000000000000000000"
+    },
+    {
+      "hash": "0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a",
+      "receipt": "https://explorer.testnet.chain.robinhood.com/api/v2/transactions/0x11f1abd00e867df8a466d0bd165b7a3e4125ec3c49d21e492bbbff9b2f9f124a",
+      "at": "2026-12-04T17:41:43.000000Z",
+      "nativeRaw": "5087400000000",
+      "source": "https://api.exchange.coinbase.com/products/ETH-USD/candles?start=2026-12-04T17%3A40%3A00.000Z&end=2026-12-04T17%3A41%3A00.000Z&granularity=60",
+      "rateAt": "2026-12-04T17:41:00.000Z",
+      "microUsdNumerator": "1548610000",
+      "nativeDenominator": "1000000000000000000"
+    }
+  ],
+  "HBAR": [
+    {
+      "hash": "0x1808d37d1bbaeb276e732440a9f93bb1c87402aac749103714a2e5a296cad035",
+      "receipt": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11720073-1796344446-565751363",
+      "at": "1796344452.249107104",
+      "nativeRaw": "93545256",
+      "source": "https://testnet.mirrornode.hedera.com/api/v1/network/exchangerate?timestamp=1796344452.249107104",
+      "rateAt": "1796342461.416399104",
+      "microUsdNumerator": "1518240000",
+      "nativeDenominator": "3000000000000"
+    },
+    {
+      "hash": "0x821d2bb5d78a36238bcc28a33aa97739aea6de16e352c3ff3ae4ec87f95ef1f2",
+      "receipt": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11720073-1796344581-008033303",
+      "at": "1796344585.973837104",
+      "nativeRaw": "10650024",
+      "source": "https://testnet.mirrornode.hedera.com/api/v1/network/exchangerate?timestamp=1796344585.973837104",
+      "rateAt": "1796342461.416399104",
+      "microUsdNumerator": "1518240000",
+      "nativeDenominator": "3000000000000"
+    },
+    {
+      "hash": "0xe0ffd9ca43a1d206e2ca481649f8081e6232a7f4aed9b018c0df595ef58eaed0",
+      "receipt": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11719995-1796344595-260474189",
+      "at": "1796344601.213961104",
+      "nativeRaw": "42511896",
+      "source": "https://testnet.mirrornode.hedera.com/api/v1/network/exchangerate?timestamp=1796344601.213961104",
+      "rateAt": "1796342461.416399104",
+      "microUsdNumerator": "1518240000",
+      "nativeDenominator": "3000000000000"
+    },
+    {
+      "hash": "0xe1025a63fb6db73e6c3773b7f753b2c51fa155e61dbf00ff581b78e6a3d35801",
+      "receipt": "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11720073-1796344881-093155646",
+      "at": "1796344885.203051677",
+      "nativeRaw": "12326496",
+      "source": "https://testnet.mirrornode.hedera.com/api/v1/network/exchangerate?timestamp=1796344885.203051677",
+      "rateAt": "1796342461.416399104",
+      "microUsdNumerator": "1518240000",
+      "nativeDenominator": "3000000000000"
+    }
+  ]
+}

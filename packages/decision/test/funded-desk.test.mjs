@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildFundedDesk } from '../funded-desk.mjs';
 
+import { historicalGasCost } from '../funded-gas.mjs';
+import eth from '../../dashboard/test/fixtures/robinhood-position.json' with { type: 'json' };
+import hbar from '../../dashboard/test/fixtures/saucerswap-position.json' with { type: 'json' };
+
 const robinhood = {
   status: 'live', stale: false, source: 'rpc', network: { name: 'Robinhood Chain testnet', chainId: '46630' },
   pair: { label: 'USDG / TSLA' }, asOf: { block: '161055906' }, readAt: '2026-12-04T21:40:00.000Z',
@@ -73,4 +77,20 @@ test('no configured positions produce no fabricated desk total', () => {
   assert.equal(desk.total.holdRaw, null);
   assert.equal(desk.total.differenceRaw, null);
   assert.equal(desk.venues.find((venue) => venue.id === 'ethereum').status, 'not-configured');
+});
+
+test('historical conversion requires each observed receipt and native fee to match', () => {
+  assert.equal(historicalGasCost('ETH', eth.costs).microUsd, 15338n);
+  assert.equal(historicalGasCost('HBAR', hbar.costs).microUsd, 80483n);
+  const duplicate = [...eth.costs.transactions];
+  duplicate[1] = duplicate[0];
+  assert.equal(historicalGasCost('ETH', { ...eth.costs, transactions: duplicate }), null);
+  const changed = structuredClone(hbar.costs);
+  changed.transactions[1].tinybar = '1';
+  assert.equal(historicalGasCost('HBAR', changed), null);
+  assert.equal(historicalGasCost('HBAR', { ...hbar.costs, status: 'partial' }), null);
+  const r = { ...robinhood, net: { status: 'converted', netRaw: '-15338' } };
+  const s = { ...saucerswap, net: { status: 'converted', netRaw: '-80485' } };
+  assert.equal(buildFundedDesk({ robinhood: r, saucerswap: s }).total.net.afterGasRaw, '-95823');
+  assert.equal(buildFundedDesk({ robinhood: r, saucerswap }).total.net.afterGasRaw, undefined);
 });

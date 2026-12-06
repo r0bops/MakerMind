@@ -79,7 +79,7 @@ Four public Hedera receipts are counted once:
 | Owner withdrawal | `12326496` | `0.12326496` |
 | **Total** | **`159033672`** | **`1.59033672`** |
 
-No time-aligned HBAR→USDC conversion is configured, so `net.status` is `missing-conversion`. The UI shows the native HBAR cost and labels the comparison gross of gas.
+The Hedera Mirror Node exchange rate active at each consensus timestamp values these four receipts at 0.080483 USD in total.
 
 ## Robinhood position
 
@@ -92,7 +92,7 @@ The Robinhood read is unchanged and documented in the [USDG/TSLA report](DESK_PO
 | Hold: actual mint basket | `4489` | `0.004489` |
 | Difference | `0` | `0.000000` |
 
-Gas is `9897400000000` wei / `0.000009897400000000` ETH across five receipts. No ETH→USDG conversion is configured.
+Gas is `9897400000000` wei / `0.000009897400000000` ETH across five receipts. The last completed Coinbase ETH-USD minute candle before each transaction values these five receipts at 0.015338 USD in total.
 
 ## Ethereum Sepolia
 
@@ -118,11 +118,15 @@ The par conversion is explicit:
 - USDC and USDG are both dollar stablecoins on the funded testnets.
 - No cross-venue market or bridge conversion is available.
 - Per-venue native quotes and costs remain visible.
-- Net performance is not reported until ETH→USDG and HBAR→USDC conversions are configured.
+- The desk shows the difference against holding before gas and after the nine matched receipts. Testnet gas uses USD reference prices. Swap and paid-data spend require their own attribution.
+
+At 07:37 UTC on 6 December 2026 the combined difference was −0.000771 stable units before gas and −0.096592 after gas. Each conversion rounds to the nearest microdollar per receipt. The desk suppresses the combined after-gas result if either venue has incomplete receipts, an unexpected native fee, or an unavailable gross comparison. [Per-receipt evidence](../packages/decision/fixtures/funded-gas-prices.json)
+
+To compare the saved prices and fees with the public transactions and rate providers, run `node packages/decision/reproduce-gas-prices.mjs --check`.
 
 ### Sample API result
 
-`GET /api/desk/chain?asset=nvda` returns `robinhoodPosition`, `saucerswapPosition`, `sepoliaPosition` and `fundedDesk` alongside the legacy `position` field. The example below predates the Sepolia mint.
+`GET /api/desk/chain?asset=nvda` returns `robinhoodPosition`, `saucerswapPosition`, `sepoliaPosition` and `fundedDesk` alongside the legacy `position` field. The example below predates the Sepolia mint and historical gas conversion.
 
 ```json
 {
@@ -194,7 +198,7 @@ The script reads both venues, prints the native and combined values, and does no
 ## Remaining for issue #44
 
 - **Ethereum mainnet:** a funded MakerMind mainnet position remains a separate milestone in [#43](https://github.com/r0bops/MakerMind/issues/43).
-- **Net costs:** time-aligned ETH→USDG and HBAR→USDC conversions. Native costs are shown; net performance is still missing.
+- **Other costs:** associate any swap fees or paid-data charges with the positions before reporting an all-cost result.
 - **Venue UI checks:** a comparable-block SaucerSwap/Robinhood UI observation if an operator interface becomes available. The independent contract reads and receipts remain the check.
 - **More venue-specific flows:** new collections, liquidity changes or external transfers need their own accounting. The current observations reconcile the known reduction, collection and withdrawal.
 - **Issue #17 and #34:** shared exposure budget and coordinated shift remain independent and require signing/funding evidence.
