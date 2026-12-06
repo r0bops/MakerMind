@@ -1,0 +1,473 @@
+{
+  "digest": "b314ab82d125f44df603607b4bc35fdb0ce1196e658b315ee1142a17fdda7b8e",
+  "signal": {
+    "block": "43996920",
+    "decisionId": null,
+    "expiresAt": 1796545001,
+    "fetchedAt": 1796544904,
+    "limitBps": 300,
+    "marketId": "hedera-testnet-mmr-stable-v1",
+    "product": "hedera-usdc-benchmark-window-v1",
+    "quotePriceBaseUnits": "97478200",
+    "quoteSizeBaseUnits": "500000",
+    "snapshotDigest": "aa83889d1e9702c12fef2d9ba1834762ce3daaa36020cfd8e4653ce12a4ff132",
+    "source": "https://api.kraken.com/0/public/Trades?pair=USDCUSD&count=50",
+    "sourceMode": "live-observation",
+    "trades": [
+      {
+        "id": 24896987,
+        "observedAt": 1796544785,
+        "price": "0.99980000"
+      },
+      {
+        "id": 24896988,
+        "observedAt": 1796544790,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896989,
+        "observedAt": 1796544791,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896990,
+        "observedAt": 1796544795,
+        "price": "0.99980000"
+      },
+      {
+        "id": 24896991,
+        "observedAt": 1796544796,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896992,
+        "observedAt": 1796544803,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896993,
+        "observedAt": 1796544806,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896994,
+        "observedAt": 1796544807,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896995,
+        "observedAt": 1796544808,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896996,
+        "observedAt": 1796544816,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896997,
+        "observedAt": 1796544827,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896998,
+        "observedAt": 1796544832,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24896999,
+        "observedAt": 1796544836,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897000,
+        "observedAt": 1796544839,
+        "price": "0.99980000"
+      },
+      {
+        "id": 24897001,
+        "observedAt": 1796544840,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897002,
+        "observedAt": 1796544842,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897003,
+        "observedAt": 1796544844,
+        "price": "0.99980000"
+      },
+      {
+        "id": 24897004,
+        "observedAt": 1796544845,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897005,
+        "observedAt": 1796544852,
+        "price": "0.99980000"
+      },
+      {
+        "id": 24897006,
+        "observedAt": 1796544852,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897007,
+        "observedAt": 1796544852,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897008,
+        "observedAt": 1796544853,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897009,
+        "observedAt": 1796544854,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897010,
+        "observedAt": 1796544857,
+        "price": "0.99980000"
+      },
+      {
+        "id": 24897011,
+        "observedAt": 1796544866,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897012,
+        "observedAt": 1796544866,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897013,
+        "observedAt": 1796544867,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897014,
+        "observedAt": 1796544868,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897015,
+        "observedAt": 1796544876,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897016,
+        "observedAt": 1796544882,
+        "price": "0.99980000"
+      },
+      {
+        "id": 24897017,
+        "observedAt": 1796544884,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897018,
+        "observedAt": 1796544895,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897019,
+        "observedAt": 1796544896,
+        "price": "0.99980000"
+      },
+      {
+        "id": 24897020,
+        "observedAt": 1796544897,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897021,
+        "observedAt": 1796544897,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897022,
+        "observedAt": 1796544901,
+        "price": "0.99970000"
+      },
+      {
+        "id": 24897023,
+        "observedAt": 1796544902,
+        "price": "0.99980000"
+      }
+    ],
+    "windowStart": 1796544784
+  },
+  "snapshot": {
+    "blockers": [],
+    "checks": [
+      "SWAP_RECEIPT",
+      "POOL_STATE",
+      "VAULT_CUSTODY",
+      "EXECUTABLE_QUOTE",
+      "REFERENCE",
+      "PRICE_POLICY"
+    ],
+    "custody": {
+      "amounts": [
+        "4525154",
+        "4872416"
+      ],
+      "asOf": {
+        "at": "2026-12-06T08:14:41.000Z",
+        "block": "43996920"
+      },
+      "fee": 3000,
+      "formattedAmounts": [
+        "4.525154",
+        "4.872416"
+      ],
+      "inRange": true,
+      "liquidity": "226231396",
+      "lower": -660,
+      "manager": "0.0.1308184",
+      "nft": "0.0.1310436",
+      "serial": "530",
+      "source": "hedera-rpc:position-manager",
+      "token0": "0x0000000000000000000000000000000000b2D961",
+      "token1": "0x0000000000000000000000000000000000b2D962",
+      "upper": 180,
+      "vault": "0.0.11721194"
+    },
+    "decisionBlock": {
+      "hash": "0x8b52550b6afea170d12025ec7f3f1525cac197edb0ff3534278aef16ffbce8f1",
+      "number": "43996920",
+      "timestamp": "1796544881"
+    },
+    "decisionId": null,
+    "digest": "aa83889d1e9702c12fef2d9ba1834762ce3daaa36020cfd8e4653ce12a4ff132",
+    "display": {
+      "currentVault": {
+        "asOf": {
+          "at": "2026-12-06T08:14:41.000Z",
+          "block": "43996920"
+        },
+        "pair": "mmrUSDC / mmrUSD",
+        "pool": "0.0.11721059",
+        "positions": [
+          {
+            "amounts": [
+              "4.525154",
+              "4.872416"
+            ],
+            "inRange": true,
+            "liquidity": "226231396",
+            "serial": "530",
+            "transaction": "0xd8642b5b43a663a4c8ceb7b8968862478c519f7694ae991e67ffbb8c94fb3f92"
+          }
+        ],
+        "readAt": "2026-12-06T08:14:47.000Z",
+        "status": "live",
+        "vault": "0.0.11721194"
+      },
+      "note": "The current vault read is shown with its own timestamp and is not part of the pinned snapshot digest.",
+      "readAt": "2026-12-06T08:14:47.000Z"
+    },
+    "eligible": true,
+    "expiresAt": 1796545001,
+    "feeExchangeRate": {
+      "cent_equivalent": 145920,
+      "expiration_time": 1796547600,
+      "hbar_equivalent": 30000
+    },
+    "marketDigest": "52249edba77ac7f6e432e235aed11a9fb1978e68779f58f5ba659806635d1363",
+    "marketId": "hedera-testnet-mmr-stable-v1",
+    "network": "hedera:testnet",
+    "owner": "0.0.11720073",
+    "policy": {
+      "maxDecisionBlockAgeSeconds": 120,
+      "maxDivergenceBps": 300,
+      "maxQuoteAgeSeconds": 120,
+      "maxQuoteImpactBps": 80,
+      "maxReferenceAgeSeconds": 120,
+      "minPoolLiquidity": "100000000",
+      "minSigningWindowSeconds": 15
+    },
+    "pool": {
+      "block": {
+        "hash": "0x8b52550b6afea170d12025ec7f3f1525cac197edb0ff3534278aef16ffbce8f1",
+        "number": "43996920",
+        "timestamp": "1796544881"
+      },
+      "fee": 3000,
+      "id": "0.0.11721059",
+      "liquidity": "865229109",
+      "price": "0.97827423",
+      "priceBaseUnits": "97827423",
+      "source": "hedera-rpc",
+      "sqrtPriceX96": "78362790421052240716815332351",
+      "tick": -220,
+      "token0": "0x0000000000000000000000000000000000b2D961",
+      "token1": "0x0000000000000000000000000000000000b2D962"
+    },
+    "provenance": {
+      "custody": {
+        "asOf": {
+          "at": "2026-12-06T08:14:41.000Z",
+          "block": "43996920"
+        },
+        "source": "hedera-rpc:position-manager"
+      },
+      "decisionBlock": {
+        "hash": "0x8b52550b6afea170d12025ec7f3f1525cac197edb0ff3534278aef16ffbce8f1",
+        "number": "43996920",
+        "timestamp": "1796544881"
+      },
+      "market": {
+        "digest": "52249edba77ac7f6e432e235aed11a9fb1978e68779f58f5ba659806635d1363",
+        "id": "hedera-testnet-mmr-stable-v1"
+      },
+      "network": "hedera:testnet",
+      "pool": {
+        "block": {
+          "hash": "0x8b52550b6afea170d12025ec7f3f1525cac197edb0ff3534278aef16ffbce8f1",
+          "number": "43996920",
+          "timestamp": "1796544881"
+        },
+        "source": "hedera-rpc"
+      },
+      "quote": {
+        "block": {
+          "hash": "0x8b52550b6afea170d12025ec7f3f1525cac197edb0ff3534278aef16ffbce8f1",
+          "number": "43996920",
+          "timestamp": null
+        },
+        "deadline": 1796545001,
+        "fetchedAt": 1796544887,
+        "observationKind": "provider-timestamp",
+        "observedAt": 1796544881,
+        "snapshot": "0x8b52550b6afea170d12025ec7f3f1525cac197edb0ff3534278aef16ffbce8f1:500000",
+        "source": "saucerswap-v2-quote"
+      },
+      "reference": {
+        "fetchedAt": 1796544885,
+        "observationKind": "provider-timestamp",
+        "observedAt": 1796544884,
+        "snapshot": "kraken:USDCUSD:trade:24897017",
+        "source": "kraken:USDCUSD",
+        "url": "https://api.kraken.com/0/public/Trades?pair=USDCUSD&count=1"
+      },
+      "trade": {
+        "block": {
+          "at": "2026-12-05T12:35:26.000Z",
+          "hash": "0x8fe68d72500994dbf2c62da5629ef5381b652858c3f3315493e00e42b441802ccedcdcd045c673d13ebc89634d4be0e6",
+          "number": "43962483",
+          "timestamp": "1796474126"
+        },
+        "hash": "0xc3a43056a01819865bdb97b166feb0ac82e5b56019de5c747d3a3b74f7917ce0",
+        "logIndex": 4,
+        "source": "hedera-mirror:contracts/results"
+      }
+    },
+    "quote": {
+      "amountIn": "500000",
+      "amountOut": "487391",
+      "amountOutFormatted": "0.487391",
+      "block": {
+        "hash": "0x8b52550b6afea170d12025ec7f3f1525cac197edb0ff3534278aef16ffbce8f1",
+        "number": "43996920",
+        "timestamp": null
+      },
+      "calldata": "0x414bf3890000000000000000000000000000000000000000000000000000000000b2d9610000000000000000000000000000000000000000000000000000000000b2d9620000000000000000000000000000000000000000000000000000000000000bb8000000000000000000000000b91096fb0bd1ebcc9c11290cbad317956e38e889000000000000000000000000000000000000000000000000000000006b1519e9000000000000000000000000000000000000000000000000000000000007a1200000000000000000000000000000000000000000000000000000000000075cd50000000000000000000000000000000000000000000000000000000000000000",
+      "deadline": 1796545001,
+      "fee": 3000,
+      "fetchedAt": 1796544887,
+      "minimumOut": "482517",
+      "minimumOutFormatted": "0.482517",
+      "observationKind": "provider-timestamp",
+      "observedAt": 1796544881,
+      "pool": "0.0.11721059",
+      "price": "0.97478200",
+      "priceBaseUnits": "97478200",
+      "recipient": "0xb91096fb0bd1ebcc9c11290cbad317956e38e889",
+      "router": "0.0.1414040",
+      "routerAddress": "0x0000000000000000000000000000000000159398",
+      "sizeBaseUnits": "500000",
+      "snapshot": "0x8b52550b6afea170d12025ec7f3f1525cac197edb0ff3534278aef16ffbce8f1:500000",
+      "source": "saucerswap-v2-quote",
+      "tokenIn": "0x0000000000000000000000000000000000b2d961",
+      "tokenOut": "0x0000000000000000000000000000000000b2d962",
+      "venue": "SaucerSwap V2"
+    },
+    "reason": null,
+    "reference": {
+      "decimals": 8,
+      "fetchedAt": 1796544885,
+      "kind": "benchmark",
+      "mapping": "mmrUSDC and mmrUSD are test stables mapped at par to USDC/USD. The reference is a labelled benchmark for the mock pair.",
+      "observationKind": "provider-timestamp",
+      "observedAt": 1796544884,
+      "price": "0.99970000",
+      "priceBaseUnits": "99970000",
+      "snapshot": "kraken:USDCUSD:trade:24897017",
+      "source": "kraken:USDCUSD",
+      "url": "https://api.kraken.com/0/public/Trades?pair=USDCUSD&count=1"
+    },
+    "schemaVersion": 1,
+    "snapshotId": "snap:aa83889d1e9702c12fef2d9ba1834762ce3daaa36020cfd8e4653ce12a4ff132",
+    "status": "READY",
+    "trade": {
+      "amount0": "500000",
+      "amount1": "-487947",
+      "block": {
+        "at": "2026-12-05T12:35:26.000Z",
+        "hash": "0x8fe68d72500994dbf2c62da5629ef5381b652858c3f3315493e00e42b441802ccedcdcd045c673d13ebc89634d4be0e6",
+        "number": "43962483",
+        "timestamp": "1796474126"
+      },
+      "contractAddress": "0x0000000000000000000000000000000000159398",
+      "contractId": "0.0.1414040",
+      "hash": "0xc3a43056a01819865bdb97b166feb0ac82e5b56019de5c747d3a3b74f7917ce0",
+      "input": {
+        "amount": "500000",
+        "decimals": 6,
+        "formatted": "0.5",
+        "symbol": "mmrUSDC",
+        "token": "0.0.11721057"
+      },
+      "liquidity": "865229109",
+      "log": {
+        "data": "0x000000000000000000000000000000000000000000000000000000000007a120fffffffffffffffffffffffffffffffffffffffffffffffffffffffffff88df50000000000000000000000000000000000000000fd342e54d399294b5bcaf3ff0000000000000000000000000000000000000000000000000000000033925935ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff24",
+        "index": 4,
+        "topics": [
+          "0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67",
+          "0x0000000000000000000000000000000000000000000000000000000000159398",
+          "0x000000000000000000000000b91096fb0bd1ebcc9c11290cbad317956e38e889"
+        ]
+      },
+      "output": {
+        "amount": "487947",
+        "decimals": 6,
+        "formatted": "0.487947",
+        "symbol": "mmrUSD",
+        "token": "0.0.11721058"
+      },
+      "pool": "0.0.11721059",
+      "poolAddress": "0xe2dB1910D1e276c7A0213Af9920e3d1fa5F94458",
+      "price": "0.97827423",
+      "priceBaseUnits": "97827423",
+      "recipient": "0xb91096fb0bd1ebcc9c11290cbad317956e38e889",
+      "sender": "0x0000000000000000000000000000000000159398",
+      "source": "hedera-mirror:contracts/results",
+      "sqrtPriceX96": "78362790421052240716815332351",
+      "tick": -220
+    },
+    "triggerBlock": {
+      "at": "2026-12-05T12:35:26.000Z",
+      "hash": "0x8fe68d72500994dbf2c62da5629ef5381b652858c3f3315493e00e42b441802ccedcdcd045c673d13ebc89634d4be0e6",
+      "number": "43962483",
+      "timestamp": "1796474126"
+    },
+    "vault": "0.0.11721194",
+    "verdict": "READY"
+  }
+}

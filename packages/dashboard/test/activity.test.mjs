@@ -116,6 +116,9 @@ test('verified signal payments join the bound decision once and preserve legacy 
     owner: '0.0.11720073',
     readBudget: async () => ({ limit: '7500000', settled: '7500000', payments: transactions.map((transaction, index) => ({
       transaction, amount: '2500000', decisionId: index < 2 ? decisionId : null,
+      ...(index === 0 ? { resource: '/signals/usdc-window/' + 'a'.repeat(64), observation: {
+        product: 'hedera-usdc-benchmark-window-v1', count: 12, worstDivergenceBps: '251', withSignal: 'WITHIN_BAND',
+      } } : {}),
     })) }),
     query: async path => {
       const id = path.split('/')[1];
@@ -127,6 +130,7 @@ test('verified signal payments join the bound decision once and preserve legacy 
     },
   });
   const paid = (await poll()).events.filter(e => e.type === 'payment.settled');
+  assert.match(paid[0].payload.resource, /12 trades · 251 bps worst gap · within band/);
   assert.deepEqual(paid.map(e => e.decisionId), [decisionId, decisionId, transactions[2]]);
   assert.equal((await poll()).events.filter(e => e.type === 'payment.settled').length, 0);
 });

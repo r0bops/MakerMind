@@ -30,8 +30,12 @@ test('two purchases cannot claim the same signing allowance and an unresolved si
     assert.equal((await readSignalBudget(pool, buyer)).available, '0');
     await assert.rejects(confirmSignalSpend(pool, { buyer, resource, settlement: { success: true }, transactionId: 'wrong' }), /does not match/);
     const receipt = { buyer, resource, settlement: { success: true }, transactionId };
+    const observation = { withSignal: 'DIVERGENT', count: 10 };
+    await confirmSignalSpend(pool, { ...receipt, observation });
     await confirmSignalSpend(pool, receipt);
-    await confirmSignalSpend(pool, receipt);
+    await assert.rejects(confirmSignalSpend(pool, { ...receipt, observation: { count: 11 } }), /does not match/);
+    const row = await reserveSignalSpend(pool, inputs(resource));
+    assert.deepEqual(row.signal_observation, observation);
     assert.equal((await readSignalBudget(pool, buyer)).settled, '2500000');
     assert.equal((await reserveSignalSpend(pool, inputs('next'))).reason, 'SIGNAL_BUDGET_EXHAUSTED');
   } finally {

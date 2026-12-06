@@ -29,3 +29,25 @@ A new sandbox run uses `testnet-signal-purchase.mjs run <new-evidence.json>` wit
 Pass `--decision-id=` followed by the prepared `desk:` identifier when running the signal purchase. The buyer records that ID with the resource and price before signing. A retry must name the original decision. The wallet-free Activity view checks the exact buyer debit and merchant credit on the Mirror Node, then groups the payment under the decision recorded in the buyer’s ledger. Older purchases remain visible under their transaction IDs.
 
 The receipt proves the transfer. The local ledger supplies the decision association. A separate, signed Analyst proposal and Risk Officer verdict are required to prove how either agent used the signal. The recorded purchases above predate that linkage.
+
+## Current USDC/USD observation for the funded desk
+
+The live merchant can compare the executable 0.5 mmrUSDC quote at a pinned Hedera testnet block with up to 50 recent Kraken USDC/USD trades. The product retains the trades from the preceding 120 seconds, their exchange timestamps and IDs, the snapshot digest, the risk limit and the expiry. Its advisory reports the largest divergence in that sample. A mapped benchmark alone cannot authorize the vault to trade.
+
+At 08:15:04 UTC on 6 December 2026, 37 trades produced a worst gap of 250 bps for the quote at block 43996920. The market limit was 300 bps. The observation expired at 08:16:41 UTC. This was a read-only offer preview. [Recorded inputs](evidence/hedera-window-offer-2026-12-06.json)
+
+Recalculate that preview offline:
+
+```sh
+node packages/decision/testnet-signal-purchase.mjs inspect-live docs/evidence/hedera-window-offer-2026-12-06.json
+```
+
+For a new purchase, use the prepared desk decision containing its bound snapshot. The buyer requires the same decision ID and its existing testnet spending allowance. A plain snapshot report also works for an unpaid preview.
+
+```sh
+node packages/decision/testnet-signal-purchase.mjs prepare-live offer.json prepared-decision.json
+node packages/decision/testnet-signal-purchase.mjs run payment.json --live-offer=offer.json --decision-id="$(jq -r .decision.id prepared-decision.json)"
+node packages/decision/testnet-signal-purchase.mjs verify payment.json --live-offer=offer.json
+```
+
+The buyer checks expiry before signing. The merchant checks it again before settlement. Use the same offer and ledger to recover an earlier payment. The receipt establishes amount and consensus time. The local offer reproduces the advisory, and Activity displays its sample size, gap and status at payment. A new paid result and a signed handoff showing that the roles consumed it are still outstanding.

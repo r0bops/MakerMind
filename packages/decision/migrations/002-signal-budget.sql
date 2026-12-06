@@ -24,3 +24,6 @@ CREATE TABLE IF NOT EXISTS signal_delivery (
 -- Existing purchases have no recorded decision binding.
 ALTER TABLE signal_purchase ADD COLUMN IF NOT EXISTS decision_id text
     CHECK (decision_id ~ '^desk:[a-f0-9]{64}$');
+
+-- The offchain observation evaluated at the verified payment consensus time.
+ALTER TABLE signal_purchase ADD COLUMN IF NOT EXISTS signal_observation jsonb;

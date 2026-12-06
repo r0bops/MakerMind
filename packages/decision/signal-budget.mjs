@@ -73,10 +73,12 @@ export async function abandonUnpreparedSignalPayment(pool, { buyer, resource }) 
     [buyer, resource]);
 }
 
-export async function confirmSignalSpend(pool, { buyer, resource, settlement, transactionId }) {
+export async function confirmSignalSpend(pool, { buyer, resource, settlement, transactionId, observation = null }) {
   const result = await pool.query(
-    "UPDATE signal_purchase SET status='settled', settlement=$3 WHERE buyer=$1 AND resource=$2 AND transaction_id=$4 AND status IN ('signed','settled')",
-    [buyer, resource, settlement, transactionId],
+    `UPDATE signal_purchase SET status='settled', settlement=$3, signal_observation=COALESCE(signal_observation,$5::jsonb)
+      WHERE buyer=$1 AND resource=$2 AND transaction_id=$4 AND status IN ('signed','settled')
+      AND ($5::jsonb IS NULL OR signal_observation IS NULL OR signal_observation=$5::jsonb)`,
+    [buyer, resource, settlement, transactionId, observation],
   );
   assert(result.rowCount === 1, 'Received payment does not match the journaled transaction');
 }
