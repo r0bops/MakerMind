@@ -13,10 +13,10 @@ const host = '127.0.0.1:' + port;
 const origin = 'http://' + host;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function documentStart(title, { setup = false, refresh = false, funding = false } = {}) {
+function documentStart(title, { setup = false, refresh = false, funding = false, agents = false } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${refresh ? '<meta http-equiv="refresh" content="2">' : ''}
-<title>${title} · MakerMind</title><link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/setup.css">${setup ? '<script src="/wallet.js" defer></script>' : ''}${funding ? '<script src="/funding.js" defer></script>' : ''}</head>
+<title>${title} · MakerMind</title><link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/setup.css">${setup ? '<script src="/wallet.js" defer></script>' : ''}${agents ? '<script src="/agents.js" defer></script>' : ''}${funding ? '<script src="/funding.js" defer></script>' : ''}</head>
 <body><header><div class="bar">
 <a class="wordmark" href="/" aria-label="MakerMind setup home"><img src="/brand.svg" alt="" width="39" height="39"><span>MAKER<strong>MIND</strong></span></a>
 <span class="scaffold"><img src="/hedera.svg" alt="" width="20" height="20">Scaffold HBAR</span>
@@ -25,6 +25,23 @@ ${refresh ? '<meta http-equiv="refresh" content="2">' : ''}
 
 function sampleButton() {
   return '<form method="post" action="/example" class="sample-form"><button type="submit">Try read-only example</button><small>Uses a public testnet account. No signup or wallet required.</small></form>';
+}
+
+function progress(step) {
+  return '<ol class="steps" aria-label="Setup progress">' + ['Wallet', 'Agents', 'Desk'].map((name, index) => {
+    const state = index === step ? ' aria-current="step"' : index < step ? ' class="done"' : '';
+    return '<li' + state + '>' + name + '</li>';
+  }).join('') + '</ol>';
+}
+
+function entry(profile) {
+  const destination = profile?.desk ? '/desk' : profile?.owner ? '/agents' : '/wallet';
+  const label = profile?.desk ? 'Open my desk' : profile?.owner ? 'Continue setup' : 'Set up my desk';
+  return documentStart('Liquidity desk') + `<main class="entry"><section>
+  <h1>Liquidity <em>desk</em></h1><p>Watch how the agents respond to a market event, or run them with your own Hedera accounts.</p>
+  <div class="entry-choices"><a class="choice primary" href="/desk?mode=depeg&amp;demo=1"><strong>Explore demo desk <span aria-hidden="true">→</span></strong><small>Historical replay · no wallet or API key needed</small></a>
+  <a class="choice" href="${destination}"><strong>${label} <span aria-hidden="true">→</span></strong><small>${profile?.desk ? 'Your saved wallets and agents' : 'Choose wallets, configure agents and review their decisions'}</small></a></div>
+  ${profile?.owner ? '<a href="/wallet">Edit wallet setup</a>' : ''}</section><img class="entry-art" src="/depth.webp" alt="" width="1200" height="800"></main></body></html>`;
 }
 
 const modelModule = 'scaffold/model-agents.mjs';
@@ -38,7 +55,7 @@ function modelOptions(selected, local, localLabel) {
     groups.join('') + '<optgroup label="Your code">' + option('custom', 'Custom module') + '</optgroup>';
 }
 
-async function agentSettings(profile, error = '', submitted = profile) {
+async function agentSettings(profile, error = '', submitted = profile, editCustody = false) {
   const desk = submitted.desk ?? defaultDesk;
   const analystCustom = ![example, modelModule].includes(submitted.module);
   const riskCustom = Boolean(desk.riskModule && desk.riskModule !== modelModule);
@@ -49,19 +66,20 @@ async function agentSettings(profile, error = '', submitted = profile) {
     '<label for="key-' + id + '">' + label + ' API key</label><small>' +
     (existing[id] ? 'Key configured. Leave blank to keep it.' : 'No key configured.') + '</small>' +
     '<input id="key-' + id + '" name="key-' + id + '" type="password" autocomplete="new-password" maxlength="2048" spellcheck="false">').join('');
-  return documentStart('Configure agents') + `<main class="result-page"><form method="post" action="/agents" class="agent-settings">
-  <p class="notice">Wallet → Agents → Desk · Hedera ${escape(profile.network)}</p>
-  <h1>Configure agents</h1><p class="hint">Choose the logic and data for your local, read-only desk.</p>
-  <dl><dt>Owner wallet</dt><dd>${escape(profile.owner)}</dd><dt>Agent wallet</dt><dd>${escape(profile.agentAccount || 'Read-only starter')}</dd></dl>
+  return documentStart('Configure agents', { agents: true }) + `<main class="result-page"><form method="post" action="/agents" class="agent-settings">
+  ${progress(1)}<h1>Configure agents</h1>
+  <p class="hint">The built-in pair is ready to run without an API key. You can change either role below.</p>
   <input type="hidden" name="revision" value="${revision(profile)}">
-  <label for="analyst">Analyst</label><select id="analyst" name="analyst">
+  <div class="role-grid"><div class="role-card"><label for="analyst">Analyst</label><small>Checks the position and proposes an action.</small><select id="analyst" name="analyst">
   ${modelOptions(analyst, 'starter', 'Rule-based position check')}</select>
-  <label for="risk">Risk Officer</label><select id="risk" name="reviewer">
+  </div><div class="role-card risk"><label for="risk">Risk Officer</label><small>Reviews the proposal against your reserve.</small><select id="risk" name="reviewer">
   ${modelOptions(risk, 'rules', 'Rule-based reserve and owner review')}</select>
+  </div></div><details id="advanced" ${error || editCustody || analystCustom || riskCustom ? 'open' : ''}><summary>Advanced settings</summary>
+  <small>Provider keys, custom modules, custody and limits.</small>
   <small>Both built-in agents run without a key. An LLM selection sends the public desk context to its provider when you save.</small>
-  <details ${error && error.includes('key') ? 'open' : ''}><summary>Provider API keys</summary>
+  <details id="providers" ${error && error.includes('key') ? 'open' : ''}><summary>Provider API keys</summary>
   <small>Enter a key once for both roles. Keys are saved on this computer with owner-only file permissions.</small>${fields}</details>
-  <details ${analystCustom || riskCustom ? 'open' : ''}><summary>Custom module paths</summary>
+  <details id="modules" ${analystCustom || riskCustom ? 'open' : ''}><summary>Custom module paths</summary>
   <label for="analyst-file">Analyst file · exports propose(context)</label><input id="analyst-file" name="module" value="${escape(analystCustom ? submitted.module : '')}">
   <label for="risk-file">Risk file · exports review(context)</label><input id="risk-file" name="riskModule" value="${escape(riskCustom ? desk.riskModule : '')}"></details>
   <h2>Desk settings</h2>
@@ -70,22 +88,22 @@ async function agentSettings(profile, error = '', submitted = profile) {
   ${profile.network === 'testnet' ? '<label for="custody">LP custody account (optional)</label><input id="custody" name="custodyAccount" placeholder="0.0.…" value="' + escape(desk.custodyAccount) + '"><small>The starter checks this account for SaucerSwap V2 position NFTs. Leave blank to check the owner.</small>' : ''}
   <label for="fee">Quant replay fee per exit (USD)</label><input id="fee" name="replayFeeUsd" inputmode="decimal" required value="${escape(desk.replayFeeUsd)}">
   <small>The deterministic Quant replay deducts this fee for each simulated exit.</small>
-  <p class="hint">Executor disabled. Live transactions require a separate vault mandate and owner authorization.</p>
+  </details><p class="hint">This desk reads accounts and makes recommendations. The executor is disabled.</p>
   ${error ? '<p role="alert">' + escape(error) + '</p>' : ''}
-  <button type="submit">Save agents and open desk →</button>${profile.desk ? '<a href="/desk">Return to my desk</a>' : ''}<a href="/">Wallet setup</a></form></main></body></html>`;
+  <button type="submit">Save agents and open desk →</button>${profile.desk ? '<a href="/desk">Return to my desk</a>' : ''}<a href="/wallet">Wallet setup</a></form></main></body></html>`;
 }
 
 function page(profile = {}, message = '', failed = false) {
   const account = '(0\\.0\\.[1-9][0-9]{0,18}|0x[0-9a-fA-F]{40})';
-  return documentStart('Operator setup', { setup: true }) + `<main><section class="intro" aria-labelledby="title"><h1 id="title">Set up <em>your agent</em></h1>
-<p>Connect your wallet, configure your agents, and open your desk.</p>
+  return documentStart('Operator setup', { setup: true }) + `<main><section class="intro" aria-labelledby="title">${progress(0)}<h1 id="title">Connect <em>your wallets</em></h1>
+<p>Start with your public owner address. On testnet you can run the built-in position check before funding an agent.</p>
 ${sampleButton()}
 <img class="art" src="/depth.webp" alt="" width="1200" height="800">
 </section>
 <form method="post" action="/profile" aria-labelledby="settings">
-<h2 id="settings">Operator setup</h2>${profile.desk ? '<a href="/desk">Open my desk →</a>' : profile.owner ? '<a href="/agents">Configure saved wallets →</a>' : ''}<p class="hint">Choose your accounts, then configure the agents for your desk.</p>
+<h2 id="settings">Wallet setup</h2>${profile.desk ? '<a href="/desk">Open my desk →</a>' : profile.owner ? '<a href="/agents">Configure saved wallets →</a>' : ''}<p class="hint">Choose your accounts, then configure the agents for your desk.</p>
 <div class="row" role="group" aria-labelledby="network-label">
-<div><strong id="network-label">Network</strong><small>Where your agent reads market data.</small></div>
+<div><strong id="network-label">Network</strong><small>Where the desk checks your accounts.</small></div>
 <div class="networks">
 <label><input type="radio" name="network" value="testnet" ${profile.network !== 'mainnet' ? 'checked' : ''}><span>Testnet</span></label>
 <label><input type="radio" name="network" value="mainnet" ${profile.network === 'mainnet' ? 'checked' : ''}><span>Mainnet</span></label>
@@ -197,7 +215,7 @@ ${testnet ? '<p role="status" id="funding-status">After funding, check the accou
 <form class="retry-run" method="post" action="/runs/${run.id}/resume"><button type="submit">${run.accountsOnly ? 'Check wallets and continue' : 'Check account and run agent'}</button></form>
 <a href="https://hashscan.io/${network}/account/${recipient}" target="_blank" rel="noreferrer">View address on HashScan ↗</a>
 ${testnet ? '<p>If the faucet cannot verify eligibility, <a href="https://portal.hedera.com/register/" target="_blank" rel="noreferrer">create a separate testnet account on Hedera</a>, then select Edit setup and enter its public 0.0.… ID under Agent account.</p>' : ''}
-<a href="/">Edit setup</a></section></main></body></html>`;
+<a href="/wallet">Edit setup</a></section></main></body></html>`;
   }
   const content = pending
     ? '<p role="status">' + (run.accountsOnly ? 'Checking your Hedera accounts…' : 'Reading the Hedera accounts and running your agent…') + '</p>'
@@ -215,7 +233,7 @@ ${result?.agentBalanceTinybar != null ? '<dt>Agent balance</dt><dd>' + escape(fo
 ${result && !result.agent && profile.agentAccount ? '<details><summary>Optional testnet funding</summary><a href="https://portal.hedera.com/faucet?address=' + encodeURIComponent(profile.agentAccount) + '" target="_blank" rel="noreferrer">Open Hedera faucet with agent address ↗</a></details>' : ''}
 ${run.accountsOnly && result ? '<p><a class="next-example" href="/agents">Configure agents →</a></p>' : ''}
 ${result && !run.accountsOnly ? '<p><a class="next-example" href="/runs/' + run.id + '/replay">Run LP decision replay →</a></p><small>Explore the March 2023 USDC depeg with simulated liquidity.</small>' : ''}
-<a href="/">${run.error ? 'Review setup and retry' : 'Back to setup'}</a></section></main></body></html>`;
+<a href="/wallet">${run.error ? 'Review setup and retry' : 'Back to setup'}</a></section></main></body></html>`;
 }
 
 // Load the website only when a configured operator enters the desk.
@@ -256,9 +274,13 @@ const server = createServer(async (request, response) => {
     const redirect = location => { response.writeHead(303, { Location: location, 'Cache-Control': 'no-store' }); response.end(); };
     const pathname = request.url.split('?')[0];
     if (request.method === 'GET' && ['/agents', '/desk', '/operator-state'].includes(pathname)) {
+      const query = new URL(request.url, origin).searchParams;
+      if (pathname === '/desk' && query.getAll('mode').length === 1 && ['depeg', 'hims'].includes(query.get('mode')) && query.get('demo') === '1') {
+        return await serveDesk(request, response);
+      }
       const profile = await readProfile();
-      if (!profile) return redirect('/');
-      if (pathname === '/agents') return send(200, 'text/html; charset=utf-8', await agentSettings(profile));
+      if (!profile) return redirect('/wallet');
+      if (pathname === '/agents') return send(200, 'text/html; charset=utf-8', await agentSettings(profile, '', profile, query.get('edit') === 'custody'));
       if (!profile.desk) return redirect('/agents');
       if (pathname === '/desk') return await serveDesk(request, response);
       const run = deskRun && revision(profile) === revision(deskRun.profile) ? deskRun : null;
@@ -275,16 +297,18 @@ const server = createServer(async (request, response) => {
         return send(200, 'text/html; charset=utf-8', await replayPage(replay));
       }
       if (latestRun && request.url === '/runs/' + latestRun.id) {
+        if (latestRun.accountsOnly && latestRun.result && (latestRun.result.agent || !latestRun.profile.agentAccount)) return redirect('/agents');
         if (latestRun === deskRun && !deskRun.needsFundingCheck) return redirect('/desk');
         return send(200, 'text/html; charset=utf-8', recommendationPage(latestRun));
       }
       return send(404, 'text/html; charset=utf-8', page(await readProfile() ?? {}, 'This run is no longer available. Start a new run below.'));
     }
-    if (request.method === 'GET' && ['/', '/?saved'].includes(request.url)) {
+    if (request.method === 'GET' && request.url === '/') return send(200, 'text/html; charset=utf-8', entry(await readProfile()));
+    if (request.method === 'GET' && ['/wallet', '/?saved'].includes(request.url)) {
       return send(200, 'text/html; charset=utf-8', page(await readProfile() ?? {},
         request.url === '/?saved' ? 'Settings saved. You can run the agent below.' : ''));
     }
-    const assets = { '/setup.css': ['setup.css', 'text/css'], '/wallet.js': ['setup-wallet.js', 'text/javascript'],
+    const assets = { '/setup.css': ['setup.css', 'text/css'], '/agents.js': ['setup-agents.js', 'text/javascript'], '/wallet.js': ['setup-wallet.js', 'text/javascript'],
       '/funding.js': ['setup-funding.js', 'text/javascript'],
       '/ethers.js': ['../packages/decision/node_modules/ethers/dist/ethers.min.js', 'text/javascript'],
       '/brand.svg': ['../packages/dashboard/app/icon.svg', 'image/svg+xml'],

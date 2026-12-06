@@ -27,7 +27,7 @@ export async function propose({ owner, agent, network, desk: settings }) {
   return {
     action: 'HOLD',
     reason: position
-      ? label + ' holds SaucerSwap V2 position NFT #' + position.serial_number + '. The starter needs the position’s pool quote and liquidity data to evaluate a change.'
-      : label + ' holds no SaucerSwap V2 position NFT directly. To evaluate a live LP, configure your agent module with its position or custody vault and current pool quote.',
+      ? label + ' holds SaucerSwap V2 position NFT #' + position.serial_number + '. A current pool quote and liquidity data are required to evaluate a change.'
+      : label + ' holds no SaucerSwap V2 position NFT directly. If the position is in a vault, choose its custody account.',
   };
 }

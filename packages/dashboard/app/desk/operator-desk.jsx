@@ -47,6 +47,16 @@ export default function OperatorDesk() {
   ];
   const current = roles.find(([role]) => role === selected);
   const waiting = desk?.pending ? 'Running the saved agents…' : 'Run your agents to read the accounts and get their decision.';
+  const action = result?.proposal?.action;
+  const risk = result?.risk?.verdict;
+  const needsReview = action === 'ESCALATE' || risk === 'ESCALATE';
+  let decisionTitle = 'My liquidity desk';
+  if (result) {
+    if (risk === 'VETO') decisionTitle = 'Proposal vetoed';
+    else if (needsReview) decisionTitle = 'Review needed';
+    else if (action === 'HOLD') decisionTitle = 'Hold position';
+    else decisionTitle = action;
+  }
   return <main className={'desk3 verified-mode operator-workspace ' + fonts}>
     <section className="world">
       <header className="hud top"><Logo size={24} /><nav className="modes" aria-label="Desk views">
@@ -67,7 +77,10 @@ export default function OperatorDesk() {
         {reference.chart ? <><PriceChart {...reference.chart} /><p>{reference.market.stale || reference.error ? 'Cached' : 'Observed'} · {new Date(reference.market.at).toLocaleString()} · {reference.market.source}</p></> :
           <p role="status">{reference.error || 'Reading market candles…'}</p>}
       </section> : <section className="positioncard">
-        <p className="position-badge">Hedera {desk?.network} · read-only</p><h1>My liquidity desk</h1>
+        <p className="position-badge">Hedera {desk?.network} · read-only</p><h1>{decisionTitle}</h1>
+        {result && <div className="operator-outcome"><p>{risk === 'VETO' || risk === 'ESCALATE' ? result.risk.reason : result.proposal.reason}</p>
+          <div className="decision-actions"><a href="/desk?mode=depeg">Watch a replay →</a>
+          {desk.network === 'testnet' && <a href="/agents?edit=custody#custody">Choose custody account</a>}</div></div>}
         {desk && <div className="lp-overview">{[
           ['Owner', result?.owner ?? desk.owner, result?.ownerBalanceTinybar],
           ['Agent', result?.agent ?? desk.agent, result?.agentBalanceTinybar],
@@ -84,10 +97,10 @@ export default function OperatorDesk() {
         {desk?.replay && <a className="setup" href={desk.replay}>Fee-adjusted replay · ${desk.fee} per exit</a>}</footer>
     </section>
     <aside className="talk"><header><b>Decision trail</b><small>Current operator run</small></header>
-      <ol>{roles.slice(0,2).map(([role,tone,,status,reason]) => <li className={tone} key={role}><b>{role}{status && ' · ' + status}</b><p>{reason || waiting}</p></li>)}</ol>
+      <ol>{roles.slice(0,2).map(([role,tone,,status,reason]) => <li className={tone} key={role}><b>{role}{status && ' · ' + status}</b><p>{reason || (desk?.error ? 'Run unavailable' : waiting)}</p></li>)}</ol>
       <section className="operator-worker"><label htmlFor="worker">Inspect agent</label>
         <select id="worker" value={selected} onChange={e => select(e.target.value)}>{roles.map(([role]) => <option key={role}>{role}</option>)}</select>
-        <strong>{current[2]}</strong><p>{current[4] || waiting}</p></section>
+        <strong>{current[2]}</strong>{selected === 'Quant' || selected === 'Executor' ? <p>{current[4]}</p> : <p>{current[3] ? 'Latest verdict · ' + current[3] : waiting}</p>}</section>
     </aside>
   </main>;
 }

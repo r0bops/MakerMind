@@ -103,3 +103,34 @@ dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
 .agent-settings .hint { margin-top: 12px; }
 .agent-settings dd { overflow-wrap: anywhere; min-width: 0; }
 .agent-settings h2 { margin-top: 24px; }
+
+.entry { align-items: center; grid-template-columns: 1.12fr .88fr; }
+.entry h1 em { color: var(--mint); }
+.entry section > p { color: #c0c4cd; line-height: 1.6; max-width: 48ch; margin: 18px 0 28px; }
+.entry-choices { display: grid; gap: 12px; margin-bottom: 16px; }
+.entry-choices .choice { display: block; border: 1px solid #3a4443; border-radius: 12px; padding: 18px 20px; background: #111519; color: var(--ink); text-decoration: none; }
+.entry-choices .primary { background: #172b23; border-color: #56856c; }
+.choice strong { display: flex; justify-content: space-between; gap: 12px; font-size: 19px; }
+.choice span, .entry section > a { color: var(--mint); }
+.choice:hover { outline: 1px solid var(--mint); }
+.entry-art { width: 100%; height: auto; }
+.steps { padding: 0; display: flex; gap: 12px; align-items: center; list-style: none; margin: 0 0 24px; font-size: 13px; color: #a8aeba; }
+.steps li { display: flex; align-items: center; gap: 7px; }
+.steps li + li::before { content: ''; width: 20px; height: 1px; background: #545d64; }
+.steps [aria-current], .steps .done { color: var(--mint); }
+.steps [aria-current] { font-weight: bold; }
+.role-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.role-card { display: grid; align-content: start; min-width: 0; background: #131a21; border: 1px solid #384856; border-radius: 10px; padding: 16px; }
+.role-card.risk { background: #1c1916; border-color: #4b423a; }
+.role-card select { margin-top: 12px; min-width: 0; width: 100%; }
+.agent-settings .role-card label { margin: 0; font-size: 18px; }
+.agent-settings #advanced { border-block: 1px solid var(--line); padding: 16px 0; }
+.agent-settings summary { cursor: pointer; }
+.agent-settings #advanced > summary { font-weight: 600; }
+.agent-settings #advanced input { display: block; }
+@media (max-width: 760px) {
+ .entry, .role-grid { grid-template-columns: 1fr; }
+ .entry-art { display: none; }
+}
+.result-page:has(.agent-settings) { max-width: 960px; }
+.role-card select { font-size: 14px; }

@@ -1101,3 +1101,10 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .operator-market select { color: inherit; background: #16171a; padding: 5px 8px; }
 .operator-workspace .operator-market p { color: #acadb5; line-height: 1.5; }
 .operator-fonts { --font-display: "Helvetica Neue", sans-serif; --font-text: Inter, sans-serif; --font-serif: Georgia, serif; --font-label: "Helvetica Neue", sans-serif; }
+
+.operator-workspace .operator-outcome { border-bottom: 1px solid #37383c; padding-bottom: 14px; margin-bottom: 15px; }
+.operator-outcome p { font-size: 14px; color: #dce0de; line-height: 1.5; }
+.operator-workspace .decision-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.operator-workspace .decision-actions a { display: inline-flex; align-items: center; padding: 9px 12px; text-decoration: none; border: 1px solid #414b46; border-radius: 7px; font-weight: 600; }
+.operator-workspace .decision-actions a:first-child { background: #20352a; border-color: #567761; color: #c9f7d9; }
+.operator-workspace .talk li p { font-size: 13px; }
