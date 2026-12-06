@@ -40,6 +40,7 @@ services:
       decision-worker:
         condition: service_started
     environment:
+      MAKERMIND_ETH_USD_MAX_DIVERGENCE_BPS: ${MAKERMIND_ETH_USD_MAX_DIVERGENCE_BPS:-}
       MAKERMIND_DASHBOARD_VAULT_ID: ${MAKERMIND_DASHBOARD_VAULT_ID:-}
       MAKERMIND_RANGE_VAULT_ID: ${MAKERMIND_RANGE_VAULT_ID:-}
       MAKERMIND_WORKER_ACTIVITY_DATABASE_URL: *local-database

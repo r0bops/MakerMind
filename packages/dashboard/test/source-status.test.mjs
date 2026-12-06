@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { AbiCoder, id, toBeHex } from 'ethers';
 import { ASSETS } from '../lib/assets.js';
+import { assessEthUsd } from '../lib/eth-usd-reference.js';
 import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote, readUniswapEthQuote, saucerswapEthQuote } from '../lib/venue-quotes.js';
 import { aggregateSourceStatus, chainObservedAt } from '../lib/source-status.js';
 
@@ -61,6 +62,7 @@ test('the mainnet ETH quote uses the configured pool ratio and quote currency', 
   const quote = saucerswapEthQuote(pair, venue);
   assert.equal(quote.quotePerEth, 100);
   assert.equal(quote.price, 99);
+  assert.equal(quote.priceBaseUnits, '9900000000');
   assert.equal(quote.liquidity, 100.98);
   assert.equal(quoteNetworks.robinhood, 'eip155:4663');
   for (const patch of [{ contractId: '0.0.1' }, { fee: 500 }, { tokenB: pair.tokenA }, { liquidity: '0' },
@@ -164,5 +166,28 @@ test('mainnet ETH marks use pool token order and verify the factory and stableco
     await assert.rejects(readUniswapEthQuote({ ...indexed, attributes: { ...indexed.attributes, base_token_price_usd: null } }, venue, rpc, now), /conversion/);
     registered = venue.token;
     await assert.rejects(readUniswapEthQuote(indexed, venue, rpc, now), /Unregistered mainnet pool/);
+  }
+});
+
+test('independent ETH/USD check uses the configured limit and ages pinned sources on cached reads', () => {
+  const now = 1796500000000;
+  const venue = ASSETS.eth.venues.uniswap;
+  const pool = { network: quoteNetworks.uniswap, contract: venue.pool, observedAt: new Date(now).toISOString(),
+    blockHash: '0x' + '1'.repeat(64), priceSource: 'Uniswap v3 pool slot0', priceBaseUnits: '202000000000' };
+  const trade = { snapshot: 'kraken:XETHZUSD:trade:12', observationKind: 'provider-timestamp',
+    priceBaseUnits: '200000000000', observedAt: now / 1000 - 100, fetchedAt: now / 1000 };
+  const check = (q, t, limit, at = now) => assessEthUsd({ uniswap: q }, t, limit, at).checks.uniswap;
+  assert.equal(check(pool, trade, '100').valid, true);
+  assert.equal(check({ ...pool, priceBaseUnits: '202000000001' }, trade, '100').reason, 'MARK_DIVERGENCE');
+  assert.equal(check(pool, trade, '99').reason, 'MARK_DIVERGENCE');
+  for (const limit of ['', undefined, '-1', '1.5', '10001']) {
+    assert.equal(check(pool, trade, limit).reason, 'DIVERGENCE_LIMIT_UNCONFIGURED');
+  }
+  assert.equal(check(pool, trade, '100', now + 21000).reason, 'REFERENCE_AGE');
+  assert.equal(check({ ...pool, observedAt: new Date(now - 121000).toISOString() }, trade, '100').reason, 'MARK_AGE');
+  assert.equal(check(pool, null, '100').reason, 'MISSING_REFERENCE');
+  assert.equal(check(pool, { ...trade, snapshot: 'kraken:USDCUSD:trade:12' }, '100').reason, 'MISSING_REFERENCE');
+  for (const patch of [{ stale: true }, { contract: 'another pool' }, { network: 'eip155:11155111' }, { blockHash: null }]) {
+    assert.equal(check({ ...pool, ...patch }, trade, '100').reason, 'NO_CURRENT_POOL_MARK');
   }
 });

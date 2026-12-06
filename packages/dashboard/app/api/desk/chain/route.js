@@ -1,6 +1,8 @@
 // Live facts the desk shows next to its simulation: the real pool the price comes from, the Hedera
 // topics the agents write to, and the funded positions on the three testnets.
 import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote, readUniswapEthQuote } from '../../../../lib/venue-quotes.js';
+import { assessEthUsd } from '../../../../lib/eth-usd-reference.js';
+import { readKrakenTrade } from '../../../../../decision/kraken-trade.mjs';
 import { assetOf } from '../../../../lib/assets.js';
 import { readFundedDataSpend } from '../../../../../decision/funded-data-spend.mjs';
 import { buildFundedDesk } from '../../../../../decision/funded-desk.mjs';
@@ -38,12 +40,18 @@ export async function GET(request) {
   const fundedDesk = buildFundedDesk({ robinhood: robinhoodPosition, saucerswap: saucerswapPosition, ethereum: sepoliaPosition, demoPosition,
     dataSpend: await readFundedDataSpend(saucerswapPosition) });
   const cached = (cache[asset.id] ??= { at: 0, body: null });
+  const ethReference = (quotes, trade) => asset.id === 'eth' ? {
+    ethUsd: assessEthUsd(quotes, trade, process.env.MAKERMIND_ETH_USD_MAX_DIVERGENCE_BPS),
+  } : {};
   if (Date.now() - cached.at < 90_000 && cached.body) {
-    return Response.json({ ...cached.body, robinhoodPosition, saucerswapPosition, sepoliaPosition, fundedDesk, servedAt: new Date().toISOString(),
+    return Response.json({ ...cached.body, ...ethReference(cached.body.venues ?? {}, cached.body.ethUsd?.reference), robinhoodPosition, saucerswapPosition, sepoliaPosition, fundedDesk, servedAt: new Date().toISOString(),
       source: { ...cached.body.source, status: 'cached', robinhoodPosition: { status: robinhoodPosition?.status ?? 'unavailable',
         observedAt: robinhoodPosition?.asOf?.timestamp ?? null, source: robinhoodPosition?.source ?? 'robinhood-position' } } });
   }
   const POOL = `${GECKO}/${asset.candles.network}/pools/${asset.candles.pool}`;
+  const kraken = asset.id === 'eth' ? settle(() => readKrakenTrade('XETHZUSD', {
+    fetchImpl: (url, init) => fetch(url, { ...init, cache: 'no-store' }),
+  })) : null;
   const quotes = await Promise.all(Object.entries(asset.venues).map(([id, venue]) => settle(async () => {
     const at = new Date().toISOString();
     if (venue.kind === 'saucer-stock') {
@@ -93,7 +101,7 @@ export async function GET(request) {
   const at = Date.now();
   const last = cached.body ?? {};
   const displayedPosition = position ?? (last.position && { ...last.position, stale: true });
-  const merged = { at, servedAt: new Date(at).toISOString(), pool: pool ?? last.pool ?? null, messages: messages ?? last.messages ?? null,
+  const merged = { ...ethReference(venues, await kraken), at, servedAt: new Date(at).toISOString(), pool: pool ?? last.pool ?? null, messages: messages ?? last.messages ?? null,
     decisions: decisions ?? last.decisions ?? null, position: displayedPosition ?? null, quotes: raw,
     venues: Object.keys(venues).length ? venues : null, robinhoodPosition, saucerswapPosition, sepoliaPosition, fundedDesk,
     source: {

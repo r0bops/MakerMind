@@ -3,6 +3,14 @@ import { PRICE_SCALE, basePerQuoteScaled, quotePerBaseScaled } from '../../decis
 
 export const quoteNetworks = { saucerswap: 'hedera:mainnet', robinhood: 'eip155:4663', uniswap: 'eip155:1' };
 
+// Convert the pool ratio and the indexed stablecoin/USD price to eight USD decimals.
+function usdBaseUnits(ratio, conversion) {
+  const decimal = String(conversion);
+  if (!/^\d+(?:\.\d+)?$/.test(decimal)) throw new Error('Invalid stablecoin/USD conversion');
+  const [whole, fraction = ''] = decimal.split('.');
+  return String(ratio * BigInt(whole + fraction) * 100_000_000n / (PRICE_SCALE * 10n ** BigInt(fraction.length)));
+}
+
 export function saucerswapEthQuote(pair, venue) {
   if (pair.id !== venue.pool || pair.contractId !== venue.contract || pair.fee !== venue.fee ||
       pair.tokenA?.id !== venue.quoteToken || pair.tokenA.decimals !== 6 ||
@@ -18,7 +26,7 @@ export function saucerswapEthQuote(pair, venue) {
   if (!Number.isFinite(price) || price <= 0) throw new Error('Invalid ETH pool price');
   const knownBalances = [pair.amountA, pair.amountB].every(amount => typeof amount === 'string' && /^\d+$/.test(amount));
   const liquidity = knownBalances ? Number(pair.amountA) / 1e6 * quoteUsd + Number(pair.amountB) / 1e8 * price : null;
-  return { price, quotePerEth, quoteUsd, liquidity: Number.isFinite(liquidity) ? liquidity : null,
+  return { price, priceBaseUnits: usdBaseUnits(scaled, pair.tokenA.priceUsd), quotePerEth, quoteUsd, liquidity: Number.isFinite(liquidity) ? liquidity : null,
     contract: pair.contractId, sqrtRatioX96: pair.sqrtRatioX96 };
 }
 
@@ -67,19 +75,21 @@ export async function readUniswapEthQuote(indexed, venue, rpc, now = Date.now())
   const tokenId = venue.network + '_' + venue.token, stableId = venue.network + '_' + venue.quoteToken;
   if (indexed.id !== venue.network + '_' + venue.pool || attributes?.address?.toLowerCase() !== venue.pool ||
       !((base === tokenId && quote === stableId) || (base === stableId && quote === tokenId))) throw new Error('Unexpected indexed ETH pair');
-  const quoteUsd = Number(base === stableId ? attributes.base_token_price_usd : attributes.quote_token_price_usd);
+  const conversion = base === stableId ? attributes.base_token_price_usd : attributes.quote_token_price_usd;
+  const quoteUsd = Number(conversion);
   if (!Number.isFinite(quoteUsd) || quoteUsd <= 0) throw new Error('Missing stablecoin/USD conversion');
   const { ratio, fee, a, b, amountA, amountB, decimals, asOf } = await readPoolState(venue.pool, venue.chainId, rpc, now, venue.factory);
   const ethFirst = a === venue.token;
   if ((ethFirst ? b !== venue.quoteToken : a !== venue.quoteToken || b !== venue.token) || Number(fee) !== venue.fee ||
       decimals[ethFirst ? 0 : 1] !== 18 || decimals[ethFirst ? 1 : 0] !== 6) throw new Error('Unexpected ETH pool tokens, fee or decimals');
   const scale = ethFirst ? basePerQuoteScaled : quotePerBaseScaled;
-  const quotePerEth = Number(scale({ sqrtPriceX96: ratio, quoteDecimals: decimals[0], baseDecimals: decimals[1] })) / Number(PRICE_SCALE);
+  const scaled = scale({ sqrtPriceX96: ratio, quoteDecimals: decimals[0], baseDecimals: decimals[1] });
+  const quotePerEth = Number(scaled) / Number(PRICE_SCALE);
   const price = quotePerEth * quoteUsd;
   if (!Number.isFinite(price) || price <= 0) throw new Error('Invalid ETH pool mark');
   const stable = Number(ethFirst ? amountB : amountA) / 1e6, eth = Number(ethFirst ? amountA : amountB) / 1e18;
   const volume = attributes.volume_usd?.h24, volume24h = volume == null ? null : Number(volume);
-  return { ...asOf, price, quotePerEth, quoteUsd, liquidity: stable * quoteUsd + eth * price,
+  return { ...asOf, price, priceBaseUnits: usdBaseUnits(scaled, conversion), quotePerEth, quoteUsd, liquidity: stable * quoteUsd + eth * price,
     volume24h: Number.isFinite(volume24h) && volume24h >= 0 ? volume24h : null, contract: venue.pool,
     sqrtRatioX96: String(ratio), priceSource: 'Uniswap v3 pool slot0', conversionSource: 'GeckoTerminal ' + venue.quoteSymbol + '/USD' };
 }
