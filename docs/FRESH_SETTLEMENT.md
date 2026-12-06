@@ -213,3 +213,9 @@ The hosted hackathon desk uses the shared Analyst and Risk Officer. An operator 
 3. Set `MAKERMIND_DESK_HCS_CONNECTION` to the manifest for the decision worker. The worker checks its owner and vault against the funded market it actually read, then verifies the connection against the Mirror Node. A dedicated decision ID binds the connection and both actors. The funded evaluation panel links the two accounts and topic.
 
 The shared onboarding flow provisions no new agent accounts. A dedicated worker still needs a configured, funded market, a verified restricted executor and an eligible reference to submit reductions.
+
+### Can a second venue price the #530 assets?
+
+At Hedera testnet block 43997376, the V1 factory returned no mmrUSDC/mmrUSD pair, and the only V2 match across the checked tiers was the execution pool itself. The public SaucerSwap catalogs listed 875 V1 pools and 41 V2 pools. Only the execution pool listed either token, so these catalogs supplied no two-hop benchmark route. Other venues and independent feeds remain outside this check. The #530 vault was withdraw-only and the Kraken USDC/USD benchmark remained read-only. [Block and market discovery](evidence/hedera-reference-venues-2026-12-06.json)
+
+Run `node packages/decision/qualify-hedera-market.mjs` to refresh the result. A newly discovered route still requires evidence of price independence, depth and freshness. Discovery alone cannot authorize a trade.

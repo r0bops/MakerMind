@@ -1,0 +1,72 @@
+{
+  "capturedAt": "2026-12-06T08:30:22.220Z",
+  "network": {
+    "name": "Hedera testnet",
+    "chainId": 296,
+    "mirror": "https://testnet.mirrornode.hedera.com/api/v1",
+    "rpc": "https://testnet.hashio.io/api"
+  },
+  "marketId": "hedera-testnet-mmr-stable-v1",
+  "referenceVenues": {
+    "block": "43997376",
+    "hash": "0xcb78c4bc1183d30514e4d9df5c9c5b7cd64f37903393413bb3a6e08e0bad6255",
+    "pair": [
+      "0.0.11721057",
+      "0.0.11721058"
+    ],
+    "executionPool": "0xe2dB1910D1e276c7A0213Af9920e3d1fa5F94458",
+    "v1Factory": "0x00000000000000000000000000000000000026E7",
+    "v2Factory": "0x00000000000000000000000000000000001243ee",
+    "direct": [
+      {
+        "version": 1,
+        "pool": null
+      },
+      {
+        "version": 2,
+        "fee": 500,
+        "pool": null
+      },
+      {
+        "version": 2,
+        "fee": 1500,
+        "pool": null
+      },
+      {
+        "version": 2,
+        "fee": 3000,
+        "pool": "0xe2dB1910D1e276c7A0213Af9920e3d1fa5F94458"
+      },
+      {
+        "version": 2,
+        "fee": 10000,
+        "pool": null
+      }
+    ],
+    "alternateDirectPools": [],
+    "catalog": {
+      "sources": [
+        "https://test-api.saucerswap.finance/pools",
+        "https://test-api.saucerswap.finance/v2/pools"
+      ],
+      "v1Count": 875,
+      "v2Count": 41,
+      "matchingPools": [
+        "0.0.11721059"
+      ],
+      "twoHopIntermediates": []
+    }
+  },
+  "executionBlockers": [
+    {
+      "code": "REFERENCE_READ_ONLY",
+      "detail": "A mapped benchmark supports read-only decisions. Execution needs a reference for the exact market assets."
+    },
+    {
+      "code": "HEARTBEAT_INACTIVE",
+      "detail": "The vault is withdraw-only until the owner re-arms the heartbeat"
+    }
+  ],
+  "executionReady": false,
+  "ownerAction": null
+}
