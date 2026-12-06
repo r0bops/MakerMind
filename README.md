@@ -290,8 +290,8 @@ Every agent on the desk has an on-chain identity on Hedera, using the **HCS-14**
 
 | Agent            | Account                                                            | Public profile (HCS-11)                                          | What it signs                                                                                               |
 | ---------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **Analyst**      | [`0.0.11756010`](https://hashscan.io/testnet/account/0.0.11756010) | [`0.0.11756021`](https://hashscan.io/testnet/topic/0.0.11756021) | Its proposals, on the agents' HCS-10 topic [`0.0.11756017`](https://hashscan.io/testnet/topic/0.0.11756017) |
-| **Risk Officer** | [`0.0.11756011`](https://hashscan.io/testnet/account/0.0.11756011) | [`0.0.11756022`](https://hashscan.io/testnet/topic/0.0.11756022) | Its verdicts, on the same topic                                                                             |
+| **Analyst**      | [`0.0.11720934`](https://hashscan.io/testnet/account/0.0.11720934) | [`0.0.11758207`](https://hashscan.io/testnet/topic/0.0.11758207) | Its proposals, on the agents' HCS-10 topic [`0.0.11720942`](https://hashscan.io/testnet/topic/0.0.11720942) |
+| **Risk Officer** | [`0.0.11720937`](https://hashscan.io/testnet/account/0.0.11720937) | [`0.0.11758210`](https://hashscan.io/testnet/topic/0.0.11758210) | Its verdicts, on the same topic                                                                             |
 | **Executor**     | [`0.0.11719995`](https://hashscan.io/testnet/account/0.0.11719995) | [`0.0.11720880`](https://hashscan.io/testnet/topic/0.0.11720880) | The decision record and the transactions it submits                                                         |
 
 An HCS-14 ID contains the agent's public key and its Hedera account. The account points to a profile that only that key can write. So anyone can start from a message on Hedera, see which account paid for and signed it, and confirm which agent that is. In the recorded run, the Analyst proposed a 60% reduction and the Risk Officer vetoed it under a 30% limit, each from its own account with its own key.
@@ -299,14 +299,14 @@ An HCS-14 ID contains the agent's public key and its Hedera account. The account
 Check all three with no keys:
 
 ```sh
-node packages/decision/testnet-identity.mjs verify-agent 'uaid:did:zQ3shtG2uu7v9jCri7EUMg2xNfvrfUPxRiLAfFevYqXAWLu7Q;uid=0.0.11756010;registry=makermind;nativeId=hedera:testnet:0.0.11756010'
-node packages/decision/testnet-identity.mjs verify-agent 'uaid:did:zQ3shasPcXXq7HP2qD6NiLfgYqWYvMYTwkpaDgqG5w3QjKqQT;uid=0.0.11756011;registry=makermind;nativeId=hedera:testnet:0.0.11756011'
+node packages/decision/testnet-identity.mjs verify-agent 'uaid:did:zQ3shZaLrE4PcJJLEgDkDempGjE6xVsrYFFrnTwUxVe4FQV9Y;uid=0.0.11720934;registry=makermind;nativeId=hedera:testnet:0.0.11720934'
+node packages/decision/testnet-identity.mjs verify-agent 'uaid:did:zQ3shThbGntRuBKzusyA8NphjkfVeVYP9yLsHZwmWHfhRqVad;uid=0.0.11720937;registry=makermind;nativeId=hedera:testnet:0.0.11720937'
 node packages/decision/testnet-identity.mjs verify 'uaid:did:zQ3shsP37V8UT9A6MzbufNYXZQJTk81mzEkJCDaJjFNXojQMq;uid=0.0.11719995;registry=makermind;nativeId=hedera:testnet:0.0.11719995'
 ```
 
-The Analyst and Risk Officer above are a pair registered on 6 December 2026. The earlier recorded runs used another pair of accounts ([`0.0.11720934`](https://hashscan.io/testnet/account/0.0.11720934) and [`0.0.11720937`](https://hashscan.io/testnet/account/0.0.11720937)), which sign their own messages in the same way and do not have a published profile yet.
+The live Analyst and Risk Officer sign their own proposals and verdicts on the HCS-10 connection. The Executor signs the separate decision audit records on topic `0.0.11720113`. For position #493, compare the proposal, Risk Officer approval and Executor receipt. [Analyst proposal](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/3) · [Risk Officer verdict](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/4) · [Executor audit receipt](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/10)
 
-[`testnet-identity.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/testnet-identity.mjs) · [`coordination.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/coordination.mjs) · [recorded identities](https://github.com/r0bops/MakerMind/blob/main/packages/decision/fixtures/hedera-agent-identities.json) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/identity.test.mjs)
+[`testnet-identity.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/testnet-identity.mjs) · [`coordination.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/coordination.mjs) · [recorded identities](packages/decision/fixtures/hedera-live-agent-identities.json) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/identity.test.mjs)
 
 ## Backtest results
 

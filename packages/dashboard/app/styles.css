@@ -1130,3 +1130,6 @@ h2 { font-weight: 730; letter-spacing: -.028em; font-size: 19px; line-height: 1.
 .operator-workspace .decision-actions a { display: inline-flex; align-items: center; padding: 9px 12px; text-decoration: none; border: 1px solid #414b46; border-radius: 7px; font-weight: 600; }
 .operator-workspace .decision-actions a:first-child { background: #20352a; border-color: #567761; color: #c9f7d9; }
 .operator-workspace .talk li p { font-size: 13px; }
+
+.worker-identity { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 14px; font-size: 12px; }
+.worker-identity a { color: var(--worker-accent); }

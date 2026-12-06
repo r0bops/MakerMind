@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import identities from '../../../decision/fixtures/hedera-live-agent-identities.json';
 import Scene, { VENUE_COLOR } from './scene';
 import { useMarketReading } from './market-reading';
 import { PriceChart } from './chart';
@@ -419,13 +420,14 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
 
   return <main className={`desk3 ${fonts}${view.verified ? ' verified-mode' : ''}`}>
     <section className={'world' + (marketCase || pressureBps != null ? ' with-scenario' : '') + (focus ? ` focus focus-${focus}` : '')}>
-      {worker && <WorkerLog key={worker} actor={worker} onClose={() => setWorker(null)} />}
+      {worker && <WorkerLog key={worker} actor={worker} identity={mode === 'live' ? identities.agents[worker] : null} onClose={() => setWorker(null)} />}
       {view.ready ? <Scene view={view} focus={focus === 'chart' ? null : focus}>
         {AGENTS.map((agent) => { const speaking = view.active === agent.id || (view.pending && agent.id === 'Owner'); const to = view.flow?.from === agent.id ? view.flow.to : null;
           const actor = agent.id === 'Quant' ? 'Quant engine' : agent.id;
           const Tag = actor === 'Owner' || scaffoldReplay ? 'div' : 'button';
           return <Tag key={agent.id} {...(Tag === 'div' ? {} : { type: 'button', 'aria-label': actor + ' worker log', 'aria-haspopup': 'dialog', onClick: () => setWorker(actor) })} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
             <b>{agent.label}</b><small>{agent.role}</small>
+            {mode === 'live' && identities.agents[actor] && <small>{identities.agents[actor].account}</small>}
             {speaking && view.latest[agent.id] && <p>{to && <i>to {to === 'all' ? 'everyone' : to === 'Owner' ? 'you' : to}</i>}{view.latest[agent.id]}</p>}</Tag>; })}
         <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>{view.verified ? `${view.hubMessages ?? 0} verified events` : 'message record'}</small></div>
         <div data-anchor="agent:Data" className={'tag3 agent data' + (paying ? ' on' : '')}><b>Data service</b>

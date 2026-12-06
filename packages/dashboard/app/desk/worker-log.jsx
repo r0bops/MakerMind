@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const tones = { Analyst: 'var(--analyst)', 'Quant engine': 'var(--quant)', 'Risk Officer': 'var(--risk)', Executor: 'var(--executor)' };
-export default function WorkerLog({ actor, onClose }) {
+export default function WorkerLog({ actor, identity, onClose }) {
   const dialog = useRef(null);
   const [jobs, setJobs] = useState([]);
   const [status, setStatus] = useState('Connecting…');
@@ -46,6 +46,10 @@ export default function WorkerLog({ actor, onClose }) {
       <h2 id="worker-log-title">{actor}<span> · worker log</span></h2>
       <button type="button" onClick={onClose} aria-label="Close worker log">×</button>
     </header>
+    {identity && <nav className="worker-identity" aria-label={actor + ' testnet identity'}>
+      <a href={'https://hashscan.io/testnet/account/' + identity.account} target="_blank" rel="noreferrer">{identity.account} ↗</a>
+      <a href={'https://hashscan.io/testnet/topic/' + identity.profileTopic} target="_blank" rel="noreferrer">HCS-11 profile ↗</a>
+    </nav>}
     <div className="worker-output" tabIndex={0} role="region" aria-label={actor + ' log output'}>
       {lines.length ? <ol>{lines.map(({ job, at, state }) => <li key={job.id + state}>
         <div className="worker-line">
