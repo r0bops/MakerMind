@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildWindowOffer, windowRiskEffect } from '../live-window-signal.mjs';
+import { readFundedDataSpend } from '../funded-data-spend.mjs';
+import { prepareDeskDecisionStorage } from '../desk-decisions.mjs';
+import { prepareEvaluationStorage } from '../desk-evaluations.mjs';
 import { prepareDeskDecision } from '../desk-preparation.mjs';
 import { SIGNAL_BUYER, SIGNAL_MERCHANT } from '../signal-receipt.mjs';
 import { snapshotFixture, decisionAt, evidenceSnapshot } from './support/snapshot-evidence.mjs';
@@ -105,4 +108,36 @@ test('the operator CLI binds the paid proposal to the buyer and merchant journal
   assert.equal(prepared.decision.id, decision.id);
   assert.equal(prepared.decision.paidSignal.withSignal, 'DIVERGENT');
   assert.equal(prepared.proposal.action, prepared.verdict.action);
+
+  await t.test('a paid evaluation that ended in veto still charges only its own NFT', async t => {
+    await prepareDeskDecisionStorage(ledger);
+    await prepareEvaluationStorage(ledger);
+    await ledger.query(`INSERT INTO desk_evaluation(request_id,phase,decision_id,result,work)
+      VALUES($1,'complete',$2,$3,$4)`, [randomUUID(), decision.id, { outcome: 'VETO' }, { prepared }]);
+
+    for (const key of ['MAKERMIND_X402_DATABASE_URL', 'MAKERMIND_DECISIONS_DATABASE_URL']) {
+      const original = process.env[key];
+      process.env[key] = url.href;
+      t.after(() => { if (original === undefined) delete process.env[key]; else process.env[key] = original; });
+    }
+    t.mock.method(globalThis, 'fetch', async path => {
+      const { pathname } = new URL(path);
+      if (pathname.endsWith('/network/exchangerate')) return Response.json({ timestamp: '1796340000.000000000',
+        current_rate: { expiration_time: decisionAt + 100, cent_equivalent: 5, hbar_equivalent: 1 } });
+      const id = pathname.split('/').at(-1);
+      const source = receipt.transactions[0];
+      return Response.json({ transactions: [{ ...source, transaction_id: id,
+        consensus_timestamp: id === transactionId ? source.consensus_timestamp : '1796341000.000000001' }] });
+    });
+    const { vault, serial, nft, manager } = decision.snapshot.custody;
+    const position = { source: 'rpc', network: { chainId: '296' }, vault, serial, nft, manager,
+      asOf: { hash: 'test-head', consensusTimestamp: decisionAt + '.000000005' } };
+    const cost = await readFundedDataSpend(position);
+    assert.equal(cost.status, 'reconciled');
+    assert.equal(cost.positionCostMicroUsd, '1250');
+    assert.equal(cost.payments.filter(row => row.scope === 'this-position')[0].transaction, transactionId);
+    const other = await readFundedDataSpend({ ...position, serial: '493' });
+    assert.equal(other.positionCostMicroUsd, '0');
+    assert.ok(other.payments.every(row => row.transaction !== transactionId));
+  });
 });
