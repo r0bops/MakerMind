@@ -1,23 +1,9 @@
 // Loaded only for a missing EVM address on Hedera testnet.
 const recipient = document.querySelector('#recipient').textContent;
-const copyButton = document.querySelector('#copy-address');
 const status = document.querySelector('#funding-status');
 const form = document.querySelector('form[action$="/resume"]');
-document.querySelector('#recipient').addEventListener('dragstart', event => {
-  event.dataTransfer.setData('text/plain', recipient);
-  event.dataTransfer.effectAllowed = 'copy';
-});
 const waiting = 'Keep this tab open. Your agent will run when Hedera indexes the funded account.';
 status.textContent = waiting;
-copyButton.hidden = false;
-copyButton.addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(recipient);
-    copyButton.textContent = 'Address copied';
-  } catch {
-    copyButton.textContent = 'Select the address above to copy it';
-  }
-});
 
 async function checkFunding() {
   let retryMs = 8000;

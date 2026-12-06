@@ -1,6 +1,6 @@
 // Local entry point for a project generated with Scaffold HBAR.
 import { resolve } from 'node:path';
-import { example, networks, readProfile, saveProfile } from './operator-profile.mjs';
+import { example, isTestnetStarter, networks, readProfile, saveProfile } from './operator-profile.mjs';
 import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -57,14 +57,23 @@ async function readAccount(network, id, role) {
 
 async function run(profile) {
   if (!profile) throw new Error('Run npm run setup:operator first.');
-  const [owner, agent] = await Promise.all([readAccount(profile.network, profile.owner, 'owner'), readAccount(profile.network, profile.agentAccount, 'agent')]);
+  const owner = await readAccount(profile.network, profile.owner, 'owner');
+  let agent = null;
+  if (profile.agentAccount) {
+    try {
+      agent = await readAccount(profile.network, profile.agentAccount, 'agent');
+    } catch (error) {
+      if (error.code !== 'AGENT_ADDRESS_NOT_INDEXED' || !isTestnetStarter(profile)) throw error;
+    }
+  }
   const { propose } = await import(pathToFileURL(resolve(profile.module)).href);
   if (typeof propose !== 'function') throw new Error('Export a propose(context) function from ' + profile.module + '.');
   const context = { network: profile.network, owner, agent };
   const proposal = await propose(context);
   if (!proposal || typeof proposal.action !== 'string' || !proposal.action.trim() ||
       typeof proposal.reason !== 'string' || !proposal.reason.trim()) throw new Error('Return an action and a reason as nonempty strings.');
-  return { network: profile.network, owner: owner.accountId, agent: agent.accountId,
+  return { network: profile.network, owner: owner.accountId, agent: agent?.accountId ?? null,
+    ownerBalanceTinybar: owner.balanceTinybar,
     proposal: { action: proposal.action, reason: proposal.reason } };
 }
 

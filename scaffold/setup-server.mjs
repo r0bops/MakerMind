@@ -1,4 +1,3 @@
-import { officialFaucet, openFaucetWindow } from './faucet-window.mjs';
 import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -20,10 +19,15 @@ ${refresh ? '<meta http-equiv="refresh" content="2">' : ''}
 </div></header>`;
 }
 
+function sampleButton() {
+  return '<form method="post" action="/example" class="sample-form"><button type="submit">Try read-only example</button><small>Uses a public testnet account. No signup or wallet required.</small></form>';
+}
+
 function page(profile = {}, message = '', failed = false) {
   const account = '(0\\.0\\.[1-9][0-9]{0,18}|0x[0-9a-fA-F]{40})';
   return documentStart('Operator setup', { setup: true }) + `<main><section class="intro" aria-labelledby="title"><h1 id="title">Set up <em>your agent</em></h1>
 <p>Choose the Hedera accounts your agent will read and the module that makes its recommendations.</p>
+${sampleButton()}
 <img class="art" src="/depth.webp" alt="" width="1200" height="800">
 </section>
 <form method="post" action="/profile" aria-labelledby="settings">
@@ -37,10 +41,10 @@ function page(profile = {}, message = '', failed = false) {
 <div class="row"><div><label for="owner">Owner wallet</label><small id="owner-help">Enter a public account or connect your wallet.</small></div>
 <div class="control"><input id="owner" name="owner" required pattern="${account}" aria-describedby="owner-help" value="${escape(profile.owner)}" placeholder="0.0.1234 or 0x…" spellcheck="false">
 <button type="button" id="connect">Connect wallet</button><small id="wallet-status" role="status"></small></div></div>
-<div class="row"><div><label for="agent">Agent account</label><small id="agent-help">Enter the agent’s Hedera account ID (0.0.…), or its EVM address (0x…).</small></div>
-<div class="control"><input id="agent" name="agentAccount" required pattern="${account}" aria-describedby="agent-help" value="${escape(profile.agentAccount)}" placeholder="0.0.5678 or 0x…" spellcheck="false">
+<div class="row"><div><label for="agent">Agent account</label><small id="agent-help">Optional for the testnet starter. You can run it with only the owner’s public account.</small></div>
+<div class="control"><input id="agent" name="agentAccount" pattern="${account}" aria-describedby="agent-help" value="${escape(profile.agentAccount)}" placeholder="0.0.5678 or 0x…" spellcheck="false">
 <button type="button" id="new-agent" aria-haspopup="dialog">Generate EVM wallet</button>
-<a id="hedera-portal" href="https://portal.hedera.com/" target="_blank" rel="noreferrer" ${profile.network === 'mainnet' ? 'hidden' : ''}>Create a testnet account on Hedera ↗</a>
+<a id="hedera-portal" href="https://portal.hedera.com/register/" target="_blank" rel="noreferrer" ${profile.network === 'mainnet' ? 'hidden' : ''}>Create a testnet account on Hedera ↗</a>
 <small id="agent-status" role="status"></small></div></div>
 <div class="row"><div><label for="module">Agent module</label><small id="module-help">Local JavaScript file that exports <code>propose(context)</code>.</small></div>
 <input id="module" name="module" required aria-describedby="module-help" value="${escape(profile.module ?? example)}" spellcheck="false"></div>
@@ -73,8 +77,8 @@ ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + 
 let latestRun;
 let saving = false;
 
-function startRecommendation(profile, id = randomUUID()) {
-  const run = { id, profile, pending: true };
+function startRecommendation(profile, id = randomUUID(), sample = false) {
+  const run = { id, profile, sample, pending: true };
   latestRun = run;
   try {
     const child = fork(new URL('./operator.mjs', import.meta.url), ['run-profile', JSON.stringify(profile)], {
@@ -102,6 +106,12 @@ function startRecommendation(profile, id = randomUUID()) {
   return run;
 }
 
+function formatHbar(tinybars) {
+  const digits = tinybars.padStart(9, '0');
+  const fraction = digits.slice(-8).replace(/0+$/, '');
+  return digits.slice(0, -8) + (fraction ? '.' + fraction : '');
+}
+
 function recommendationPage(run) {
   const { profile, result, pending } = run;
   if (run.needsFundingCheck) {
@@ -111,16 +121,13 @@ function recommendationPage(run) {
     return documentStart('Fund agent account', { funding: testnet }) + `<main class="result-page"><section>
 <p class="notice">Setup saved · Hedera ${network}</p><h1>Fund agent account</h1>
 <div class="run-result"><p>${testnet ? 'Open the faucet with your agent address. Complete Hedera’s verification, review the recipient, and request test HBAR.' : 'Send HBAR on Hedera mainnet to activate your new agent address.'}</p>
-<p><code id="recipient" draggable="true">${recipient}</code></p>
-${testnet ? `<form class="retry-run" method="post" action="/runs/${run.id}/faucet"><button type="submit">Open faucet with agent address ↗</button></form>
-<small role="status">${escape(run.faucetNotice || 'Opens a local Chromium window and fills the wallet address field.')}</small>
-<details><summary>Use my own browser</summary><p>Open the faucet in another window and drag the address above into its wallet address field.</p>
-<a href="${officialFaucet}" target="_blank" rel="noreferrer">Open official Hedera faucet ↗</a> <button type="button" id="copy-address" hidden>Copy EVM address</button></details>` : ''}
+<p><code id="recipient">${recipient}</code></p>
+${testnet ? `<a href="https://portal.hedera.com/faucet?address=${encodeURIComponent(profile.agentAccount)}" target="_blank" rel="noreferrer">Open faucet with agent address ↗</a>` : ''}
 </div>
 ${testnet ? '<p role="status" id="funding-status">After funding, check the account to continue.</p>' : ''}
 <form class="retry-run" method="post" action="/runs/${run.id}/resume"><button type="submit">Check account and run agent</button></form>
 <a href="https://hashscan.io/${network}/account/${recipient}" target="_blank" rel="noreferrer">View address on HashScan ↗</a>
-${testnet ? '<p>For a form that requires a 0.0.… ID, use an existing testnet agent account or <a href="https://portal.hedera.com/" target="_blank" rel="noreferrer">create a separate account on Hedera</a>. Enter that account’s ID in setup.</p>' : ''}
+${testnet ? '<p>If the faucet cannot verify eligibility, <a href="https://portal.hedera.com/register/" target="_blank" rel="noreferrer">create a separate testnet account on Hedera</a>, then select Edit setup and enter its public 0.0.… ID under Agent account.</p>' : ''}
 <a href="/">Edit setup</a></section></main></body></html>`;
   }
   const content = pending
@@ -129,10 +136,13 @@ ${testnet ? '<p>For a form that requires a 0.0.… ID, use an existing testnet a
       ? '<h2>' + escape(result.proposal.action) + '</h2><p>' + escape(result.proposal.reason) + '</p>'
       : '<p role="alert">' + escape(run.error) + '</p>';
   return documentStart('Agent recommendation', { refresh: pending }) + `<main class="result-page">
-<section aria-labelledby="run-title"><p class="notice">Setup saved · Hedera ${escape(profile.network)}</p>
+<section aria-labelledby="run-title"><p class="notice">${run.sample ? 'Public read-only example' : 'Setup saved'} · Hedera ${escape(profile.network)}</p>
 <h1 id="run-title">${pending ? 'Running your agent' : result ? 'Agent recommendation' : 'Agent run stopped'}</h1>
 <div class="run-result">${content}</div>
-<dl><dt>Owner</dt><dd>${escape(result?.owner ?? profile.owner)}</dd><dt>${result ? 'Agent account ID' : 'Agent'}</dt><dd>${escape(result?.agent ?? profile.agentAccount)}</dd></dl>
+<dl><dt>${run.sample ? 'Public example account' : 'Owner'}</dt><dd>${escape(result?.owner ?? profile.owner)}</dd>
+${result ? '<dt>HBAR balance</dt><dd>' + escape(formatHbar(result.ownerBalanceTinybar)) + ' ℏ</dd>' : ''}
+<dt>Agent account</dt><dd>${escape(result?.agent ?? (profile.agentAccount ? profile.agentAccount + (result ? ' · awaiting activation' : '') : 'Read-only · no account needed'))}</dd></dl>
+${result && !result.agent && profile.agentAccount ? '<details><summary>Optional testnet funding</summary><a href="https://portal.hedera.com/faucet?address=' + encodeURIComponent(profile.agentAccount) + '" target="_blank" rel="noreferrer">Open Hedera faucet with agent address ↗</a></details>' : ''}
 <a href="/">${run.error ? 'Review setup and retry' : 'Back to setup'}</a></section></main></body></html>`;
 }
 
@@ -164,26 +174,15 @@ const server = createServer(async (request, response) => {
       const [file, type] = assets[request.url];
       return send(200, type, await readFile(new URL(file, import.meta.url)));
     }
-    const launchFaucet = latestRun?.needsFundingCheck && latestRun.profile.network === 'testnet' &&
-      request.url === '/runs/' + latestRun.id + '/faucet';
+    const sample = request.url === '/example';
     const resume = latestRun && request.url === '/runs/' + latestRun.id + '/resume';
-    if (request.method !== 'POST' || (request.url !== '/profile' && !resume && !launchFaucet)) return send(404, 'text/plain', 'Page not found.');
+    if (request.method !== 'POST' || (request.url !== '/profile' && !resume && !sample)) return send(404, 'text/plain', 'Page not found.');
     if (request.headers.origin !== origin || request.headers['content-type']?.split(';')[0] !== 'application/x-www-form-urlencoded') {
       return send(403, 'text/plain', 'Save the form from ' + origin);
     }
-    if (launchFaucet) {
-      const run = latestRun;
-      if (!run.openingFaucet) {
-        run.openingFaucet = true;
-        try {
-          await openFaucetWindow(run.profile);
-          run.faucetNotice = 'Chromium opened. Choose the wallet address field on Hedera and review the recipient before claiming.';
-        } catch (error) {
-          run.faucetNotice = error.message;
-        } finally {
-          run.openingFaucet = false;
-        }
-      }
+    if (sample) {
+      if (saving || latestRun?.pending) return send(409, 'text/html; charset=utf-8', page(await readProfile() ?? {}, 'Another run is in progress. Try again when it finishes.', true));
+      const run = startRecommendation({ network: 'testnet', owner: '0.0.11720073', agentAccount: '', module: example }, randomUUID(), true);
       response.writeHead(303, { Location: '/runs/' + run.id, 'Cache-Control': 'no-store' });
       return response.end();
     }

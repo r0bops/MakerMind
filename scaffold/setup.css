@@ -92,3 +92,4 @@ dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
 .retry-run { padding: 0; border: 0; background: transparent; }
 .run-result p + p { margin-top: 12px; }
 #hedera-portal { color: var(--mint); font-size: 14px; padding-block: 6px; }
+.sample-form { padding: 0; border: 0; background: transparent; margin-top: 14px; justify-items: start; }

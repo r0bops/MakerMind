@@ -9,9 +9,14 @@ export const networks = {
 };
 export const example = 'scaffold/example-agent.mjs';
 
+export function isTestnetStarter(profile) {
+  return profile.network === 'testnet' && typeof profile.module === 'string' && resolve(profile.module) === resolve(example);
+}
+
 function validate(profile) {
   if (!Object.hasOwn(networks, profile.network)) throw new Error('Choose testnet or mainnet.');
   for (const key of ['owner', 'agentAccount']) {
+    if (key === 'agentAccount' && !profile[key] && isTestnetStarter(profile)) continue;
     if (!/^(?:0\.0\.[1-9]\d{0,18}|0x[\da-fA-F]{40})$/.test(profile[key] ?? '')) {
       throw new Error('Enter a public Hedera account ID or EVM address for ' + key + '.');
     }
