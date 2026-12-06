@@ -248,7 +248,7 @@ stateDiagram-v2
 ```
 
 - **Approvals are exact.** An approval names the position, the amount, the minimum you receive and a deadline. It works once.
-- **A standing mandate is optional.** You can pre-approve routine actions up to a size, a fee cap, a daily count and an expiry. Anything outside it still needs your signature.
+- **A standing mandate is optional.** The newer vault contract supports pre-approval up to a size, fee cap, daily count and expiry. The deployed #530 vault requires an exact owner signature for each reduction.
 - **There is a dead-man switch, run by the Hedera Schedule Service.** The Executor must check in on time. The vault books its own check with the Schedule Service, so no outside bot or keeper is needed. If the Executor goes quiet, the scheduled call fires and locks the vault to withdraw-only.
 - **You can leave at any time.** Revoke the Executor and withdraw the position and tokens with your own key.
 
@@ -256,21 +256,19 @@ stateDiagram-v2
 
 ### Public on testnet, private on mainnet
 
-A decision record has to be checkable, but a real LP's positions and strategy should not be readable by competitors.
+| Network | Evidence available | How to inspect it |
+| --- | --- | --- |
+| Hedera testnet | Published proposals, verdicts and settlement records. Each message identifies its publisher. | Open the [proposal and verdict](docs/JUDGE_GUIDE.md) and compare the selected action with the receipt. The model benchmark uses recorded and held-out cases. |
+| Hedera mainnet | Tests exercise signature verification and the encrypted record format. A live mainnet publication is pending. | The public reader verifies the commitment signature. The owner needs the separate record key and the matching encrypted file to open the decision. |
 
-| Network     | What goes on Hedera                                                                 | Why                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **Testnet** | The full decision in clear text: options, scores, model votes, verdict and receipt. | So anyone can audit the desk, and so the decisions can be used to fine-tune the models. |
-| **Mainnet** | A signed commitment only. The decision itself is encrypted with the owner's key.    | The record still proves what was decided and when, without revealing it.                |
-
-On mainnet the owner can open any record with their key. If they choose to show a decision to an auditor or a counterparty, that person can check it against the commitment on Hedera without needing the key. The chain still shows that a decision was made, by which vault, and when. Publishing fails if no record key is set, so a mainnet decision is never written in clear text by mistake. The encrypted record is saved to the owner's store before the message is sent. [`trail.mjs` L27-L94](https://github.com/r0bops/MakerMind/blob/main/packages/decision/trail.mjs#L27-L94) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/trail.test.mjs)
+The publisher saves the encrypted record locally before broadcast. A disclosure contains the selected payload and its salt so an auditor can verify it against the public commitment. The vault, publisher and consensus timestamp remain visible. [Record signing](packages/decision/trail.mjs) · [Privacy tests](packages/decision/test/trail.test.mjs)
 
 ```sh
-# Owner: read a record back in clear text (needs MAKERMIND_RECORD_KEY on mainnet)
+# Read the published testnet audit for position 530
 npm run record -- open 0.0.11720113 14
 
-# Anyone: check a decision the owner disclosed against the commitment on Hedera
-npm run record -- verify <topic> <sequence> disclosure.json
+# Verify an owner disclosure against a configured mainnet record
+HEDERA_NETWORK=mainnet npm run record -- verify "$TOPIC_ID" "$SEQUENCE" disclosure.json
 ```
 
 [`record-store.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/record-store.mjs) · [`record.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/record.mjs)
