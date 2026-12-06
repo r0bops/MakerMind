@@ -77,6 +77,8 @@ export default function DeskSetup({ quantHash = null }) {
   const [capital, setCapital] = useState(10_000);
   const [asset, setAsset] = useState('nvda');
   const [picked, setPicked] = useState(VENUES.map(({ id }) => id));
+  // /onboard?venues=choose starts with no venue selected, so each one is picked by hand.
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('venues') === 'choose') setPicked([]); }, []);
   const [goal, setGoal] = useState('balanced');
   const [guardrail, setGuardrail] = useState({ ...GUARDRAILS.balanced });
   const [approval, setApproval] = useState({ mode: 'auto', ask: [] });
@@ -295,7 +297,7 @@ export default function DeskSetup({ quantHash = null }) {
         <footer>
           {step > 0 && <button type="button" className="ghost" onClick={() => setStep(step - 1)}>Back</button>}
           {at === 'Wallet' ? <button type="button" className="primary" disabled={!wallet || funding} onClick={launch}>Launch your desk</button>
-            : <button type="button" className="primary" disabled={at === 'Name' && !name.trim()} onClick={() => setStep(step + 1)}>Continue</button>}
+            : <button type="button" className="primary" disabled={(at === 'Name' && !name.trim()) || (at === 'Venues' && !picked.length)} onClick={() => setStep(step + 1)}>Continue</button>}
         </footer>
       </section>
 
