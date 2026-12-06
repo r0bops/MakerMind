@@ -55,21 +55,37 @@ export function checkCoordinatedAction(plan, proposal, verdict, now) {
 export async function verifyConnection(connection, query = mirror) {
   if (!connection || ![connection.topic, connection.analyst, connection.analystInbound,
     connection.risk, connection.riskInbound].every((id) => ID.test(id)) || connection.analyst === connection.risk ||
-    !Number.isSafeInteger(connection.requestSequence) || !Number.isSafeInteger(connection.confirmedSequence)) {
+    new Set([connection.topic, connection.analystInbound, connection.riskInbound]).size !== 3 ||
+      !Number.isSafeInteger(connection.requestSequence) || connection.requestSequence < 1 ||
+      !Number.isSafeInteger(connection.confirmedSequence) || connection.confirmedSequence <= connection.requestSequence) {
     throw new Error('A separately keyed HCS-10 connection is required');
   }
 
-  const [topic, analyst, risk, inbound, request, confirmation] = await Promise.all([
+  const [topic, analyst, risk, analystInbox, riskInbox, request, confirmation] = await Promise.all([
     query(`topics/${connection.topic}`), query(`accounts/${connection.analyst}`), query(`accounts/${connection.risk}`),
-    query(`topics/${connection.riskInbound}`), query(`topics/${connection.riskInbound}/messages/${connection.requestSequence}`),
+    query(`topics/${connection.analystInbound}`), query(`topics/${connection.riskInbound}`),
+    query(`topics/${connection.riskInbound}/messages/${connection.requestSequence}`),
     query(`topics/${connection.riskInbound}/messages/${connection.confirmedSequence}`),
   ]);
   const analystId = `${connection.analystInbound}@${connection.analyst}`;
   const riskId = `${connection.riskInbound}@${connection.risk}`;
+  for (const [account, inbox, accountId, inboxId] of [[analyst, analystInbox, connection.analyst, connection.analystInbound],
+    [risk, riskInbox, connection.risk, connection.riskInbound]]) {
+    const memo = inbox?.memo?.split(':') ?? [];
+    if (account?.account !== accountId || account.deleted !== false || account.key?._type !== 'ECDSA_SECP256K1' ||
+        !/^0[23][a-f0-9]{64}$/.test(account.key.key) || inbox?.topic_id !== inboxId || inbox.deleted !== false ||
+        memo.length !== 5 || memo[0] !== 'hcs-10' || memo[1] !== '0' || !/^[1-9]\d*$/.test(memo[2]) ||
+        memo[3] !== '0' || memo[4] !== accountId) throw new Error('HCS-10 inbound topic does not match its registered account');
+  }
+  if (topic.topic_id !== connection.topic || topic.deleted !== false ||
+      request.topic_id !== connection.riskInbound || request.sequence_number !== connection.requestSequence ||
+      confirmation.topic_id !== connection.riskInbound || confirmation.sequence_number !== connection.confirmedSequence) {
+    throw new Error('HCS-10 registration topic or sequence does not match');
+  }
   const requestBody = body(request);
   const confirmed = body(confirmation);
   if (requestBody.p !== 'hcs-10' || requestBody.op !== 'connection_request' || requestBody.operator_id !== analystId ||
-      request.payer_account_id !== connection.analyst || !inbound.memo?.startsWith('hcs-10:0:') ||
+      request.payer_account_id !== connection.analyst ||
       !topic.memo?.endsWith(`:2:${connection.riskInbound}:${connection.requestSequence}`) ||
       !topic.memo?.startsWith('hcs-10:1:') || topic.submit_key?._type !== 'ProtobufEncoded' ||
       confirmed.p !== 'hcs-10' || confirmed.op !== 'connection_created' || confirmed.operator_id !== riskId ||
@@ -97,19 +113,35 @@ export function readAgentMessage(message, connection) {
 }
 
 export async function topicMessages(connection, query = mirror, throughTimestamp) {
-  const messages = [];
-  let firstSequence = 1;
-  for (;;) {
-    const listing = await query(`topics/${connection.topic}/messages?limit=100&order=asc&sequencenumber=gte:${firstSequence}`);
-    messages.push(...listing.messages);
-    if (!listing.links?.next) break;
-    const lastSequence = listing.messages.at(-1)?.sequence_number;
-    if (!Number.isSafeInteger(lastSequence) || lastSequence < firstSequence) {
-      throw new Error('Mirror Node pagination did not advance the topic sequence');
-    }
-    firstSequence = lastSequence + 1;
+  const stamp = /^\d{10}\.\d{9}$/;
+  if (throughTimestamp != null && !stamp.test(throughTimestamp)) throw new Error('Invalid HCS history cutoff');
+  const path = `topics/${connection.topic}/messages`;
+  const cutoff = throughTimestamp ? '&timestamp=lte:' + throughTimestamp : '';
+  const latest = await query(path + '?limit=1&order=desc' + cutoff);
+  if (!Array.isArray(latest.messages) || latest.messages.length > 1 || !latest.links || !Object.hasOwn(latest.links, 'next')) {
+    throw new Error('Incomplete HCS topic head');
   }
-  return messages.filter((message) => !throughTimestamp || message.consensus_timestamp <= throughTimestamp);
+  const [head] = latest.messages;
+  if (!head && latest.links.next === null) return [];
+  if (!head || head.topic_id !== connection.topic || !Number.isSafeInteger(head.sequence_number) || head.sequence_number < 1 ||
+      !stamp.test(head.consensus_timestamp) || (throughTimestamp && head.consensus_timestamp > throughTimestamp)) throw new Error('Invalid HCS topic head');
+  const messages = [];
+  while (messages.length < head.sequence_number) {
+    const listing = await query(path + `?limit=100&order=asc&sequencenumber=gte:${messages.length + 1}&timestamp=lte:${head.consensus_timestamp}`);
+    if (!Array.isArray(listing.messages) || !listing.messages.length) throw new Error('Mirror Node pagination did not advance the topic sequence');
+    for (const item of listing.messages) {
+      if (item.topic_id !== connection.topic || item.sequence_number !== messages.length + 1 || item.sequence_number > head.sequence_number ||
+          !stamp.test(item.consensus_timestamp) || item.consensus_timestamp <= (messages.at(-1)?.consensus_timestamp ?? '') ||
+          item.consensus_timestamp > head.consensus_timestamp) throw new Error('Incomplete or mismatched HCS topic history');
+      messages.push(item);
+    }
+    if (messages.length < head.sequence_number && !listing.links?.next) throw new Error('HCS topic history ended before the observed head');
+  }
+  const last = messages.at(-1);
+  if (last.message !== head.message || last.payer_account_id !== head.payer_account_id || last.consensus_timestamp !== head.consensus_timestamp) {
+    throw new Error('HCS topic history differs from the observed head');
+  }
+  return messages;
 }
 
 export async function readCoordination(plan, throughTimestamp, query = mirror) {

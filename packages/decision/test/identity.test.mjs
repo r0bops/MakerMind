@@ -45,18 +45,25 @@ test('an Analyst or Risk Officer profile names its role and its side of the HCS-
 
 test('profile history includes later topic pages and rejects a stalled cursor', async () => {
   const pages = [];
-  const lookup = async (path) => {
-    pages.push(path);
-    if (path.endsWith('gte:1')) return {
-      messages: Array.from({ length: 100 }, (_, i) => ({ sequence_number: i + 1 })), links: { next: 'another page' },
-    };
-    assert.ok(path.endsWith('gte:101'));
-    return { messages: [{ sequence_number: 101 }], links: { next: null } };
-  };
   const connection = { topic: '0.0.123' };
+  const entry = i => ({ topic_id: connection.topic, sequence_number: i, consensus_timestamp: '1796527944.' + String(i).padStart(9, '0'),
+    message: Buffer.from('record ' + i).toString('base64'), payer_account_id: '0.0.42' });
+  const lookup = async path => {
+    pages.push(path);
+    if (path.includes('order=desc')) return { messages: [entry(101)], links: { next: 'older page' } };
+    if (path.includes('gte:1&')) return {
+      messages: Array.from({ length: 100 }, (_, i) => entry(i + 1)), links: { next: 'another page' },
+    };
+    assert.match(path, /gte:101&timestamp=lte:1796527944.000000101$/);
+    return { messages: [entry(101)], links: { next: null } };
+  };
   assert.equal((await topicMessages(connection, lookup)).at(-1).sequence_number, 101);
-  assert.equal(pages.length, 2);
-  await assert.rejects(topicMessages(connection, async () => ({ messages: [], links: { next: 'another page' } })), /did not advance/);
+  assert.equal(pages.length, 3);
+  for (const rows of [[], [entry(2)], [entry(1), entry(1)], [{ ...entry(1), topic_id: '0.0.99' }], [entry(1)]]) {
+    await assert.rejects(topicMessages(connection, path => path.includes('order=desc') ? lookup(path) :
+      { messages: rows, links: { next: null } }), /did not advance|mismatched|before the observed head/);
+  }
+  await assert.rejects(topicMessages(connection, lookup, entry(30).consensus_timestamp), /topic head/);
 });
 
 test('dedicated provisioning verifies both roles before spending and resumes only the missing profile', async t => {
