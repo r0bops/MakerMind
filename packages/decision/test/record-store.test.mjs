@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { appendFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -42,4 +42,19 @@ test('a record missing from the store or opened with the wrong key fails', () =>
   assert.throws(() => openPublishedRecord(published, { recordKey, path }), /not in the owner store/);
   saveSealedRecord(signed, {}, path);
   assert.throws(() => openPublishedRecord(published, { recordKey: 'd4'.repeat(32), path }));
+});
+
+test('a torn append preserves recoverable records and rejects an unsaved ciphertext', () => {
+  const path = store();
+  const record = () => signRecord(context('hedera:mainnet'), 'PROPOSAL', payload, key, { recordKey });
+  const first = record(), next = record();
+  saveSealedRecord(first, {}, path);
+  appendFileSync(path, '{"type":"PRO');
+  assert.deepEqual(openPublishedRecord(first, { recordKey, path }).message.payload, payload);
+  assert.throws(() => saveSealedRecord(JSON.parse(canonical(next)), {}, path), /ciphertext/);
+  assert.throws(() => saveSealedRecord({ ...next, sealed: first.sealed }, {}, path), /ciphertext/);
+  saveSealedRecord(next, {}, path);
+  for (const entry of [first, next]) {
+    assert.deepEqual(openPublishedRecord(entry, { recordKey, path }).message.payload, payload);
+  }
 });
