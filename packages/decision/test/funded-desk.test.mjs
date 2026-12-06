@@ -114,3 +114,16 @@ test('fees are charged to a position only for its own setup transactions', async
     assert.deepEqual((await readHbar(rows)).missing, [item.txId]);
   }
 });
+
+test('replay, unpinned or wrong-chain positions cannot contribute to the funded total', () => {
+  for (const change of [{ source: 'replay' }, { simulated: true }, { asOf: null }, { network: { chainId: 1 } }]) {
+    const desk = buildFundedDesk({ robinhood: { ...robinhood, ...change }, saucerswap });
+    assert.equal(desk.status, 'partial');
+    assert.equal(desk.venues[0].status, 'unavailable');
+    assert.equal(desk.venues[0].costs, null);
+    assert.equal(desk.total.valueRaw, null);
+    assert.equal(desk.total.holdRaw, null);
+    assert.equal(desk.total.net.afterGasRaw, undefined);
+    assert.equal(desk.venues[1].valueRaw, saucerswap.valuation.totalReturnRaw);
+  }
+});

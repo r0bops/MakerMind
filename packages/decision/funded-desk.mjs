@@ -10,8 +10,11 @@ const pct = (part, whole, decimals = 6) => {
   return formatRaw(scaled, decimals, { trim: false });
 };
 
-function venueFromPosition({ id, label, network, position, valueKey, holdKey, feesKey, collectedKey = null, costs = null, evidence = null }) {
-  const usable = position && !['unavailable', 'owner-mismatch'].includes(position.status) && position.valuation;
+function venueFromPosition({ id, label, network, chainId, position, valueKey, holdKey, feesKey, collectedKey = null, costs = null, evidence = null }) {
+  const verifiedRead = ['rpc', 'cache'].includes(position?.source) && position.simulated !== true &&
+    String(network?.chainId) === chainId && /^\d+$/.test(String(position.asOf?.block));
+  const funded = verifiedRead && ['live', 'cached', 'empty'].includes(position.status);
+  const usable = funded && position.valuation;
   const valueRaw = usable && position.valuation[valueKey] != null ? String(position.valuation[valueKey]) : null;
   const holdRaw = usable && position.valuation[holdKey] != null ? String(position.valuation[holdKey]) : null;
   const feesRaw = usable && feesKey && position.valuation[feesKey] != null ? String(position.valuation[feesKey]) : null;
@@ -19,9 +22,9 @@ function venueFromPosition({ id, label, network, position, valueKey, holdKey, fe
   const differenceRaw = valueRaw != null && holdRaw != null ? String(BigInt(valueRaw) - BigInt(holdRaw)) : null;
   return {
     id, label, network, pair: position?.pair?.label ?? null,
-    status: position?.status ?? 'unavailable',
+    status: verifiedRead ? position.status : 'unavailable',
     stale: position?.stale ?? false,
-    source: position?.source ?? 'rpc',
+    source: position?.source ?? null,
     asOf: position?.asOf ?? null,
     readAt: position?.readAt ?? null,
     quote: position?.valuation?.quote ?? null,
@@ -30,18 +33,18 @@ function venueFromPosition({ id, label, network, position, valueKey, holdKey, fe
     valueFormatted: valueRaw == null ? null : formatRaw(valueRaw, 6),
     holdFormatted: holdRaw == null ? null : formatRaw(holdRaw, 6),
     differenceFormatted: differenceRaw == null ? null : formatRaw(differenceRaw, 6),
-    costs,
+    costs: funded ? costs : null,
     evidence,
   };
 }
 
 export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum = null, demoPosition = null, now = Date.now } = {}) {
   const venues = [
-    venueFromPosition({ id: 'robinhood', label: 'Robinhood Chain testnet', network: robinhood?.network ?? null,
+    venueFromPosition({ id: 'robinhood', chainId: '46630', label: 'Robinhood Chain testnet', network: robinhood?.network ?? null,
       position: robinhood, valueKey: 'lpTotalRaw', holdKey: 'holdRaw', feesKey: 'lpFeesRaw',
       costs: robinhood?.costs ? { asset: 'ETH', status: robinhood.costs.status, native: robinhood.costs.native } : null,
       evidence: robinhood?.evidence ?? null }),
-    venueFromPosition({ id: 'saucerswap', label: 'Hedera testnet', network: saucerswap?.network ?? null,
+    venueFromPosition({ id: 'saucerswap', chainId: '296', label: 'Hedera testnet', network: saucerswap?.network ?? null,
       position: saucerswap, valueKey: 'totalReturnRaw', holdKey: 'holdRaw', feesKey: 'lpFeesRaw', collectedKey: 'collectedRaw',
       costs: saucerswap?.costs ? { asset: 'HBAR', status: saucerswap.costs.status, native: saucerswap.costs.native } : null,
       evidence: saucerswap?.evidence ?? null }),
