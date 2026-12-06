@@ -1,6 +1,6 @@
 // Live facts the desk shows next to its simulation: the real pool the price comes from, the Hedera
 // topics the agents write to, and the funded positions on the three testnets.
-import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote } from '../../../../lib/venue-quotes.js';
+import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote, readUniswapEthQuote } from '../../../../lib/venue-quotes.js';
 import { assetOf } from '../../../../lib/assets.js';
 import { readFundedDataSpend } from '../../../../../decision/funded-data-spend.mjs';
 import { buildFundedDesk } from '../../../../../decision/funded-desk.mjs';
@@ -22,6 +22,12 @@ export const dynamic = 'force-dynamic';
 const json = async (url, init) => { const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(8000), ...init }); if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); };
 const settle = async (work) => { try { return await work(); } catch { return null; } };
 
+const mainnetRpc = url => async (method, params) => {
+  const { result, error } = await json(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  if (error || result == null) throw new Error('Mainnet pool read failed');
+  return result;
+};
 const chainName = (network) => network === 'robinhood' ? 'Robinhood Chain' : network === 'eth' ? 'Ethereum' : 'Hedera';
 
 export async function GET(request) {
@@ -53,16 +59,16 @@ export async function GET(request) {
     }
     if (venue.kind === 'saucer-pool') {
       const pair = await json(`${SAUCER}/v2/pools/${venue.pool}`);
-      const rpc = async (method, params) => {
-        const { result, error } = await json('https://mainnet.hashio.io/api', { method: 'POST',
-          headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
-        if (error || result == null) throw new Error('Mainnet pool read failed');
-        return result;
-      };
       return { id, at, network: quoteNetworks[id], source: 'hedera-mainnet-rpc', label: venue.label, volume24h: null,
-        ...await readSaucerswapEthQuote(pair, venue, rpc) };
+        ...await readSaucerswapEthQuote(pair, venue, mainnetRpc('https://mainnet.hashio.io/api')) };
     }
-    const { attributes: a } = (await json(`${GECKO}/${venue.network}/pools/${venue.pool}`)).data;
+    const indexed = (await json(`${GECKO}/${venue.network}/pools/${venue.pool}`)).data;
+    if (venue.kind === 'uniswap-v3-eth') {
+      const url = venue.chainId === 1 ? 'https://ethereum-rpc.publicnode.com' : 'https://rpc.mainnet.chain.robinhood.com';
+      return { id, at, network: quoteNetworks[id], source: 'uniswap-v3-mainnet-rpc', label: venue.label,
+        ...await readUniswapEthQuote(indexed, venue, mainnetRpc(url)) };
+    }
+    const { attributes: a } = indexed;
     // Some pools list the dollar token first; take the price of the asset itself.
     const assetIsBase = !venue.symbol || a.name.trim().toUpperCase().startsWith(venue.symbol);
     return { id, at, observedAt: at, network: quoteNetworks[id], source: `geckoterminal:${assetIsBase ? 'base' : 'quote'}`,

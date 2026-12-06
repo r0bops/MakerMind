@@ -17,8 +17,12 @@ export const ASSETS = {
     candles: { network: 'eth', pool: '0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640', source: 'WETH / USDC 0.05%, Uniswap v3 on Ethereum' },
     venues: {
       saucerswap: { kind: 'saucer-pool', token: '0.0.9770617', quoteToken: '0.0.456858', pool: 42, contract: '0.0.9774523', address: '0x335b3a8aaaecd63019091187dc8d99574f6552d0', fee: 1500, label: 'USDC / WETH on SaucerSwap V2, Hedera mainnet' },
-      robinhood: { kind: 'gecko', network: 'robinhood', pool: '0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca', symbol: 'WETH', label: 'USDG / WETH 0.01% on Uniswap v3, Robinhood Chain' },
-      uniswap: { kind: 'gecko', network: 'eth', pool: '0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640', symbol: 'WETH', label: 'WETH / USDC 0.05% on Uniswap v3, Ethereum mainnet' },
+      robinhood: { kind: 'uniswap-v3-eth', chainId: 4663, network: 'robinhood', pool: '0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca',
+        factory: '0x1f7d7550b1b028f7571e69a784071f0205fd2efa', token: '0x0bd7d308f8e1639fab988df18a8011f41eacad73',
+        quoteToken: '0x5fc5360d0400a0fd4f2af552add042d716f1d168', quoteSymbol: 'USDG', fee: 100, label: 'USDG / WETH 0.01% on Uniswap v3, Robinhood Chain' },
+      uniswap: { kind: 'uniswap-v3-eth', chainId: 1, network: 'eth', pool: '0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640',
+        factory: '0x1f98431c8ad98523631ae4a59f267346ea31f984', token: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2',
+        quoteToken: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', quoteSymbol: 'USDC', fee: 500, label: 'WETH / USDC 0.05% on Uniswap v3, Ethereum mainnet' },
     },
   },
 };

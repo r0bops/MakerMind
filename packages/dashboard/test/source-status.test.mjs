@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { AbiCoder, id, toBeHex } from 'ethers';
 import { ASSETS } from '../lib/assets.js';
-import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote, saucerswapEthQuote } from '../lib/venue-quotes.js';
+import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote, readUniswapEthQuote, saucerswapEthQuote } from '../lib/venue-quotes.js';
 import { aggregateSourceStatus, chainObservedAt } from '../lib/source-status.js';
 
 const complete = {
@@ -113,8 +113,56 @@ test('the ETH desk derives the pool mark and reserves from one canonical Hedera 
   assert.equal(quote.liquidity, 102);
   assert.equal(quote.blockHash, head.hash);
   assert.equal(quote.observedAt, new Date(Number(BigInt(head.timestamp)) * 1000).toISOString());
-  await assert.rejects(readSaucerswapEthQuote(pair, venue, rpc, now + 181000), /current Hedera mainnet block/);
+  await assert.rejects(readSaucerswapEthQuote(pair, venue, rpc, now + 181000), /current mainnet block/);
   await assert.rejects(readSaucerswapEthQuote(pair, venue, (method, args) => method === 'eth_chainId' ? '0x128' : rpc(method, args), now), /mainnet block/);
   await assert.rejects(readSaucerswapEthQuote(pair, venue, (method, args) => method === 'eth_getBlockByNumber' && args[0] === head.number
     ? { ...head, hash: '0x' + '2'.repeat(64) } : rpc(method, args), now), /block changed/);
+});
+
+test('mainnet ETH marks use pool token order and verify the factory and stablecoin conversion', async () => {
+  const abi = AbiCoder.defaultAbiCoder(), now = Date.now();
+  const head = { hash: '0x' + '2'.repeat(64), number: '0x81', timestamp: toBeHex(Math.floor(now / 1000)) };
+  for (const venue of [ASSETS.eth.venues.uniswap, ASSETS.eth.venues.robinhood]) {
+    const ethFirst = venue.chainId === 4663;
+    const tokens = ethFirst ? [venue.token, venue.quoteToken] : [venue.quoteToken, venue.token];
+    const ratio = ethFirst ? (2n << 96n) / 1000000n : 500000n << 96n;
+    const indexed = { id: venue.network + '_' + venue.pool, attributes: { address: venue.pool, name: 'unrelated display name',
+      base_token_price_usd: '0.99', quote_token_price_usd: '777', volume_usd: { h24: '10000' } },
+      relationships: { base_token: { data: { id: venue.network + '_' + venue.quoteToken } },
+        quote_token: { data: { id: venue.network + '_' + venue.token } } } };
+    let registered = venue.pool;
+    const rpc = async (method, params) => {
+      if (method === 'eth_chainId') return toBeHex(venue.chainId);
+      if (method === 'eth_getBlockByNumber') return head;
+      const [{ to, data }, block] = params;
+      assert.equal(block, head.number);
+      const selector = data.slice(0, 10);
+      const is = signature => selector === id(signature).slice(0, 10);
+      if (is('decimals()')) return abi.encode(['uint8'], [to.toLowerCase() === venue.token ? 18 : 6]);
+      if (is('balanceOf(address)')) return abi.encode(['uint256'], [to.toLowerCase() === venue.token ? 2n * 10n**18n : 5000000n]);
+      if (is('getPool(address,address,uint24)')) {
+        assert.equal(to, venue.factory);
+        assert.deepEqual([...abi.decode(['address','address','uint24'], '0x' + data.slice(10))].map(String).map(v => v.toLowerCase()),
+          [...tokens, String(venue.fee)]);
+        return abi.encode(['address'], [registered]);
+      }
+      assert.equal(to, venue.pool);
+      if (is('factory()')) return abi.encode(['address'], [venue.factory]);
+      if (is('slot0()')) return abi.encode(['uint160','int24','uint16','uint16','uint16','uint8','bool'], [ratio,0,0,0,0,0,true]);
+      if (is('liquidity()')) return abi.encode(['uint128'], [123n]);
+      if (is('fee()')) return abi.encode(['uint24'], [venue.fee]);
+      assert.ok(is('token0()') || is('token1()'));
+      return abi.encode(['address'], [tokens[is('token0()') ? 0 : 1]]);
+    };
+    const mark = await readUniswapEthQuote(indexed, venue, rpc, now);
+    assert.ok(Math.abs(mark.quotePerEth - 4) < 1e-12);
+    assert.ok(Math.abs(mark.price - 3.96) < 1e-12);
+    assert.ok(Math.abs(mark.liquidity - 12.87) < 1e-12);
+    assert.equal(mark.block, '129');
+    assert.equal(mark.volume24h, 10000);
+    await assert.rejects(readUniswapEthQuote({ ...indexed, id: 'another pool' }, venue, rpc, now), /Unexpected indexed ETH pair/);
+    await assert.rejects(readUniswapEthQuote({ ...indexed, attributes: { ...indexed.attributes, base_token_price_usd: null } }, venue, rpc, now), /conversion/);
+    registered = venue.token;
+    await assert.rejects(readUniswapEthQuote(indexed, venue, rpc, now), /Unregistered mainnet pool/);
+  }
 });
