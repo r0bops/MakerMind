@@ -28,6 +28,7 @@
     "record": "node packages/decision/record.mjs",
     "bridge:verify": "node packages/decision/verify-bridge-run.mjs",
     "uniswap:sdk-check": "node packages/decision/uniswap-sdk-check.mjs",
+    "uniswap:position": "node packages/decision/report-ethereum-position.mjs",
     "uniswap:quote": "node packages/decision/reproduce-trading-api-quote.mjs",
     "decision:prepare": "node packages/decision/prepare-desk-decision.mjs",
     "decision:review": "node packages/decision/review-desk-proposal.mjs",

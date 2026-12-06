@@ -2,6 +2,7 @@
 import { Interface, ZeroAddress, getAddress, isHexString, toQuantity } from 'ethers';
 import { ethereumMainnetRpc, readEthereumBlock } from './ethereum-mainnet.mjs';
 import { TRADING_MARKETS } from './uniswap-trading-api.mjs';
+import { valueV3Lifecycle } from './uniswap-v3-lifecycle.mjs';
 import { sdkV3Position } from './uniswap-sdk.mjs';
 
 const manager = '0xc36442b4a4522e871399cd717abdd847ab11fe88';
@@ -17,7 +18,7 @@ const abi = new Interface([
 
 export async function readEthereumPosition({
   tokenId = process.env.MAKERMIND_ETHEREUM_POSITION_ID, custodian = process.env.MAKERMIND_ETHEREUM_LP_CUSTODIAN,
-  blockTag = 'latest', rpc = ethereumMainnetRpc, now = Date.now,
+  blockTag = 'latest', mint, rpc = ethereumMainnetRpc, now = Date.now,
 } = {}) {
   const base = { network: market.network, pair: market.pair, manager };
   if (!tokenId && !custodian) return { ...base, status: 'not-configured' };
@@ -39,17 +40,34 @@ export async function readEthereumPosition({
   const [pool] = await call(factory, 'getPool', [pos.token0, pos.token1, pos.fee]);
   if (pool === ZeroAddress) throw new Error('Unregistered Ethereum position pool');
   const [slot, [activeLiquidity]] = await Promise.all([call(pool, 'slot0'), call(pool, 'liquidity')]);
-  const pinned = await readEthereumBlock(rpc, tag);
-  if (pinned.hash !== block.hash) throw new Error('Ethereum position block changed during the read');
-  const ageMs = now() - Date.parse(block.observedAt);
-  if (blockTag === 'latest' && (ageMs < 0 || ageMs >= 120000)) throw new Error('Ethereum position block is outside its observation window');
   const identity = { ...base, tokenId, expectedCustodian: expected, observedCustodian: actualOwner, asOf: block, pool, fee: Number(pos.fee) };
-  if (actualOwner !== expected) return { ...identity, status: 'custody-mismatch' };
+  if (actualOwner !== expected) {
+    await verifyBlock();
+    return { ...identity, status: 'custody-mismatch' };
+  }
   const tickLower = Number(pos.tickLower), tickUpper = Number(pos.tickUpper);
   const amounts = sdkV3Position({ chainId: 1, currencies: [[pos.token0, market.quote.decimals], [pos.token1, market.base.decimals]],
     fee: pos.fee, sqrtPrice: slot.sqrtPriceX96, currentTick: Number(slot.tick), poolLiquidity: activeLiquidity,
     liquidity: pos.liquidity, tickLower, tickUpper });
+  let valuation;
+  if (mint) {
+    if (!isHexString(mint, 32)) throw new Error('Expected the original Ethereum mint transaction hash');
+    const receipt = await rpc('eth_getTransactionReceipt', [mint]);
+    if (receipt?.status !== '0x1' || receipt.transactionHash !== mint || BigInt(receipt.blockNumber) > BigInt(block.number) ||
+        (await readEthereumBlock(rpc, receipt.blockNumber)).hash !== receipt.blockHash) throw new Error('Unconfirmed Ethereum opening receipt');
+    valuation = await valueV3Lifecycle({ rpc, head: { number: tag }, receipt, position: pos, ...amounts, sqrtPrice: slot.sqrtPriceX96,
+      market: { manager, pool: pool.toLowerCase(), owner: expected.toLowerCase(), tokenId: BigInt(tokenId), mint, fee: pos.fee,
+        token0: pos.token0.toLowerCase(), token1: pos.token1.toLowerCase(), quoteLabel: 'USDC', requireContinuousCustody: true } });
+  }
+  await verifyBlock();
   return { ...identity, status: pos.liquidity > 0n ? 'funded' : 'no-liquidity', liquidity: String(pos.liquidity),
-    tickLower, tickUpper, inRange: amounts.inRange, principal: { usdcRaw: String(amounts.amount0), wethRaw: String(amounts.amount1) },
+    ...(valuation && { valuation }), tickLower, tickUpper, inRange: amounts.inRange, principal: { usdcRaw: String(amounts.amount0), wethRaw: String(amounts.amount1) },
     tokensOwed: { usdcRaw: String(pos.owed0), wethRaw: String(pos.owed1) } };
+
+  async function verifyBlock() {
+    const pinned = await readEthereumBlock(rpc, tag);
+    if (pinned.hash !== block.hash) throw new Error('Ethereum position block changed during the read');
+    const ageMs = now() - Date.parse(block.observedAt);
+    if (blockTag === 'latest' && (ageMs < 0 || ageMs >= 120000)) throw new Error('Ethereum position block is outside its observation window');
+  }
 }

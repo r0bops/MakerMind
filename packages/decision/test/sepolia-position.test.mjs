@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Interface, ZeroAddress, toBeHex, toQuantity } from 'ethers';
 import { buildFundedDesk } from '../funded-desk.mjs';
+import { valueV3Lifecycle } from '../uniswap-v3-lifecycle.mjs';
 import { readSepoliaPosition } from '../sepolia-position.mjs';
 
 const manager = '0x1238536071e1c677a632429e3655c799b22cda52';
@@ -127,4 +128,29 @@ test('incomplete Sepolia flow history preserves current value and suppresses lif
   assert.equal(mixed.valuation.afterPositionGasRaw, null);
   assert.match(mixed.valuation.positionGas.reason, /outside this position/);
   await assert.rejects(readSepoliaPosition({ rpc: provider({ reorg: true }) }), /observation block changed/);
+});
+
+test('a mainnet-style report attributes history only during uninterrupted NFT custody', async () => {
+  const source = provider();
+  const receipt = await source('eth_getTransactionReceipt', [mint]);
+  const transfer = receipt.logs.find(log => log.topics[0] === abi.getEvent('Transfer').topicHash);
+  const head = await source('eth_getBlockByNumber', ['latest', false]);
+  const data = await source('eth_call', [{ to: manager, data: abi.encodeFunctionData('positions', [id]) }, head.number]);
+  const decoded = abi.decodeFunctionResult('positions', data);
+  const position = { tickLower: decoded[5], tickUpper: decoded[6], liquidity: decoded[7] };
+  const [sqrtPrice] = abi.decodeFunctionResult('slot0', await source('eth_call', [{ to: pool, data: abi.encodeFunctionData('slot0') }, head.number]));
+  const market = { manager, pool, owner, tokenId: id, mint, fee: 500n, token0: usdc, token1: weth, quoteLabel: 'USDC', requireContinuousCustody: true };
+  async function check(withLaterTransfer) {
+    const rpc = (method, params) => {
+      if (method === 'eth_getLogs' && params[0].topics[0] === abi.getEvent('Transfer').topicHash) {
+        return params[0].fromBlock === receipt.blockNumber || withLaterTransfer ? [transfer] : [];
+      }
+      return source(method, params);
+    };
+    return valueV3Lifecycle({ rpc, head, receipt, position, sqrtPrice, amount0: 15n, amount1: 10n, market });
+  }
+  assert.equal((await check(false)).status, 'reconciled');
+  const transferred = await check(true);
+  assert.match(transferred.reason, /transferred NFT/);
+  assert.equal(transferred.holdRaw, null);
 });
