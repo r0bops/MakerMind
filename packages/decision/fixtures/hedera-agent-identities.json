@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-06",
+  "network": "hedera:testnet",
+  "coordination": {
+    "analyst": "0.0.11756010",
+    "analystInbound": "0.0.11756013",
+    "confirmedSequence": 2,
+    "requestSequence": 1,
+    "risk": "0.0.11756011",
+    "riskInbound": "0.0.11756014",
+    "topic": "0.0.11756017"
+  },
+  "proposalSequence": 1,
+  "verdictSequence": 2,
+  "decision": "HCS-10 veto: MANDATE_SIZE_LIMIT",
+  "agents": {
+    "analyst": {
+      "account": "0.0.11756010",
+      "uaid": "uaid:did:zQ3shtG2uu7v9jCri7EUMg2xNfvrfUPxRiLAfFevYqXAWLu7Q;uid=0.0.11756010;registry=makermind;nativeId=hedera:testnet:0.0.11756010",
+      "profileTopic": "0.0.11756021"
+    },
+    "risk": {
+      "account": "0.0.11756011",
+      "uaid": "uaid:did:zQ3shasPcXXq7HP2qD6NiLfgYqWYvMYTwkpaDgqG5w3QjKqQT;uid=0.0.11756011;registry=makermind;nativeId=hedera:testnet:0.0.11756011",
+      "profileTopic": "0.0.11756022"
+    }
+  }
+}

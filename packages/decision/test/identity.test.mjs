@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decodeProfile, executorUaid, profileChunk, resolveExecutorUaid } from '../testnet-identity.mjs';
+import { agentProfile, agentUaid, decodeProfile, executorUaid, profileChunk, resolveExecutorUaid } from '../testnet-identity.mjs';
 
 const account = '0.0.11719995';
 const key = '03bd4badb1bbab14a7a845e9a227383ca373ff15be99ed16e956480ea800582d64';
@@ -20,4 +20,18 @@ test('an HCS-1 profile round-trips and fails when its published memo hash differ
   assert.deepEqual(decodeProfile(memo, chunk), profile);
   assert.throws(() => decodeProfile(`${'0'.repeat(64)}:brotli:base64`, chunk), /hash mismatch/);
   assert.throws(() => decodeProfile(memo, { ...chunk, o: 1 }), /Invalid HCS-1/);
+});
+
+test('an Analyst or Risk Officer profile names its role and its side of the HCS-10 connection', () => {
+  const connection = { topic: '0.0.11720942', analyst: '0.0.11720934', analystInbound: '0.0.11720938',
+    risk: '0.0.11720937', riskInbound: '0.0.11720939' };
+  const uaid = agentUaid(connection.risk, key);
+  assert.equal(resolveExecutorUaid(uaid).account, connection.risk);
+  const profile = agentProfile('risk', uaid, connection);
+  assert.deepEqual(profile.properties, { role: 'risk', connectionTopic: '0.0.11720942', inboundTopic: '0.0.11720939' });
+  assert.equal(profile.display_name, 'MakerMind Testnet Risk Officer');
+  assert.equal(agentProfile('analyst', uaid, connection).properties.inboundTopic, '0.0.11720938');
+  assert.throws(() => agentProfile('executor', uaid, connection), /analyst or the risk/);
+  const { memo, chunk } = profileChunk(profile);
+  assert.deepEqual(decodeProfile(memo, chunk), profile);
 });

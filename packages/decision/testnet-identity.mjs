@@ -5,6 +5,7 @@ import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
 import { AccountUpdateTransaction, Client, Hbar, PrivateKey, TopicCreateTransaction, TopicMessageSubmitTransaction,
   TransactionReceiptQuery } from '@hiero-ledger/sdk';
 import { decodeBase58, encodeBase58, toBeArray } from 'ethers';
+import { readAgentMessage, verifyConnection } from './coordination.mjs';
 import { canonical, verifyTrail } from './trail.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
@@ -18,6 +19,21 @@ export function executorUaid(account, key) {
   if (!/^0\.0\.\d+$/.test(account) || !/^0[23][a-f\d]{64}$/.test(key)) throw new Error('Invalid Hedera executor identity');
   const identifier = encodeBase58(Buffer.concat([SECP256K1_PREFIX, Buffer.from(key, 'hex')]));
   return `uaid:did:z${identifier};uid=${account};registry=makermind;nativeId=hedera:testnet:${account}`;
+}
+
+// The identifier format is the same for every MakerMind agent: the account's public key as a did:key, bound to its Hedera account.
+export const agentUaid = executorUaid;
+export const AGENT_ROLES = Object.freeze({
+  analyst: { name: 'MakerMind Testnet Analyst', key: 'MAKERMIND_HCS_ANALYST_KEY', inbound: 'analystInbound', message: 'PROPOSAL' },
+  risk: { name: 'MakerMind Testnet Risk Officer', key: 'MAKERMIND_HCS_RISK_KEY', inbound: 'riskInbound', message: 'RISK_VERDICT' },
+});
+
+export function agentProfile(role, uaid, connection) {
+  const agent = AGENT_ROLES[role];
+  if (!agent) throw new Error('Choose the analyst or the risk agent');
+  return { version: '1.0', type: 1, display_name: agent.name, uaid,
+    aiAgent: { type: 0, capabilities: [10, 17], model: 'makermind-replay-v1', creator: 'MakerMind' },
+    properties: { role, connectionTopic: connection.topic, inboundTopic: connection[agent.inbound] } };
 }
 
 export function resolveExecutorUaid(uaid) {
@@ -133,12 +149,91 @@ async function publish(path, report) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [, , mode, argument] = process.argv;
+// The registered HCS-10 connections. MAKERMIND_HCS_CONNECTION names one file; otherwise the account picks the fixture.
+function agentConnection(account) {
+  const read = (file) => JSON.parse(readFileSync(file, 'utf8')).coordination;
+  if (process.env.MAKERMIND_HCS_CONNECTION) return read(process.env.MAKERMIND_HCS_CONNECTION);
+  const known = ['hedera-coordination-veto.json', 'hedera-agent-identities.json']
+    .map((name) => read(new URL(`./fixtures/${name}`, import.meta.url)));
+  return known.find((connection) => [connection.analyst, connection.risk].includes(account)) ?? known[0];
+}
+
+// Checks an Analyst or Risk Officer identity with public data only: the identifier resolves to the account's key,
+// the account points to a profile only that key can write, and the account is one side of the registered HCS-10 connection.
+export async function verifyAgent(uaid, registered) {
+  const resolved = resolveExecutorUaid(uaid);
+  const connection = registered ?? agentConnection(resolved.account);
+  const role = Object.keys(AGENT_ROLES).find((name) => connection[name] === resolved.account);
+  if (!role) throw new Error('UAID does not name an agent on the registered HCS-10 connection');
+  await verifyConnection(connection);
+  const account = await mirror(`accounts/${resolved.account}`);
+  const profileTopic = PROFILE_MEMO.exec(account.memo)?.[1];
+  if (!profileTopic || account.key?._type !== 'ECDSA_SECP256K1' || account.key.key !== resolved.key) {
+    throw new Error('UAID does not match the agent account key or profile memo');
+  }
+  const [topic, messages, sent] = await Promise.all([
+    mirror(`topics/${profileTopic}`), mirror(`topics/${profileTopic}/messages?limit=2&order=asc`),
+    mirror(`topics/${connection.topic}/messages?limit=100&order=asc`),
+  ]);
+  if (topic.admin_key !== null || topic.submit_key?.key !== resolved.key || messages.messages.length !== 1 ||
+      messages.messages[0].payer_account_id !== resolved.account) throw new Error('Profile writer does not match the UAID key');
+  const profile = decodeProfile(topic.memo, decodeMessage(messages.messages[0]));
+  if (canonical(profile) !== canonical(agentProfile(role, uaid, connection))) throw new Error('Published profile does not identify this agent');
+  const signed = sent.messages.filter((message) => message.payer_account_id === resolved.account &&
+    readAgentMessage(message, connection)?.type === AGENT_ROLES[role].message).map((message) => message.sequence_number);
+  return { role, account: resolved.account, uaid, did: resolved.did, profileTopic, profile,
+    connectionTopic: connection.topic, signedMessages: signed };
+}
+
+async function publishAgent(role, path) {
+  const agent = AGENT_ROLES[role];
+  if (!agent) throw new Error('Choose the analyst or the risk agent');
+  const connection = agentConnection();
+  const accountId = connection[role];
+  const key = PrivateKey.fromStringECDSA(process.env[agent.key] ?? '');
+  const rawKey = key.publicKey.toStringRaw();
+  const uaid = agentUaid(accountId, rawKey);
+  const account = await mirror(`accounts/${accountId}`);
+  if (account.key?.key !== rawKey) throw new Error(`${agent.key} does not belong to the registered ${role} account`);
+  if (account.memo) {
+    if (!PROFILE_MEMO.test(account.memo)) throw new Error('Preserving the existing account memo');
+    return verifyAgent(uaid, connection);
+  }
+  const { memo, chunk } = profileChunk(agentProfile(role, uaid, connection));
+  const client = Client.forTestnet().setOperator(accountId, key).setRequestTimeout(30_000).setMaxAttempts(3);
+  const fee = new Hbar(2);
   try {
-    if (!argument || !['publish', 'verify'].includes(mode)) throw new Error('Use testnet-identity.mjs publish <local-journal-prefix> or verify <uaid>');
-    const report = JSON.parse(readFileSync(new URL('./fixtures/hedera-decision-run.json.result.json', import.meta.url), 'utf8'));
-    console.log(JSON.stringify(await (mode === 'publish' ? publish(argument, report) : verify(argument, report)), null, 2));
+    const { topicId } = await send(client, `${path}.${role}.topic`, new TopicCreateTransaction()
+      .setTopicMemo(memo).setSubmitKey(key.publicKey).setMaxTransactionFee(fee));
+    await send(client, `${path}.${role}.message`, new TopicMessageSubmitTransaction().setTopicId(topicId).setMaxChunks(1)
+      .setMessage(canonical(chunk)).setMaxTransactionFee(fee));
+    await send(client, `${path}.${role}.memo`, new AccountUpdateTransaction().setAccountId(accountId)
+      .setAccountMemo(`hcs-11:hcs://1/${topicId}`).setMaxTransactionFee(fee));
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const latest = await mirror(`accounts/${accountId}`);
+      if (latest.memo === `hcs-11:hcs://1/${topicId}`) return verifyAgent(uaid, connection);
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+    }
+    throw new Error('Published memo is awaiting indexing. Run publish-agent again with the same journal.');
+  } finally {
+    client.close();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [, , mode, argument, journal] = process.argv;
+  try {
+    if (mode === 'publish-agent' && argument && journal) {
+      console.log(JSON.stringify(await publishAgent(argument, journal), null, 2));
+    } else if (mode === 'verify-agent' && argument) {
+      console.log(JSON.stringify(await verifyAgent(argument), null, 2));
+    } else {
+      if (!argument || !['publish', 'verify'].includes(mode)) {
+        throw new Error('Use testnet-identity.mjs publish <local-journal-prefix> | verify <uaid> | publish-agent <analyst|risk> <local-journal-prefix> | verify-agent <uaid>');
+      }
+      const report = JSON.parse(readFileSync(new URL('./fixtures/hedera-decision-run.json.result.json', import.meta.url), 'utf8'));
+      console.log(JSON.stringify(await (mode === 'publish' ? publish(argument, report) : verify(argument, report)), null, 2));
+    }
   } catch (error) {
     console.error(error.status?.toString() ?? error.message);
     process.exitCode = 1;
