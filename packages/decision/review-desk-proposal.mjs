@@ -8,6 +8,7 @@
 // proposal sequence, calls Gemini Decision through OpenCode Go, and writes the
 // exact RISK_VERDICT payload for publication by publish-desk-hcs.mjs. It never
 // signs, publishes or executes anything.
+import { recheckPaidWindow } from './paid-window-handoff.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { assertPreparedBoundary, reviewedDeskVerdict } from './desk-preparation.mjs';
 import { RISK_OFFICER_MODEL, reviewDeskProposal } from './risk-officer-review.mjs';
@@ -23,6 +24,7 @@ if (!Number.isSafeInteger(proposalSequence) || proposalSequence <= 0) {
 if (prepared.proposal?.decisionId !== prepared.decision?.id) {
   throw new Error('The prepared file does not contain the matching Analyst proposal');
 }
+await recheckPaidWindow(prepared);
 assertPreparedBoundary(prepared);
 
 const modelName = process.argv.find((arg) => arg.startsWith('--model='))?.slice('--model='.length);

@@ -60,7 +60,8 @@ export function checkDeskVerdict({ decision, proposal, verdict, now = Date.now()
   const manifest = decision.quant ?? decision.proposal?.quant;
   const quant = manifest?.sha256;
   const evidence = decision.snapshotDigest ?? decision.snapshot?.digest;
-  if (!quant || proposal.quant?.sha256 !== quant || verdict.quant?.sha256 !== quant) {
+  if (!quant || proposal.quant?.version !== manifest.version || verdict.quant?.version !== manifest.version ||
+      proposal.quant?.sha256 !== quant || verdict.quant?.sha256 !== quant) {
     throw new Error('The HCS-10 records do not carry the decision Quant fingerprint');
   }
   if (!/^[a-f0-9]{40}$/.test(manifest.commit ?? '') ||

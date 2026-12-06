@@ -61,6 +61,7 @@ export function deskRiskState({ decision, proposal } = {}) {
   return {
     schemaVersion: 1,
     kind: 'desk-reduction',
+    ...(decision.paidSignal ? { paidSignal: decision.paidSignal } : {}),
     promptVersion: RISK_PROMPT_VERSION,
     decisionId: decision.id,
     network: decision.network,
@@ -253,12 +254,15 @@ export function deterministicDeskChecks({ decision, proposal, now = Math.floor(D
   const proposalMatches = Boolean(proposal && expected &&
     proposal.decisionId === decision.id && proposal.candidate === decision.candidate?.id &&
     same(proposal.calldataHash, expected.calldataHash) && same(proposal.nonce, expected.nonce) &&
+    proposal.payment === expected.payment && proposal.quant?.version === expected.quant.version &&
     proposal.quant?.sha256 === expected.quant.sha256 && proposal.quant?.commit === expected.quant.commit && proposal.evidenceDigest === decision.snapshotDigest &&
     String(proposal.expiresAt) === String(decision.expiresAt) && proposal.action === expected.action);
   const reference = decision?.snapshot?.reference;
   return [
     { id: 'decision-current', pass: freshness.current, observed: freshness.current ? 'READY' : `${freshness.reason}: ${freshness.detail}` },
     { id: 'proposal-bound', pass: proposalMatches, observed: proposalMatches ? 'exact decision' : 'proposal differs from the decision' },
+    ...(decision.paidSignal ? [{ id: 'paid-window', pass: false,
+      observed: `Mapped benchmark: ${decision.paidSignal.withSignal}, worst gap ${decision.paidSignal.worstDivergenceBps} bps` }] : []),
     { id: 'positive-reduction-score', pass: hasPositiveReductionScore(decision, now),
       observed: `eligible ${decision.candidate?.eligible === true}, versus holding ${decision.candidate?.score ?? 'missing'}` },
     { id: 'reference-timestamp', pass: reference?.observationKind === 'provider-timestamp',

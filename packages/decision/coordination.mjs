@@ -16,6 +16,7 @@ export function actionReference(plan) {
 export function deskActionBinding(decision) {
   return sha256({
     v: 2,
+    ...(decision.paidSignal ? { paidSignal: sha256(decision.paidSignal) } : {}),
     decisionId: decision.id,
     owner: decision.owner,
     vault: decision.vault,

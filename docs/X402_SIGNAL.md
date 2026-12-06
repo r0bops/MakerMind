@@ -51,3 +51,16 @@ node packages/decision/testnet-signal-purchase.mjs verify payment.json --live-of
 ```
 
 The buyer checks expiry before signing. The merchant checks it again before settlement. Live purchases require an existing buyer allowance in PostgreSQL. The follow-up challenge checks the remaining allowance without reserving or spending it. An exhausted allowance records a denial. Use the same offer and ledger to recover an earlier payment. The receipt establishes amount and consensus time. The local offer reproduces the advisory, and Activity displays its sample size, gap and status at payment. A new paid result and a signed handoff showing that the roles consumed it are still outstanding.
+
+### Hand a settled window to the Risk Officer
+
+Use the same operator plan to prepare the desk decision and capture its window. After the existing x402 buyer command returns a payment, pass its native Hedera transaction ID and the original offer when preparing the Analyst proposal. Run these commands while the snapshot and the purchased observations are current.
+
+```sh
+node packages/decision/prepare-desk-decision.mjs operator-plan.json --paid-window=offer.json --payment="$PAYMENT_ID" --out=paid-proposal.json
+node packages/decision/publish-desk-hcs.mjs analyst paid-proposal.json
+node packages/decision/review-desk-proposal.mjs paid-proposal.json --proposal-sequence="$ANALYST_SEQUENCE" --out=paid-verdict.json
+node packages/decision/publish-desk-hcs.mjs risk paid-verdict.json
+```
+
+Each role checks the buyer reservation and merchant delivery in PostgreSQL, the exact transfer on Hedera, the decision ID, snapshot digest and observation window. The Analyst message names the payment transaction. Both signed messages commit to the paid observation in their action digest. The Risk Officer receives the measured gap and the benchmark classification. A mapped reference permits a veto or escalation. The desk Activity tab groups the payment and both HCS records by decision ID. The commands above require a fresh paid receipt and two role signatures. The recorded 6 December window is an unpaid observation.

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { recheckPaidWindow } from './paid-window-handoff.mjs';
 import { readFileSync } from 'node:fs';
 import { Client, Hbar, PrivateKey, TopicMessageSubmitTransaction } from '@hiero-ledger/sdk';
 import { readDeskCoordination } from './coordination.mjs';
@@ -11,6 +12,7 @@ if (!path || !['analyst', 'risk'].includes(role)) {
   throw new Error('Use publish-desk-hcs.mjs analyst|risk <prepared.json>');
 }
 const prepared = JSON.parse(readFileSync(path, 'utf8'));
+await recheckPaidWindow(prepared);
 assertPreparedBoundary(prepared);
 const connection = prepared.decision.coordination;
 const payload = role === 'analyst' ? prepared.proposal : prepared.verdict;

@@ -1,3 +1,13 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildWindowOffer, windowRiskEffect } from '../live-window-signal.mjs';
+import { prepareDeskDecision } from '../desk-preparation.mjs';
+import { SIGNAL_BUYER, SIGNAL_MERCHANT } from '../signal-receipt.mjs';
+import { snapshotFixture, decisionAt, evidenceSnapshot } from './support/snapshot-evidence.mjs';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -44,4 +54,55 @@ test('two purchases cannot claim the same signing allowance and an unresolved si
   } finally {
     await pool.end();
   }
+});
+
+test('the operator CLI binds the paid proposal to the buyer and merchant journals and the public transfer', async t => {
+  const buyer = SIGNAL_BUYER, merchant = SIGNAL_MERCHANT;
+  const pool = new Pool({ connectionString });
+  const dir = await mkdtemp(join(tmpdir(), 'paid-handoff-'));
+  const schema = 'handoff_' + randomUUID().replaceAll('-', '');
+  // An isolated schema permits testing the exact registered role identities.
+  await pool.query('CREATE SCHEMA ' + schema);
+  const url = new URL(connectionString);
+  url.searchParams.set('options', '-csearch_path=' + schema);
+  const ledger = new Pool({ connectionString: url.href });
+  t.after(async () => {
+    await ledger.end();
+    await pool.query('DROP SCHEMA ' + schema + ' CASCADE');
+    await pool.end();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const plan = { ...snapshotFixture, asset: 'saucerswap', snapshot: evidenceSnapshot({ quote: { block: snapshotFixture.decisionBlock } }) };
+  const { decision } = prepareDeskDecision(plan);
+  const offer = buildWindowOffer(decision.snapshot, [1, 2].map(id => ({ id, price: '1.02', observedAt: decisionAt })), decisionAt);
+  const transactionId = '0.0.1234-' + decisionAt + '-000000001';
+  const resource = '/signals/usdc-window/' + offer.digest;
+  const amount = '2500000';
+  const receipt = { transactions: [{ name: 'CRYPTOTRANSFER', result: 'SUCCESS', transaction_id: transactionId,
+    charged_tx_fee: 100, consensus_timestamp: decisionAt + '.000000002',
+    transfers: [{ account: buyer, amount: -2500000 }, { account: merchant, amount: 2500000 }] }] };
+  const planFile = join(dir, 'plan.json'), offerFile = join(dir, 'offer.json'), mirror = join(dir, 'mirror.mjs');
+  await writeFile(planFile, JSON.stringify(plan));
+  await writeFile(offerFile, JSON.stringify(offer));
+  await writeFile(mirror, `globalThis.fetch = async url => {
+    if (url !== ${JSON.stringify('https://testnet.mirrornode.hedera.com/api/v1/transactions/' + transactionId)}) throw Error('Unexpected request');
+    return Response.json(${JSON.stringify(receipt)});
+  };`);
+  await initializeSignalBudget(ledger, buyer, amount);
+  await reserveSignalSpend(ledger, { buyer, merchant, amount, resource, decisionId: decision.id });
+  await journalSignedSignalPayment(ledger, { buyer, resource, transactionId, payload: { fixture: true } });
+  const settlement = { success: true, transaction: transactionId };
+  await confirmSignalSpend(ledger, { buyer, resource, transactionId, settlement,
+    observation: { ...windowRiskEffect(offer.signal, decisionAt), fetchedAt: decisionAt, expiresAt: offer.signal.expiresAt,
+      count: 2, snapshotDigest: decision.snapshotDigest, product: offer.signal.product } });
+  const run = () => promisify(execFile)(process.execPath, ['--import', pathToFileURL(mirror).href,
+    fileURLToPath(new URL('../prepare-desk-decision.mjs', import.meta.url)), planFile, '--paid-window=' + offerFile, '--payment=' + transactionId],
+  { env: { ...process.env, MAKERMIND_X402_DATABASE_URL: url.href } });
+  await assert.rejects(run(), /merchant delivery/);
+  await ledger.query('INSERT INTO signal_delivery(transaction_id,resource,receipt) VALUES($1,$2,$3)', [transactionId, resource, settlement]);
+  const prepared = JSON.parse((await run()).stdout);
+  assert.equal(prepared.proposal.payment, transactionId);
+  assert.equal(prepared.decision.id, decision.id);
+  assert.equal(prepared.decision.paidSignal.withSignal, 'DIVERGENT');
+  assert.equal(prepared.proposal.action, prepared.verdict.action);
 });
