@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AbiCoder, Interface, ZeroHash, getCreateAddress, toQuantity, zeroPadValue } from 'ethers';
-import { buildBridgePlan, findBridgeDestination, LAYERZERO_TESTNETS, prepareBridgeAction, prepareBridgeVaultDeployment } from '../layerzero-bridge.mjs';
+import { buildBridgePlan, findBridgeDestination, layerZeroRpc, LAYERZERO_TESTNETS, prepareBridgeAction, prepareBridgeVaultDeployment } from '../layerzero-bridge.mjs';
 
 const abi = AbiCoder.defaultAbiCoder();
 const account = (id) => '0x' + BigInt(id).toString(16).padStart(40, '0');
@@ -127,4 +127,24 @@ test('distinguishes indexing and delivery waits from scan errors or ambiguous ev
   await assert.rejects(findBridgeDestination(scanRequest, scanMessages(null)), /invalid message list/);
   await assert.rejects(findBridgeDestination(scanRequest, scanMessages([indexedMessage, indexedMessage])), /ambiguous/);
   await assert.rejects(findBridgeDestination(scanRequest, scanMessages([{ ...indexedMessage, destination: null }])), /without a valid destination/);
+});
+
+test('bridge RPC retries throttled reads within a bound and sends signed bytes only once', async () => {
+  const waits = [];
+  let calls = 0;
+  const rpc = layerZeroRpc(sourceEid, {
+    wait: ms => waits.push(ms),
+    request: async () => ++calls === 2 ? Response.json({ result: '0x128' })
+      : new Response(null, { status: 429, headers: { 'retry-after': '3' } }),
+  });
+  assert.equal(await rpc('eth_chainId', []), '0x128');
+  assert.deepEqual(waits, [3000]);
+  await assert.rejects(rpc('eth_sendRawTransaction', ['0x']), /HTTP 429/);
+  assert.equal(calls, 3);
+  await assert.rejects(rpc('eth_call', []), /HTTP 429/);
+  assert.equal(calls, 7);
+  assert.deepEqual(waits, [3000, 3000, 3000, 4000]);
+  const unavailable = layerZeroRpc(sourceEid, { wait: () => assert.fail('unexpected retry'),
+    request: async () => new Response(null, { status: 429, headers: { 'retry-after': '120' } }) });
+  await assert.rejects(unavailable('eth_call', []), /HTTP 429/);
 });

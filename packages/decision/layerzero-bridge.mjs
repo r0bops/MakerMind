@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { AbiCoder, Interface, ZeroAddress, concat, getAddress, getCreateAddress, isHexString, keccak256, toQuantity, zeroPadValue } from 'ethers';
 import { tokenUnits } from './price-mark.mjs';
 import { sha256 } from './trail.mjs';
@@ -36,15 +37,30 @@ const token = new Interface(['function balanceOf(address) view returns (uint256)
 const assert = (value, message) => { if (!value) throw new Error(message); };
 const address = (value) => getAddress(value).toLowerCase();
 
-export function layerZeroRpc(eid) {
+const retryableReads = new Set(['eth_call', 'eth_chainId', 'eth_getTransactionReceipt', 'eth_getBlockByNumber',
+  'eth_getTransactionByHash', 'eth_getCode', 'eth_getTransactionCount', 'eth_estimateGas', 'eth_gasPrice']);
+
+export function layerZeroRpc(eid, { request = fetch, wait = delay } = {}) {
   const network = LAYERZERO_TESTNETS[eid];
   assert(network, 'Unknown LayerZero testnet EID');
   const override = { 40451: process.env.MAKERMIND_RHC_RPC_URL, 40161: process.env.MAKERMIND_SEPOLIA_RPC_URL }[Number(eid)];
   const url = override || network.rpc;
   return async (method, params) => {
-    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(12_000) });
-    if (!response.ok) throw new Error(`${network.name} ${method}: HTTP ${response.status}`);
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params });
+    let response;
+    for (let attempt = 0; ; attempt++) {
+      response = await request(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+        body, signal: AbortSignal.timeout(12_000) });
+      if (response.ok) break;
+      await response.body?.cancel();
+      const failure = new Error(`${network.name} ${method}: HTTP ${response.status}`);
+      if (response.status !== 429 || !retryableReads.has(method) || attempt >= 3) throw failure;
+      const header = response.headers.get('retry-after');
+      const serverDelay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+      const backoff = Math.max(1000 * 2 ** attempt, Number.isNaN(serverDelay) ? 0 : serverDelay);
+      if (backoff > 10_000) throw failure;
+      await wait(backoff);
+    }
     const result = await response.json();
     if (result.error || result.result === undefined) throw new Error(`${network.name} ${method}: ${result.error?.message ?? 'missing result'}`);
     return result.result;
