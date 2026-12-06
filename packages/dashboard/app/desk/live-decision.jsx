@@ -189,6 +189,7 @@ export default function LiveDecision() {
     <div className="decision-evidence">
       <h3>Public evidence</h3>
       <div className="demo-links" aria-label="Live decision evidence">
+        <a href="https://github.com/r0bops/MakerMind/blob/develop/docs/JUDGE_GUIDE.md" target="_blank" rel="noreferrer">Judge evidence guide ↗</a>
         {evidence.hederaPosition && <ProofLink href={evidence.hederaPosition}>Hedera position #530 mint</ProofLink>}
         <ProofLink href={evidence.hederaVault ?? 'https://hashscan.io/testnet/contract/0.0.11721194'}>Hedera demo vault</ProofLink>
         {evidence.hederaHcsProposal && <ProofLink href={evidence.hederaHcsProposal}>Published HOLD proposal (seq 12)</ProofLink>}

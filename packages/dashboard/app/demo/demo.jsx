@@ -204,6 +204,7 @@ export default function Demo({ initialSwap = '', hederaDecision }) {
         <a href="#uniswap">Uniswap fees</a>
         <a href="#hedera-decision">Hedera decision</a>
         <a href="#receipts">Receipts</a>
+        <a href="https://github.com/r0bops/MakerMind/blob/develop/docs/JUDGE_GUIDE.md" target="_blank" rel="noreferrer">Judge evidence guide ↗</a>
         <a href="/desk?view=funded">Funded positions</a>
         <a href="/desk?mode=depeg">Depeg replay</a>
         <a href="/desk?mode=hims">HIMS replay</a>

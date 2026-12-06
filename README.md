@@ -18,6 +18,8 @@ _The live desk in simulation mode. Left: the price and the liquidity in each of 
 
 Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
 
+[Verify the demo in five public records](docs/JUDGE_GUIDE.md)
+
 ## The problem
 
 Providing liquidity is a lot like selling an option on volatility. You earn fees while the price stays put, and you lose against simply holding the tokens when it moves. Three markets share a pattern: long quiet stretches, then a sudden jump that a fixed range cannot survive.

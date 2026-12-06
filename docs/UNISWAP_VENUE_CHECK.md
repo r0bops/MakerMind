@@ -39,6 +39,8 @@ anvil --fork-url https://rpc.testnet.chain.robinhood.com --chain-id 46630 --host
 node --test packages/decision/test/uniswap-v4-fork.integration.mjs
 ```
 
+On 6 December 2026 the SDK check matched the public mint calldata for NFT 1103185, all 8,411 sampled ticks and 50 amount cases. The Anvil rehearsal with a disposable PostgreSQL ledger passed the decrease, collect and increase sequence, restored liquidity to 6,550,625,171 units, and reconciled the staged mint with total exposure of 8.074001 against a 14.000000 cap. The hosted wallet-free walkthrough also rendered a HOLD and returned an authenticated live Trading API quote.
+
 The fork test also decreases liquidity by 25%, collects seven locally seeded USDG base units, and restores the original liquidity. It checks wallet balance changes, slippage minimums and the NFT’s remaining liquidity after each operation. The seeded fees exist only in that fork. [Fork test](../packages/decision/test/uniswap-v4-fork.integration.mjs)
 
 Once a public mint has finalized, pass its exact prepared terms and receipt hash to the verifier. A provider with historical state is required when the public endpoint can no longer answer balance reads for the surrounding blocks. Set `MAKERMIND_RHC_RPC_URL` to use another Robinhood testnet provider.

@@ -71,6 +71,7 @@ The Robinhood vault owner approved nonce 6 for exactly 1 mmbUSD to the Hedera va
 | Before executor signing | 1.000000 reserved | The owner cap was 276.972969, including 275.972969 for the existing Robinhood LP. The bridge reservation used the remaining 1.000000. |
 | Source transaction succeeded, 06:43:54 UTC | 1.000000 held | The executor sent 1 mmbUSD from the Robinhood vault in block 161633559. [Source receipt](https://explorer.testnet.chain.robinhood.com/tx/0x2e568e98b0bfbed2d32e18a6be1cab49b81425203784c610baa1dcd1a9740a82) |
 | Destination credit, 06:44:51 UTC | 1.000000 held pending source finality | The Hedera OFT credited 1,000,000 base units to vault `0x1375ecae7f9c790abebd8021364cd3d01eca2dbd` in block 43994278, 57 seconds after the source block. [Destination receipt](https://testnet.mirrornode.hedera.com/api/v1/contracts/results/0x32bd3f892ce06ed9cce46da930e0e033c019a70103a61413c4621f055018f300) |
+| After source finality, checked 07:10:54 UTC | 0.000000 reserved | The source finalized height reached 161636444, past the send block 161633559. Reconciliation matched the destination credit and GUID, closed the reservation, and returned total exposure to 275.972969 mock USD. |
 
 ## Owner controls
 
