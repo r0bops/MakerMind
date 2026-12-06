@@ -6,6 +6,7 @@
 // cannot outlive the market observation. The executor runs this check before it
 // claims, signs, and broadcasts; the reconciliation path is used when an
 // already journaled submission is past its authorization.
+import { isExecutableReferenceKind } from './hedera-market.mjs';
 import { verifySnapshotDigest } from './decision-snapshot.mjs';
 import { deskExpiryMillis } from './desk-expiry.mjs';
 
@@ -154,6 +155,6 @@ export function assertDecisionCurrent(decision, options = {}) {
 }
 
 export function assertExecutableDeskReference(snapshot) {
-  assert(snapshot?.reference?.kind && snapshot.reference.kind !== 'benchmark',
+  assert(isExecutableReferenceKind(snapshot?.reference?.kind),
     'A mapped benchmark supports read-only decisions. Live execution needs a reference for the actual assets.');
 }

@@ -90,3 +90,26 @@ test('stale or tampered snapshots cannot be prepared as executable', () => {
   const tampered = { ...good, quote: { ...good.quote, amountOut: '1' } };
   assert.throws(() => prepare({ snapshot: tampered }), /digest/i);
 });
+
+test('the snapshot must bind the selected market configuration and named reference', () => {
+  const otherPolicy = { ...market, quoteSizeBaseUnits: '500001' };
+  assert.throws(() => prepare({ market: otherPolicy }), /configuration differs/);
+  for (const reference of [{ source: 'other:feed' }, { kind: 'provider-feed' }]) {
+    const observed = evidenceSnapshot({ reference });
+    assert.equal(observed.eligible, false);
+    assert.equal(observed.reason, 'REFERENCE_MISMATCH');
+  }
+  for (const kind of ['unrecognized', 'direct']) {
+    assert.throws(() => prepare({ market: { ...market, reference: { ...market.reference, kind } } }),
+      /Unknown market reference kind|mapped benchmark/);
+  }
+});
+
+test('a dedicated desk decision binds its registered topic and signers', () => {
+  const dedicated = { ...coordination, dedicated: true };
+  const first = prepare({ coordination: dedicated });
+  const second = prepare({ coordination: { ...dedicated, topic: '0.0.555' } });
+  assert.notEqual(first.decision.id, second.decision.id);
+  assert.notEqual(first.action, second.action);
+  assert.notEqual(first.decision.id, prepare().decision.id);
+});

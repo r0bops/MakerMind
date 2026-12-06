@@ -5,7 +5,7 @@ import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
 import { AccountUpdateTransaction, Client, Hbar, PrivateKey, TopicCreateTransaction, TopicMessageSubmitTransaction,
   TransactionReceiptQuery } from '@hiero-ledger/sdk';
 import { decodeBase58, encodeBase58, toBeArray } from 'ethers';
-import { readAgentMessage, verifyConnection } from './coordination.mjs';
+import { readAgentMessage, topicMessages, verifyConnection } from './coordination.mjs';
 import { canonical, verifyTrail } from './trail.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
@@ -173,13 +173,13 @@ export async function verifyAgent(uaid, registered) {
   }
   const [topic, messages, sent] = await Promise.all([
     mirror(`topics/${profileTopic}`), mirror(`topics/${profileTopic}/messages?limit=2&order=asc`),
-    mirror(`topics/${connection.topic}/messages?limit=100&order=asc`),
+    topicMessages(connection, mirror),
   ]);
   if (topic.admin_key !== null || topic.submit_key?.key !== resolved.key || messages.messages.length !== 1 ||
       messages.messages[0].payer_account_id !== resolved.account) throw new Error('Profile writer does not match the UAID key');
   const profile = decodeProfile(topic.memo, decodeMessage(messages.messages[0]));
   if (canonical(profile) !== canonical(agentProfile(role, uaid, connection))) throw new Error('Published profile does not identify this agent');
-  const signed = sent.messages.filter((message) => message.payer_account_id === resolved.account &&
+  const signed = sent.filter((message) => message.payer_account_id === resolved.account &&
     readAgentMessage(message, connection)?.type === AGENT_ROLES[role].message).map((message) => message.sequence_number);
   return { role, account: resolved.account, uaid, did: resolved.did, profileTopic, profile,
     connectionTopic: connection.topic, signedMessages: signed };
@@ -199,6 +199,7 @@ async function publishAgent(role, path) {
     if (!PROFILE_MEMO.test(account.memo)) throw new Error('Preserving the existing account memo');
     return verifyAgent(uaid, connection);
   }
+  await verifyConnection(connection);
   const { memo, chunk } = profileChunk(agentProfile(role, uaid, connection));
   const client = Client.forTestnet().setOperator(accountId, key).setRequestTimeout(30_000).setMaxAttempts(3);
   const fee = new Hbar(2);

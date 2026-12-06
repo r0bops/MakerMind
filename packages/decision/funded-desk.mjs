@@ -61,8 +61,10 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
   const valueRaw = sum(configured.map((venue) => venue.valueRaw));
   const holdRaw = sum(configured.map((venue) => venue.holdRaw));
   const feesRaw = sum(configured.map((venue) => venue.feesRaw));
-  const collectedRaw = sum(configured.map((venue) => venue.collectedRaw ?? '0'));
+  const collectedRaw = configured.find(venue => venue.id === 'saucerswap').collectedRaw;
   const differenceRaw = valueRaw != null && holdRaw != null ? String(valueRaw - holdRaw) : null;
+  const netAfterGas = differenceRaw != null && robinhood?.net?.status === 'converted' && saucerswap?.net?.status === 'converted'
+    ? sum([robinhood.net.netRaw, saucerswap.net.netRaw]) : null;
   const anyUnavailable = configured.some((venue) => ['unavailable', 'owner-mismatch'].includes(venue.status) || venue.valueRaw == null)
     || ['unavailable', 'owner-mismatch'].includes(ethereumVenue.status)
     || ['unavailable', 'indexing'].includes(demoPosition?.status);
@@ -90,7 +92,8 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
       formatted: { value: valueRaw == null ? null : formatRaw(valueRaw, 6), hold: holdRaw == null ? null : formatRaw(holdRaw, 6),
         difference: differenceRaw == null ? null : formatRaw(differenceRaw, 6), fees: feesRaw == null ? null : formatRaw(feesRaw, 6) },
       costs: configured.map((venue) => venue.costs).filter(Boolean),
-      net: { status: 'missing-conversion',
+      net: netAfterGas != null ? { status: 'converted', afterGasRaw: String(netAfterGas),
+        note: 'Includes gas from both venues. Swap and paid-data costs outside these receipts require separate attribution.' } : { status: 'missing-conversion',
         note: 'Ethereum and Hedera gas are shown in ETH and HBAR. A time-aligned conversion to the stable-unit total is still required before reporting net performance.' },
     },
     notes: [
@@ -98,7 +101,6 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
       'SaucerSwap value includes the settled reduction proceeds once; the later owner withdrawal is a movement of those same proceeds.',
       'The combined total uses USDC and USDG at par. Per-venue native quotes and costs remain visible.',
       'The Sepolia position is reported separately in pool token units.',
-      'Gas is native ETH and HBAR. Net performance is not reported until both conversions are configured.',
     ],
   };
 }

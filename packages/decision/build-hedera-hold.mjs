@@ -3,6 +3,7 @@
 // The market is qualified against Kraken USDC/USD as a labelled benchmark. The
 // model vote decides HOLD or a bounded reduction; the owner still signs any
 // execution. This command never signs or submits a vault transaction.
+import { isExecutableReferenceKind } from './hedera-market.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MODEL_PROMPT_VERSION, evaluateDecisionModels, resolveModelProposal } from './decision-models.mjs';
@@ -35,7 +36,7 @@ if (!feeBudget) throw new Error('A current Hedera fee valuation is required for 
 const score = liquidity => scoreFundedReduction({ liquidity, pool, custody, reference: report.reference, feeBudget });
 const quarterScore = score(removed);
 const halfScore = score(half);
-const permitsReduction = report.qualification.executionReady && report.reference.kind !== 'benchmark';
+const permitsReduction = report.qualification.executionReady && isExecutableReferenceKind(report.reference.kind);
 const quarter = { liquidity: removed.toString(), amount0: quarterAmounts.amount0.toString(),
   amount1: quarterAmounts.amount1.toString(), min0: (quarterAmounts.amount0 * 99n / 100n).toString(),
   min1: (quarterAmounts.amount1 * 99n / 100n).toString(),

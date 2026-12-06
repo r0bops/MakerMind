@@ -123,6 +123,10 @@ const gateError = (code, message) => {
   return error;
 };
 
+export function isExecutableReferenceKind(kind) {
+  return kind === 'direct' || kind === 'provider-feed';
+}
+
 export function validateMarketConfig(config = VERIFIED_MARKET) {
   const fail = (code, message) => { throw gateError(code, message); };
   if (!config || typeof config !== 'object') fail('INVALID_MARKET', 'A verified market configuration is required');
@@ -165,6 +169,14 @@ export function validateMarketConfig(config = VERIFIED_MARKET) {
       typeof config.reference?.kind !== 'string' || !config.reference.kind ||
       typeof config.reference?.mapping !== 'string' || !config.reference.mapping) {
     fail('REFERENCE_MISMATCH', 'A reference source, kind and mapping are required');
+  }
+  const ref = config.reference;
+  if (ref.kind !== 'benchmark' && !isExecutableReferenceKind(ref.kind)) {
+    fail('REFERENCE_MISMATCH', 'Unknown market reference kind');
+  }
+  if (ref.kind !== 'benchmark' && ref.source === VERIFIED_MARKET.reference.source &&
+      [config.base.id, config.quote.id].some(id => id === VERIFIED_MARKET.base.id || id === VERIFIED_MARKET.quote.id)) {
+    fail('REFERENCE_MISMATCH', 'The Kraken USDC/USD feed is a mapped benchmark for the mock tokens');
   }
   if (!/^\d+$/.test(config.quoteSizeBaseUnits ?? '') || BigInt(config.quoteSizeBaseUnits) <= 0n) {
     fail('QUOTE_MISMATCH', 'A positive quote size is required');

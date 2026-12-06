@@ -310,6 +310,9 @@ export function buildDecisionSnapshot({
     if (!reference?.source || !reference?.snapshot || reference?.priceBaseUnits == null) {
       throw new Error('An independent reference with a source, snapshot and observation time is required');
     }
+    if (reference.source !== market.reference.source || (reference.kind ?? 'benchmark') !== market.reference.kind) {
+      throw new Error('The observed reference differs from the configured market source or kind');
+    }
     if (reference.source === verifiedQuote?.source) throw new Error('The reference must be independent of the executable quote');
     if (reference.observationKind !== 'provider-timestamp') throw new Error('A provider reference observation timestamp is required');
     const observedAt = unixSeconds(reference.observedAt, 'reference.observedAt');

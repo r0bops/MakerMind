@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import identities from '../../../decision/fixtures/hedera-live-agent-identities.json';
 import Scene, { VENUE_COLOR } from './scene';
+import { useMarketReading } from './market-reading';
 import { PriceChart } from './chart';
 import { FundedDesk, FundedPosition, SaucerswapPosition, fundedDeskSummary, fundedSummary, verifiedHoldings } from './position';
 import { ExposurePanel, ScoringPanel, ShiftPanel, SourceBadge, VaultPanel, VerifiedActivity } from './verified-panels';
-import { OwnerLink } from './owner-controls';
 import WorkerLog from './worker-log';
 import ScenarioReview from './scenario-review';
 import ScenarioPicker from './scenario-picker';
@@ -65,40 +66,6 @@ function Chat({ title, sub, messages, chips, onSend, placeholder, children }) {
 }
 
 // ---------------------------------------------------------------- live
-
-function useMarketReading(enabled, assetId) {
-  const [market, setMarket] = useState(null);
-  const [error, setError] = useState(null);
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    let timer;
-    async function readMarket() {
-      try {
-        const response = await fetch('/api/desk/market?asset=' + assetId, { signal: controller.signal });
-        const body = await response.json();
-        if (!response.ok || body.asset !== assetId || !(body.price > 0) || !body.at || !body.closes?.length) {
-          throw new Error('Market reference unavailable');
-        }
-        if (!controller.signal.aborted) { setMarket(body); setError(null); }
-      } catch (reason) {
-        if (!controller.signal.aborted) setError('Market reference unavailable. Retrying in 30 seconds.');
-      } finally {
-        if (!controller.signal.aborted) timer = setTimeout(readMarket, 30_000);
-      }
-    }
-    readMarket();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [enabled, assetId]);
-
-  if (market?.asset !== assetId) return { error };
-  const asset = assetOf(assetId);
-  const bucketMs = 180_000;
-  const end = (Math.floor(market.at / bucketMs) + 1) * bucketMs;
-  return { market, error, chart: { title: asset.chart, subtitle: market.source || asset.candles.source, points: market.closes,
-    domain: [end - 40 * bucketMs, end], bucketMs, digits: asset.digits, ranges: [], last: market.price,
-    timeLabel: time => new Date(time).toISOString().slice(11, 16) + ' UTC' } };
-}
 
 function useVerified(enabled, assetId) {
   const [snapshot, setSnapshot] = useState(null);
@@ -275,8 +242,9 @@ function useBacktest(mode, replayRevision) {
       if (event.analyst) {
         proposals.set(event.analyst.id, event.analyst);
         rows.push({ id: `${order}a`, at, actor: 'Analyst', text: event.analyst.reason, flow: { from: 'Analyst', to: 'Quant', kind: 'info', label: 'PROPOSAL' } });
-        rows.push({ id: `${order}r`, at: at + 1, actor: 'Risk Officer', veto: event.risk.verdict === 'VETO', text: `${event.risk.verdict === 'VETO' ? 'Veto' : 'Approved'}. ${event.risk.reason}`,
-          flow: event.risk.verdict === 'VETO' ? { from: 'Risk Officer', to: 'Analyst', kind: 'veto', label: 'VETO' } : { from: 'Risk Officer', to: 'Owner', kind: 'info', label: 'APPROVED' } });
+        const review = eventMessage({ type: 'risk.verdict', actor: 'Risk Officer',
+          payload: { status: event.risk.verdict, reason: event.risk.reason, action: 'the proposal' } });
+        rows.push({ id: `${order}r`, at: at + 1, actor: 'Risk Officer', ...review });
         continue;
       }
       const terms = proposals.get(event.id)?.terms ?? {};
@@ -312,6 +280,7 @@ function useBacktest(mode, replayRevision) {
   const nextIndex = nextEvent ? run.series.findIndex(row => row[0] >= Date.parse(nextEvent.at)) : -1;
   const result = run.strategies;
   return {
+    strategies: result, riskHoldout: run.riskHoldout,
     reviewInput: { scenario: mode, asset: mode === 'depeg' ? 'USDC' : 'HIMS', action: proposal?.analyst.terms.type.toLowerCase() ?? 'keep',
       status: proposal?.risk.verdict === 'VETO' ? 'vetoed' : fill ? 'filled' : proposal ? 'approved' : 'waiting',
       step: index, time: now, price: point[2], value, hold: point[3], targetBps: proposal?.analyst.terms.reduceBps ?? proposal?.analyst.terms.targetBaseBps },
@@ -348,13 +317,13 @@ function BalanceLines({ balances }) {
   });
 }
 
-export default function Desk({ initialMode, initialScenario, initialAsset, initialView }) {
+export default function Desk({ initialMode, initialScenario, initialAsset, initialView, mainnetAudit = false, scaffoldReplay = false, guestReplay = false }) {
   const [mode, setModeState] = useState(typeof initialMode === 'string' && Object.hasOwn(MODES, initialMode) ? initialMode : 'live');
   const [worker, setWorker] = useState(null);
   const [vtab, setVtab] = useState(initialView === 'funded' ? 'desk' : Object.hasOwn(VERIFIED_TABS, initialView) ? initialView : initialMode === 'verified' ? 'position' : 'price');
   const [focus, setFocus] = useState(null);     // null shows all three; 'chart', 'venues' or 'agents' fills the space
   useEffect(() => { const onKey = (event) => { if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setFocus(null); }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
-  const deskUrl = (nextMode = mode) => nextMode === 'live' ? '/desk' : '/desk?mode=' + nextMode;
+  const deskUrl = (nextMode = mode) => nextMode === 'live' ? '/desk' : '/desk?mode=' + nextMode + (guestReplay ? '&demo=1' : '');
   const setMode = next => { clearCase(); setModeState(next); window.history.replaceState(null, '', deskUrl(next)); };
   const hasInitialAsset = typeof initialAsset === 'string' && Object.hasOwn(ASSETS, initialAsset);
   const [assetId, setAssetId] = useState(hasInitialAsset ? initialAsset : 'nvda');
@@ -453,13 +422,14 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
 
   return <main className={`desk3 ${fonts}${view.verified ? ' verified-mode' : ''}`}>
     <section className={'world' + (marketCase || pressureBps != null ? ' with-scenario' : '') + (focus ? ` focus focus-${focus}` : '')}>
-      {worker && <WorkerLog key={worker} actor={worker} onClose={() => setWorker(null)} />}
+      {worker && <WorkerLog key={worker} actor={worker} identity={mode === 'live' ? identities.agents[worker] : null} onClose={() => setWorker(null)} />}
       {view.ready ? <Scene view={view} focus={focus === 'chart' ? null : focus}>
         {AGENTS.map((agent) => { const speaking = view.active === agent.id || (view.pending && agent.id === 'Owner'); const to = view.flow?.from === agent.id ? view.flow.to : null;
           const actor = agent.id === 'Quant' ? 'Quant engine' : agent.id;
-          const Tag = actor === 'Owner' ? 'div' : 'button';
-          return <Tag key={agent.id} {...(actor === 'Owner' ? {} : { type: 'button', 'aria-label': actor + ' worker log', 'aria-haspopup': 'dialog', onClick: () => setWorker(actor) })} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
+          const Tag = actor === 'Owner' || scaffoldReplay ? 'div' : 'button';
+          return <Tag key={agent.id} {...(Tag === 'div' ? {} : { type: 'button', 'aria-label': actor + ' worker log', 'aria-haspopup': 'dialog', onClick: () => setWorker(actor) })} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
             <b>{agent.label}</b><small>{agent.role}</small>
+            {mode === 'live' && identities.agents[actor] && <small>{identities.agents[actor].account}</small>}
             {speaking && view.latest[agent.id] && <p>{to && <i>to {to === 'all' ? 'everyone' : to === 'Owner' ? 'you' : to}</i>}{view.latest[agent.id]}</p>}</Tag>; })}
         <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>{view.verified ? `${view.hubMessages ?? 0} verified events` : 'message record'}</small></div>
         <div data-anchor="agent:Data" className={'tag3 agent data' + (paying ? ' on' : '')}><b>Data service</b>
@@ -477,12 +447,12 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
 
       <header ref={headerRef} className="hud top">
         <Logo size={24} />
-        <nav className="modes" aria-label="Mode">{Object.entries(MODES).map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
+        <nav className="modes" aria-label="Mode">{scaffoldReplay && <a className="setup" href={guestReplay ? '/wallet' : '/desk'}>{guestReplay ? 'Set up my desk' : 'My desk'}</a>}{Object.entries(MODES).filter(([id]) => !scaffoldReplay || id !== 'live').map(([id, item]) => <button type="button" key={id} className={mode === id ? 'on' : ''} onClick={() => setMode(id)}>{id === 'live' && <i className="livedot" aria-hidden="true" />}{item.short}</button>)}</nav>
         <div className="event"><span className={'flag ' + (mode === 'live' ? 'verified' : 'rec')}>{config.tag}</span>{mode === 'live' ? <select className="asset" value={assetId} onChange={(event) => chooseAsset(event.target.value)} aria-label="Asset">{Object.values(ASSETS).map((item) => <option key={item.id} value={item.id}>{item.pair}</option>)}</select> : <b>{config.title}</b>}<small>{config.sub}</small></div>
-        <select className="setup worker-picker" aria-label="Open worker log" value="" onChange={event => setWorker(event.target.value)}>
+        {!scaffoldReplay && <select className="setup worker-picker" aria-label="Open worker log" value="" onChange={event => setWorker(event.target.value)}>
           <option value="" disabled>Worker logs</option>
           {AGENTS.filter(agent => agent.id !== 'Owner').map(agent => <option key={agent.id} value={agent.id === 'Quant' ? 'Quant engine' : agent.id}>{agent.label}</option>)}
-        </select>
+        </select>}
         <PoweredByHedera />
       </header>
 
@@ -509,7 +479,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
             : <p className="chartcard" role="status">{reference.error || 'Reading the market price…'}</p>)
           : view.verified ? (vtab === 'saucerswap' ? <SaucerswapPosition position={view.chain?.saucerswapPosition} error={view.error} />
           : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} onOpenUniswap={() => selectTab('position')} />
-          : vtab === 'activity' ? <VerifiedActivity events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
+          : vtab === 'activity' ? <VerifiedActivity mainnetAudit={mainnetAudit} events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
           : vtab === 'exposure' ? <ExposurePanel exposure={view.exposure} />
             : vtab === 'shift' ? <ShiftPanel shifts={view.shifts} />
               : vtab === 'vault' ? <VaultPanel vault={view.vaultState ? { ...view.vaultState, error: view.vaultState?.live ? null : view.snapshot?.source?.vault?.error } : null} draft={loadSetup()} />
@@ -522,8 +492,8 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
 
       <footer ref={footerRef} className="hud bottom">
         <div className="scenario-volatility">
-          <ScenarioPicker value={mode !== 'live' ? mode : marketCase ?? (pressureBps != null ? 'buy' : '')}
-            onChange={chooseScenario} autoFocus={initialView === 'scenarios'} />
+          {!scaffoldReplay && <ScenarioPicker value={mode !== 'live' ? mode : marketCase ?? (pressureBps != null ? 'buy' : '')}
+            onChange={chooseScenario} autoFocus={initialView === 'scenarios'} />}
           {mode === 'live' && <span className="dial">
             {marketCase ? 'Modeled hourly volatility' : 'Hourly volatility'} <b>{Number.isFinite(hourlyVol) ? pct(hourlyVol, 2) : '—'}</b>
           </span>}
@@ -537,7 +507,9 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
           <button type="button" className="play" onClick={() => view.setPaused(!view.paused)} data-testid="playback-toggle">{view.paused ? 'Resume playback' : 'Pause playback'}</button>
         </> : <>
           <button type="button" className="play" onClick={() => back.send(back.playing ? 'pause' : 'play')}>{back.playing ? 'Pause' : 'Play'}</button>
-          <input className="scrub" type="range" min="0" max={back.length - 1} value={back.index} onChange={(event) => back.setIndex(Number(event.target.value))} aria-label="Timeline" />
+          {scaffoldReplay && <a className="setup" href="/execution">Recorded testnet execution</a>}
+          {scaffoldReplay && back.nextIndex >= 0 && <button type="button" className="setup" onClick={() => back.setIndex(back.nextIndex)}>Next agent decision</button>}
+          <input className="scrub"  type="range" min="0" max={back.length - 1} value={back.index} onChange={(event) => back.setIndex(Number(event.target.value))} aria-label="Timeline" />
           <time>{stamp(back.now)} UTC</time>
         </>}
         <Info side="up">{view.note}</Info></>}
@@ -550,10 +522,22 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
       messages={view.messages ?? []} chips={view.chips ?? []} onSend={view.send ?? (() => {})}
       placeholder={view.verified ? 'pause · resume · refresh' : 'play · pause · 2×'}>
       {mode !== 'live' && back.ready && <div className="replay-agents">
+        <details className="replay-comparison"><summary>Compare replay outcomes</summary>
+          <p>Same starting inventory, price window and cutoff. All values are modeled in USD. Drawdown is measured from each portfolio’s running peak at one-minute marks.</p>
+          <div className="comparison-scroll" role="region" aria-label="Replay results" tabIndex={0}><table>
+            <thead><tr>{['Strategy', 'Final USD', 'Max drawdown', 'Fees earned', 'Network cost', 'Swap cost'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+            <tbody>{Object.entries({ makerMind: 'MakerMind', hold: 'Hold tokens', static: 'Fixed-range LP', rule: 'Rule-based LP' }).map(([id, label]) => {
+              const row = back.strategies[id];
+              return <tr key={id}><th scope="row">{label}</th><td>{money(row.final.value, 2)}</td><td>{row.maxDrawdownPct.toFixed(2) + '%'}</td>
+                <td>{money(row.feeIncome, 2)}</td><td>{money(row.networkCost, 2)}</td><td>{money(row.swapCost, 2)}</td></tr>;
+            })}</tbody></table></div>
+          <p>Swap cost models execution loss. Data purchases are excluded. Fees and fills use the recorded pool observations and modeled liquidity share.</p>
+          {back.riskHoldout && <p><strong>Held-out hedge · March 15–16, 2023.</strong> On the same stablecoin inventory and prices, the rules proposed a sale and finished at {money(back.riskHoldout.values.rules, 2)}. The Risk Officer held because the smaller stress move did not cover costs, finishing at {money(back.riskHoldout.values.riskOfficer, 2)}. This separate hedge replay starts with about $56.</p>}
+        </details>
         <b>Agent decisions · recorded replay</b>
         {['Analyst', 'Quant', 'Risk Officer', 'Executor'].map(role => <p key={role}><strong>{role}</strong> · {back.latest[role] ?? 'No event yet at this time.'}</p>)}
-        {back.nextIndex >= 0 && <button type="button" onClick={() => back.setIndex(back.nextIndex)}>Next agent decision</button>}
-        <ScenarioReview input={back.reviewInput} onReview={() => back.send('pause')} />
+        {!scaffoldReplay && back.nextIndex >= 0 && <button type="button" onClick={() => back.setIndex(back.nextIndex)}>Next agent decision</button>}
+        {!scaffoldReplay && <ScenarioReview input={back.reviewInput} onReview={() => back.send('pause')} />}
       </div>}
     </Chat>}
   </main>;

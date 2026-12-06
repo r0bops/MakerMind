@@ -23,7 +23,7 @@ export function SourceBadge({ descriptor, label }) {
   return <em className={`position-badge ${tone}`} title={descriptor.error ?? undefined}>{label ?? descriptor.status}{descriptor.stale ? ' · stale' : ''}</em>;
 }
 
-export function VerifiedActivity({ events = [], producers = {}, budget = null, observedAt = null, source = 'hedera-mirror-node', connection = 'connecting' }) {
+export function VerifiedActivity({ mainnetAudit = false, events = [], producers = {}, budget = null, observedAt = null, source = 'hedera-mirror-node', connection = 'connecting' }) {
   const traces = useMemo(() => decisionTrace(events), [events]);
   const spend = paymentSpend(events, budget?.limit);
   const pending = Object.entries(producers).filter(([, state]) => state === 'pending' || state === 'retrying');
@@ -36,6 +36,7 @@ export function VerifiedActivity({ events = [], producers = {}, budget = null, o
     </div>
     {connection !== 'connected' && <p className="position-alert" role="status"><b>Stream {connection}.</b> Events already received keep their original timestamps; no missing event is inferred as zero.</p>}
     {pending.length > 0 && <p className="position-alert" role="status"><b>Pending producers.</b> {pending.map(([name, state]) => `${name} is ${state}`).join(' · ')}. Missing events are not rendered as zero or as a fresh receipt.</p>}
+    {mainnetAudit && <a href="/desk/audit">Inspect encrypted mainnet records →</a>}
     <div className="verified-spend"><b>Data spend</b> {spend.summary}
       <small>{spend.payments.length} settled payment{spend.payments.length === 1 ? '' : 's'} · cap from the owner budget</small></div>
     {traces.length ? <ol className="verified-traces">{traces.map((trace) => <li key={trace.decisionId}>

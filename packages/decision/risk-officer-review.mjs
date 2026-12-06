@@ -9,6 +9,8 @@
 //
 // The deterministic checks remain mandatory. They run first, are returned with
 // the model answer, and cannot be overridden by an affirmative model vote.
+import { hasPositiveReductionScore } from './desk-risk.mjs';
+import { isExecutableReferenceKind } from './hedera-market.mjs';
 import { deskProposalPayload } from './desk-preparation.mjs';
 import { inspectDecisionFreshness } from './desk-freshness.mjs';
 import { MODEL_PROMPT_VERSION, SYSTEM_ONE_ENDPOINT, loadOpenCodeKey } from './decision-models.mjs';
@@ -250,15 +252,18 @@ export function deterministicDeskChecks({ decision, proposal, now = Math.floor(D
   const same = (left, right) => String(left ?? '') === String(right ?? '');
   const proposalMatches = Boolean(proposal && expected &&
     proposal.decisionId === decision.id && proposal.candidate === decision.candidate?.id &&
-    same(proposal.calldataHash, expected.calldataHash) && proposal.evidenceDigest === decision.snapshotDigest &&
+    same(proposal.calldataHash, expected.calldataHash) && same(proposal.nonce, expected.nonce) &&
+    proposal.quant?.sha256 === expected.quant.sha256 && proposal.quant?.commit === expected.quant.commit && proposal.evidenceDigest === decision.snapshotDigest &&
     String(proposal.expiresAt) === String(decision.expiresAt) && proposal.action === expected.action);
   const reference = decision?.snapshot?.reference;
   return [
     { id: 'decision-current', pass: freshness.current, observed: freshness.current ? 'READY' : `${freshness.reason}: ${freshness.detail}` },
     { id: 'proposal-bound', pass: proposalMatches, observed: proposalMatches ? 'exact decision' : 'proposal differs from the decision' },
+    { id: 'positive-reduction-score', pass: hasPositiveReductionScore(decision, now),
+      observed: `eligible ${decision.candidate?.eligible === true}, versus holding ${decision.candidate?.score ?? 'missing'}` },
     { id: 'reference-timestamp', pass: reference?.observationKind === 'provider-timestamp',
       observed: reference?.observationKind ?? 'missing provider observation kind' },
-    { id: 'reference-assets', pass: Boolean(reference?.kind) && reference.kind !== 'benchmark',
+    { id: 'reference-assets', pass: isExecutableReferenceKind(reference?.kind),
       observed: reference ? `kind ${reference.kind}` : 'missing reference kind' },
   ];
 }

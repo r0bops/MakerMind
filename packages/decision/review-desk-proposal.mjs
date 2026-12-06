@@ -9,7 +9,7 @@
 // exact RISK_VERDICT payload for publication by publish-desk-hcs.mjs. It never
 // signs, publishes or executes anything.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { assertPreparedBoundary, deskVerdictPayload, serializeDeskHcsMessage } from './desk-preparation.mjs';
+import { assertPreparedBoundary, reviewedDeskVerdict } from './desk-preparation.mjs';
 import { RISK_OFFICER_MODEL, reviewDeskProposal } from './risk-officer-review.mjs';
 
 const input = process.argv[2];
@@ -28,11 +28,7 @@ assertPreparedBoundary(prepared);
 const modelName = process.argv.find((arg) => arg.startsWith('--model='))?.slice('--model='.length);
 const model = modelName ? { ...RISK_OFFICER_MODEL, model: modelName } : RISK_OFFICER_MODEL;
 const review = await reviewDeskProposal({ decision: prepared.decision, proposal: prepared.proposal, model });
-const verdict = deskVerdictPayload(prepared.decision, proposalSequence,
-  { status: review.status, reason: review.reason });
-// Attribution inside the bounded HCS record. These fields do not change the v2
-// binding; the executor still verifies the identity from the connection/payer.
-verdict.reviewer = review.model.model ?? model.model;
+const verdict = reviewedDeskVerdict(prepared.decision, proposalSequence, review);
 const output = {
   ...prepared,
   verdict,
@@ -46,9 +42,6 @@ const output = {
   },
 };
 assertPreparedBoundary(output);
-// Fail before publication if the exact verdict, including its attribution,
-// does not fit the bounded HCS-10 envelope.
-serializeDeskHcsMessage(verdict, `${prepared.decision.coordination.riskInbound}@${prepared.decision.coordination.risk}`);
 const out = process.argv.find((arg) => arg.startsWith('--out='))?.slice('--out='.length);
 if (out) {
   writeFileSync(out, JSON.stringify(output, null, 2) + '\n', { mode: 0o644 });

@@ -1,22 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deskVerdictPayload, prepareDeskDecision, serializeDeskHcsMessage } from '../desk-preparation.mjs';
-import { executionCalldata } from '../desk-recovery.mjs';
+import { deskVerdictPayload, reviewedDeskVerdict, prepareDeskDecision, serializeDeskHcsMessage } from '../desk-preparation.mjs';
 import { liveRiskState, reviewDeskProposal, reviewLiveDecision, riskOfficerQuestions, deskRiskState, RISK_OFFICER_MODEL } from '../risk-officer-review.mjs';
 import { sha256 } from '../trail.mjs';
-import { decisionAt, evidenceSnapshot, snapshotFixture } from './support/snapshot-evidence.mjs';
+import { decisionAt, scoredFixture, snapshotFixture } from './support/snapshot-evidence.mjs';
 
 const { market, owner, vault, terms, coordination } = snapshotFixture;
 
 function prepared({ reference = {}, proposalSequence = 14 } = {}) {
-  const snapshot = evidenceSnapshot({ reference: {
-    kind: 'provider-feed', source: market.reference.source, observationKind: 'provider-timestamp', ...reference,
-  } });
-  const candidate = { ...snapshotFixture.candidate, calldata: executionCalldata({ terms }),
-    score: '-12345', versusHold: '-12345', eligible: true, reason: null };
+  const config = { ...market, reference: { source: 'test:exact-pair', kind: reference.kind ?? 'provider-feed', mapping: 'Synthetic fixture pair' } };
+  const { snapshot, candidate } = scoredFixture(config, reference);
   const result = prepareDeskDecision({
     owner, vault, network: 'hedera:testnet', asset: 'saucerswap', action: 'reduction', terms,
-    mandate: { expiry: decisionAt + 7200 }, market, snapshot, candidate, coordination,
+    mandate: { expiry: decisionAt + 7200 }, market: config, snapshot, candidate, coordination,
     candidates: [{ id: 'HOLD', label: 'Hold', score: '0', versusHold: '0', eligible: true, reason: null },
       candidate],
     requestedExpiry: decisionAt + 3600, now: decisionAt,
@@ -85,6 +81,17 @@ test('a mapped benchmark or changed proposal cannot be approved, even by the mod
   assert.match(result2.reason, /DETERMINISTIC_PROPOSAL_BOUND/);
 });
 
+test('a favorable model cannot approve a losing, unpriced or ineligible reduction', async () => {
+  for (const override of [{ score: '-12345' }, { score: '0' }, { score: null }, { eligible: false },
+    { scoreInput: { version: 2 } }]) {
+    const item = prepared();
+    Object.assign(item.decision.candidate, override);
+    const result = await review({ decision: item.decision, proposal: item.proposal });
+    assert.equal(result.status, 'VETO');
+    assert.match(result.reason, /DETERMINISTIC_POSITIVE_REDUCTION_SCORE/);
+  }
+});
+
 test('an unavailable, malformed or unkeyed model response fails closed to escalation', async () => {
   const unavailable = await review({}, Response.json({ error: { message: 'timeout' } }, { status: 503 }));
   assert.equal(unavailable.status, 'ESCALATE');
@@ -115,12 +122,24 @@ test('the verdict payload binds the proposal sequence, decision, calldata hash, 
   assert.ok(Buffer.byteLength(message) <= 1024);
 });
 
+test('long reviewer explanations keep their full digest and exact terms in one HCS message', () => {
+  const { decision } = prepared();
+  const reason = 'RISK_REVIEW_UNAVAILABLE: ' + 'Provider did not return a valid answer. '.repeat(12);
+  const review = { status: 'ESCALATE', reason, model: RISK_OFFICER_MODEL };
+  const payload = reviewedDeskVerdict(decision, 18, review);
+  assert.equal(payload.reason, 'RISK_REVIEW_UNAVAILABLE');
+  assert.equal(payload.reviewDigest, sha256(review));
+  assert.equal(payload.calldataHash, deskVerdictPayload(decision, 18, review).calldataHash);
+  assert.equal(payload.status, 'ESCALATE');
+  assert.ok(Buffer.byteLength(serializeDeskHcsMessage(payload, `${coordination.riskInbound}@${coordination.risk}`)) <= 1024);
+});
+
 test('the reviewer state and questions describe the exact assets, limits and action', () => {
   const item = prepared();
   const state = deskRiskState({ decision: item.decision, proposal: item.proposal });
   assert.equal(state.decisionId, item.decision.id);
   assert.equal(state.candidate.id, item.decision.candidate.id);
-  assert.equal(state.candidate.versusHold, '-12345');
+  assert.equal(state.candidate.versusHold, item.decision.candidate.scoreOutput.versusHold);
   assert.deepEqual(state.quantMenu.map(({ id }) => id), ['HOLD', 'reduce-50bps']);
   assert.equal(state.evidence.reference.kind, 'provider-feed');
   assert.equal(state.evidence.quote.price, item.decision.snapshot.quote.price);

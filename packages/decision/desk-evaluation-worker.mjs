@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Interface } from 'ethers';
-import connection from './fixtures/hedera-coordination-veto.json' with { type: 'json' };
+import { deskAgentConnection } from './desk-agent-connection.mjs';
 import { captureDecisionSnapshot } from './capture-decision-snapshot.mjs';
-import { readDeskCoordination } from './coordination.mjs';
+import { readDeskCoordination, verifyConnection } from './coordination.mjs';
 import { openDeskDecisionStore } from './desk-decisions.mjs';
 import { enqueueConfirmedBuys, prepareEvaluationStorage, saveEvaluation } from './desk-evaluations.mjs';
 import { evaluateFundedPosition } from './evaluate-funded-position.mjs';
-import { deskVerdictPayload } from './desk-preparation.mjs';
+import { reviewedDeskVerdict } from './desk-preparation.mjs';
 import { reviewDeskProposal } from './risk-officer-review.mjs';
 import { hederaAddress } from './hedera-market.mjs';
 import { call } from './testnet-market-replay.mjs';
@@ -23,9 +23,13 @@ const nonceAbi = new Interface(['function reductionNonce() view returns (uint256
 async function evaluate(triggerReceipt) {
   const receipt = triggerReceipt ?? (process.env.MAKERMIND_DECISION_TRIGGER || trigger);
   const report = await captureDecisionSnapshot(receipt);
-  const evaluation = await evaluateFundedPosition(report, { coordination: connection.coordination, autonomousPosition: process.env.MAKERMIND_AUTONOMOUS_POSITION,
+  const { owner, id, executor } = report.market.config.vault;
+  const coordination = deskAgentConnection(owner, id, executor);
+  if (coordination.dedicated) await verifyConnection(coordination);
+  const evaluation = await evaluateFundedPosition(report, { coordination, autonomousPosition: process.env.MAKERMIND_AUTONOMOUS_POSITION,
     readNonce: async snapshot => (await call(hederaAddress(snapshot.vault), nonceAbi, 'reductionNonce',
       [], {}, '0x' + BigInt(snapshot.decisionBlock.number).toString(16)))[0] });
+  evaluation.result.coordination = coordination;
   if (evaluation.plan && (!/^[a-f0-9]{40}$/.test(evaluation.prepared.decision.quant.commit) ||
       !['MAKERMIND_HCS_ANALYST_KEY', 'MAKERMIND_HCS_RISK_KEY', 'MAKERMIND_EXECUTOR_ID', 'MAKERMIND_EXECUTOR_KEY']
         .every(name => process.env[name]))) {
@@ -113,15 +117,15 @@ export async function advanceEvaluation(database, client, row, api = services) {
     if (proposal?.actor !== plan.coordination.analyst) return;
     if (step === 'observe-analyst') {
       const review = await api.review({ ...prepared, proposal });
-      const payload = deskVerdictPayload(prepared.decision, proposal.sequence, review);
-      payload.reviewer = review.model.model;
+      const payload = reviewedDeskVerdict(prepared.decision, proposal.sequence, review);
       return save('publishing', { risk: { status: review.status, reason: review.reason, reviewer: payload.reviewer } },
-        null, { ...row.work, step: 'risk', prepared: { ...prepared, verdict: payload } });
+        null, { ...row.work, step: 'risk', prepared: { ...prepared, verdict: payload, riskReview: review } });
     }
     if (verdict?.actor !== plan.coordination.risk || verdict.proposalSequence !== proposal.sequence ||
-      verdict.status !== prepared.verdict.status || verdict.reason !== prepared.verdict.reason) return;
+      verdict.status !== prepared.verdict.status || verdict.reason !== prepared.verdict.reason ||
+      verdict.reviewDigest !== prepared.verdict.reviewDigest) return;
     const hcs = { topic: plan.coordination.topic, proposalSequence: proposal.sequence, verdictSequence: verdict.sequence };
-    if (verdict.status !== 'APPROVE') return save('complete', { outcome: verdict.status, reason: verdict.reason, hcs });
+    if (verdict.status !== 'APPROVE') return save('complete', { outcome: verdict.status, reason: prepared.riskReview?.reason ?? verdict.reason, hcs });
     const created = await api.create(plan);
     if (created.id !== id) throw new Error('The ledger decision does not match the reviewed proposal');
     return save('tracking', { hcs });

@@ -9,12 +9,13 @@ import { decodePaymentSignatureHeader, encodePaymentRequiredHeader, encodePaymen
 import { createClientHederaSigner, PrivateKey, Transaction } from '@x402/hedera';
 import { ExactHederaScheme as ServerScheme } from '@x402/hedera/exact/server';
 import { ExactHederaScheme as ClientScheme } from '@x402/hedera/exact/client';
-import { initializeSignalBudget, readSignalBudget, reserveSignalSpend, journalSignedSignalPayment,
+import { prepareSignalStorage, initializeSignalBudget, readSignalBudget, reserveSignalSpend, journalSignedSignalPayment,
   abandonUnpreparedSignalPayment, confirmSignalSpend } from './signal-budget.mjs';
 import { transaction } from './postgres.mjs';
 import { validatePriceMark } from './price-mark.mjs';
 import { buildHedgeReplayPlan } from './testnet-hedge.mjs';
 import { evaluateSignals } from './market-signals.mjs';
+import { captureWindowOffer, liveWindowProduct, LIVE_WINDOW_PRODUCT } from './live-window-signal.mjs';
 import { loadRecordedMarkets } from './recorded-market.mjs';
 import { SIGNAL_BUYER as BUYER, SIGNAL_MERCHANT as MERCHANT, validateSignalTransfer } from './signal-receipt.mjs';
 import { canonical } from './trail.mjs';
@@ -78,7 +79,7 @@ async function startMerchant(pool, facilitatorUrl, product) {
       const info = { url: ORIGIN + req.url, description: product.description, mimeType: 'application/json' };
       const signature = req.headers['payment-signature'];
       if (!signature) {
-        const required = await server.createPaymentRequiredResponse(terms, info, 'Payment required for recorded signal');
+        const required = await server.createPaymentRequiredResponse(terms, info, 'Payment required for market signal');
         return response(res, 402, required, { 'PAYMENT-REQUIRED': encodePaymentRequiredHeader(required) });
       }
       const payload = decodePaymentSignatureHeader(signature);
@@ -99,6 +100,7 @@ async function startMerchant(pool, facilitatorUrl, product) {
         } else {
           const checked = await server.verifyPayment(payload, matched);
           assert(checked.isValid && checked.payer === BUYER, checked.invalidReason ?? 'Unexpected buyer');
+          product.requireCurrent?.();
           settled = await server.settlePayment(payload, matched);
           assert(settled.success && nativeId(settled.transaction) === id, settled.errorReason ?? 'Settlement failed');
         }
@@ -155,13 +157,13 @@ function purchaseProduct(dataFolder) {
   }) };
 }
 
-async function replayProduct(product, delivered) {
+async function replayProduct(product, delivered, settlementTime) {
   const [expected] = product.resources.values();
-  assert(canonical(delivered) === canonical(expected), 'Paid signal differs from the expected recorded checkpoint');
-  return product.replay(delivered);
+  assert(canonical(delivered) === canonical(expected), 'Paid signal differs from its advertised observation');
+  return product.replay(delivered, settlementTime);
 }
 
-async function purchase(pool, http, resource, sign) {
+async function purchase(pool, http, resource, sign, decisionId, product, checkOnly = false) {
   const url = ORIGIN + resource;
   const challenge = await fetch(url, { signal: AbortSignal.timeout(15000) });
   assert(challenge.status === 402, 'Expected an x402 challenge');
@@ -170,8 +172,9 @@ async function purchase(pool, http, resource, sign) {
   assert(required.x402Version === 2 && required.resource?.url === url && required.accepts.length === 1 && offer.scheme === 'exact' &&
     offer.network === NETWORK && offer.asset === '0.0.0' && offer.payTo === MERCHANT && offer.amount === PRICE &&
     (offer.extra?.assetTransferMethod ?? 'cryptoTransfer') === 'cryptoTransfer', 'Unexpected signal challenge terms');
-  const attempt = await reserveSignalSpend(pool, { buyer: BUYER, resource, amount: offer.amount, merchant: MERCHANT });
+  const attempt = await reserveSignalSpend(pool, { buyer: BUYER, resource, amount: offer.amount, merchant: MERCHANT, decisionId, checkOnly });
   if (!attempt.accepted) return { status: 'declined', challengeStatus: challenge.status, reason: attempt.reason };
+  if (checkOnly) return { status: 'within-budget', challengeStatus: challenge.status };
   let { payload, transaction_id: id } = attempt;
   if (attempt.signNow) {
     try {
@@ -190,7 +193,17 @@ async function purchase(pool, http, resource, sign) {
   const settlement = http.getPaymentSettleResponse((name) => reply.headers.get(name));
   assert(settlement.success && settlement.network === NETWORK && nativeId(settlement.transaction) === id, 'Payment response does not match journal');
   const payment = await verifiedPayment(id);
-  await confirmSignalSpend(pool, { buyer: BUYER, resource, settlement, transactionId: id });
+  let observation;
+  try {
+    if (product.id === LIVE_WINDOW_PRODUCT) {
+      const effect = await replayProduct(product, body, Math.floor(Number(payment.timestamp)));
+      observation = { ...effect, fetchedAt: body.fetchedAt, expiresAt: body.expiresAt, count: body.trades.length,
+        snapshotDigest: body.snapshotDigest, product: product.id };
+    }
+  } finally {
+    // A confirmed transfer consumes the budget even if the merchant's body is unusable.
+    await confirmSignalSpend(pool, { buyer: BUYER, resource, settlement, transactionId: id, observation });
+  }
   return { status: 'paid', challengeStatus: challenge.status, responseStatus: reply.status, payment, signal: body };
 }
 
@@ -205,7 +218,9 @@ async function run(path, product, decisionId = null) {
   const pool = new Pool({ connectionString });
   let server;
   try {
-    await initializeSignalBudget(pool, BUYER, PRICE);
+    if (product.id === LIVE_WINDOW_PRODUCT) await prepareSignalStorage(pool);
+    else await initializeSignalBudget(pool, BUYER, PRICE);
+    const initial = await readSignalBudget(pool, BUYER);
     const facilitator = process.env.MAKERMIND_X402_FACILITATOR ?? DEFAULT_FACILITATOR;
     assert([DEFAULT_FACILITATOR, 'https://api.testnet.blocky402.com'].includes(facilitator), 'Use a configured Hedera testnet facilitator');
     server = await startMerchant(pool, facilitator, product);
@@ -215,20 +230,25 @@ async function run(path, product, decisionId = null) {
     });
     const http = new x402HTTPClient(client);
     let signatures = 0;
-    const initial = await readSignalBudget(pool, BUYER);
-    const sign = (required) => { signatures++; return http.createPaymentPayload(required); };
+    const sign = (required) => {
+      product.requireCurrent?.();
+      signatures++;
+      return http.createPaymentPayload(required);
+    };
     const [firstResource, nextResource] = product.resources.keys();
     const first = await withWorkerActivity({ actor: 'Analyst', decisionId: decisionId ?? product.id ?? 'x402-signal-purchase',
-      task: 'buying a market signal' }, () => purchase(pool, http, firstResource, sign));
+      task: 'buying a market signal' }, () => purchase(pool, http, firstResource, sign, decisionId, product));
+    assert(first.status === 'paid', 'First offer declined: ' + first.reason);
     const beforeNext = signatures;
-    const second = await purchase(pool, http, nextResource, sign);
+    const second = await purchase(pool, http, nextResource, sign, decisionId, product, true);
     const final = await readSignalBudget(pool, BUYER);
-    assert(first.status === 'paid' && second.reason === 'SIGNAL_BUDGET_EXHAUSTED' && final.settled === PRICE &&
-      final.available === '0' && signatures === beforeNext, 'Expected one payment and a pre-signing budget rejection');
-    const replay = await replayProduct(product, first.signal);
+    assert(signatures === beforeNext && (product.id === LIVE_WINDOW_PRODUCT ||
+      (second.reason === 'SIGNAL_BUDGET_EXHAUSTED' && final.settled === PRICE && final.available === '0')),
+    'Unexpected follow-up signal budget result');
+    const effect = await replayProduct(product, first.signal, Math.floor(Number(first.payment.timestamp)));
     const report = { ...(decisionId ? { decisionId } : {}), buyer: BUYER, merchant: MERCHANT, network: NETWORK, asset: '0.0.0', facilitator,
       ...(product.id ? { product: product.id } : {}), first,
-      second: { ...second, signatures: signatures - beforeNext }, budget: { initial, final }, replay };
+      second: { ...second, signatures: signatures - beforeNext }, budget: { initial, final }, ...(product.id === LIVE_WINDOW_PRODUCT ? { signalEffect: effect } : { replay: effect }) };
     writeFileSync(path, canonical(report) + '\n', { flag: 'wx', mode: 0o600, flush: true });
     console.log(canonical(report));
   } finally {
@@ -237,31 +257,67 @@ async function run(path, product, decisionId = null) {
   }
 }
 
-async function verify(path, product) {
+async function verify(path, product, expectedDecisionId) {
   const report = JSON.parse(readFileSync(path, 'utf8'));
   assert(report.buyer === BUYER && report.merchant === MERCHANT && report.network === NETWORK && report.product === product.id,
     'Unexpected payment scope or signal product');
+  if (expectedDecisionId != null) assert(report.decisionId === expectedDecisionId, 'Report names a different decision');
   if (report.decisionId != null) assert(/^desk:[a-f0-9]{64}$/.test(report.decisionId),
     'The report decision ID is not an owner-scoped desk decision');
   const payment = await verifiedPayment(report.first.payment.transaction);
   assert(canonical(payment) === canonical(report.first.payment), 'Report does not match public Hedera settlement');
+  const final = report.budget.final;
+  const denial = report.second.status === 'declined' && report.second.reason === 'SIGNAL_BUDGET_EXHAUSTED';
+  const live = product.id === LIVE_WINDOW_PRODUCT;
   assert(report.first.status === 'paid' && report.first.challengeStatus === 402 && report.first.responseStatus === 200 &&
-    report.budget.final.settled === payment.amount && report.budget.final.available === '0' &&
-    report.second.status === 'declined' && report.second.challengeStatus === 402 &&
-    report.second.reason === 'SIGNAL_BUDGET_EXHAUSTED' && report.second.signatures === 0,
-  'Report does not show one paid delivery and a pre-signing budget rejection');
-  const replay = await replayProduct(product, report.first.signal);
-  assert(canonical(replay) === canonical(report.replay), 'Reported replay did not match the purchased signal');
-  console.log(canonical({ payment, replay }));
+    report.second.challengeStatus === 402 && report.second.signatures === 0, 'Incomplete paid delivery or budget check');
+  assert(/^\d+$/.test(final.settled) && /^\d+$/.test(final.allocated) && /^\d+$/.test(final.available) &&
+    BigInt(final.settled) >= BigInt(payment.amount) && BigInt(final.settled) <= BigInt(final.allocated) &&
+    BigInt(final.limit) === BigInt(final.allocated) + BigInt(final.available), 'Inconsistent signal budget');
+  assert(live ? denial || report.second.status === 'within-budget' :
+    denial && final.settled === payment.amount && final.available === '0', 'Unexpected follow-up budget result');
+  const replay = await replayProduct(product, report.first.signal, Math.floor(Number(payment.timestamp)));
+  const key = product.id === LIVE_WINDOW_PRODUCT ? 'signalEffect' : 'replay';
+  assert(canonical(replay) === canonical(report[key]), 'Reported decision effect did not match the purchased signal');
+  console.log(canonical({ payment, [key]: replay }));
 }
 
-const [, , mode, file, dataFolder] = process.argv;
-const decisionId = process.argv.find((arg) => arg.startsWith('--decision-id='))?.slice('--decision-id='.length) ?? null;
+const [mode, file, ...options] = process.argv.slice(2);
+const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 try {
-  assert(file && ['run', 'verify'].includes(mode),
-    'Use testnet-signal-purchase.mjs run|verify <local-report.json> [recorded-data-folder] [--decision-id=desk:...]');
-  const product = purchaseProduct(dataFolder);
-  await (mode === 'run' ? run(file, product, decisionId) : verify(file, product));
+  if (mode === 'prepare-live' || mode === 'inspect-live') {
+    let offer;
+    if (mode === 'prepare-live') {
+      assert(file && options.length === 1, 'Use prepare-live <new-offer.json> <snapshot-report-or-prepared-decision.json>');
+      const input = readJson(options[0]);
+      offer = await captureWindowOffer(input.decision?.snapshot ?? input.snapshot);
+      writeFileSync(file, canonical(offer) + '\n', { flag: 'wx', mode: 0o600, flush: true });
+    } else {
+      assert(file && options.length === 0, 'Use inspect-live <offer.json>');
+      offer = readJson(file);
+    }
+    console.log(canonical({ source: offer.signal.source, digest: offer.digest, expiresAt: offer.signal.expiresAt,
+      sampledTrades: offer.signal.trades.length, preview: liveWindowProduct(offer).replay(offer.signal, offer.signal.fetchedAt) }));
+  } else {
+    assert(file && ['run', 'verify'].includes(mode),
+      'Use run|verify <report.json> [recorded-data-folder | --live-offer=<path>] [--decision-id=desk:...]');
+    let folder, offerPath, decisionId = null;
+    for (const option of options) {
+      if (/^--decision-id=desk:[a-f0-9]{64}$/.test(option) && !decisionId) decisionId = option.slice('--decision-id='.length);
+      else if (option.startsWith('--live-offer=') && !offerPath && !folder && option.slice('--live-offer='.length)) offerPath = option.slice('--live-offer='.length);
+      else if (!option.startsWith('--') && !offerPath && !folder) folder = option;
+      else throw new Error('Unexpected signal purchase arguments');
+    }
+    const offer = offerPath && readJson(offerPath);
+    if (offer && mode === 'run') {
+      assert(decisionId && offer.snapshot.decisionId === decisionId, 'Live purchase needs the prepared snapshot for this desk decision ID');
+    }
+    if (offer && mode === 'verify') {
+      assert(offer.snapshot.decisionId && readJson(file).decisionId === offer.snapshot.decisionId, 'Live payment decision differs from the snapshot');
+    }
+    const product = offer ? liveWindowProduct(offer) : purchaseProduct(folder);
+    await (mode === 'run' ? run(file, product, decisionId) : verify(file, product, decisionId));
+  }
 } catch (error) {
   console.error(error.status?.toString() ?? error.message);
   process.exitCode = 1;

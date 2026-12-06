@@ -95,14 +95,18 @@ export function readAgentMessage(message, connection) {
       message.payer_account_id === connection.risk) return data;
 }
 
-async function topicMessages(connection, query = mirror, throughTimestamp) {
+export async function topicMessages(connection, query = mirror, throughTimestamp) {
   const messages = [];
   let firstSequence = 1;
   for (;;) {
     const listing = await query(`topics/${connection.topic}/messages?limit=100&order=asc&sequencenumber=gte:${firstSequence}`);
     messages.push(...listing.messages);
     if (!listing.links?.next) break;
-    firstSequence = listing.messages.at(-1).sequence_number + 1;
+    const lastSequence = listing.messages.at(-1)?.sequence_number;
+    if (!Number.isSafeInteger(lastSequence) || lastSequence < firstSequence) {
+      throw new Error('Mirror Node pagination did not advance the topic sequence');
+    }
+    firstSequence = lastSequence + 1;
   }
   return messages.filter((message) => !throughTimestamp || message.consensus_timestamp <= throughTimestamp);
 }

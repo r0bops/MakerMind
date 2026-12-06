@@ -18,6 +18,8 @@ _The live desk in simulation mode. Left: the price and the liquidity in each of 
 
 Built for ETHGlobal Agentic Markets. Tracks: **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
 
+[Verify the demo in five public records](docs/JUDGE_GUIDE.md)
+
 ## The problem
 
 Providing liquidity is a lot like selling an option on volatility. You earn fees while the price stays put, and you lose against simply holding the tokens when it moves. Three markets share a pattern: long quiet stretches, then a sudden jump that a fixed range cannot survive.
@@ -246,7 +248,7 @@ stateDiagram-v2
 ```
 
 - **Approvals are exact.** An approval names the position, the amount, the minimum you receive and a deadline. It works once.
-- **A standing mandate is optional.** You can pre-approve routine actions up to a size, a fee cap, a daily count and an expiry. Anything outside it still needs your signature.
+- **A standing mandate is optional.** The newer vault contract supports pre-approval up to a size, fee cap, daily count and expiry. The deployed #530 vault requires an exact owner signature for each reduction.
 - **There is a dead-man switch, run by the Hedera Schedule Service.** The Executor must check in on time. The vault books its own check with the Schedule Service, so no outside bot or keeper is needed. If the Executor goes quiet, the scheduled call fires and locks the vault to withdraw-only.
 - **You can leave at any time.** Revoke the Executor and withdraw the position and tokens with your own key.
 
@@ -254,24 +256,24 @@ stateDiagram-v2
 
 ### Public on testnet, private on mainnet
 
-A decision record has to be checkable, but a real LP's positions and strategy should not be readable by competitors.
+| Network | Evidence available | How to inspect it |
+| --- | --- | --- |
+| Hedera testnet | Published proposals, verdicts and settlement records. Each message identifies its publisher. | Open the [proposal and verdict](docs/JUDGE_GUIDE.md) and compare the selected action with the receipt. The model benchmark uses recorded and held-out cases. |
+| Hedera mainnet | Tests exercise signature verification and the encrypted record format. A live mainnet publication is pending. | The public reader verifies the commitment signature. The owner needs the separate record key and the matching encrypted file to open the decision. |
 
-| Network     | What goes on Hedera                                                                 | Why                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **Testnet** | The full decision in clear text: options, scores, model votes, verdict and receipt. | So anyone can audit the desk, and so the decisions can be used to fine-tune the models. |
-| **Mainnet** | A signed commitment only. The decision itself is encrypted with the owner's key.    | The record still proves what was decided and when, without revealing it.                |
-
-On mainnet the owner can open any record with their key. If they choose to show a decision to an auditor or a counterparty, that person can check it against the commitment on Hedera without needing the key. The chain still shows that a decision was made, by which vault, and when. Publishing fails if no record key is set, so a mainnet decision is never written in clear text by mistake. The encrypted record is saved to the owner's store before the message is sent. [`trail.mjs` L27-L94](https://github.com/r0bops/MakerMind/blob/main/packages/decision/trail.mjs#L27-L94) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/trail.test.mjs)
+The publisher saves the encrypted record locally before broadcast. A disclosure contains the selected payload and its salt so an auditor can verify it against the public commitment. The vault, publisher and consensus timestamp remain visible. [Record signing](packages/decision/trail.mjs) · [Privacy tests](packages/decision/test/trail.test.mjs)
 
 ```sh
-# Owner: read a record back in clear text (needs MAKERMIND_RECORD_KEY on mainnet)
+# Read the published testnet audit for position 530
 npm run record -- open 0.0.11720113 14
 
-# Anyone: check a decision the owner disclosed against the commitment on Hedera
-npm run record -- verify <topic> <sequence> disclosure.json
+# Verify an owner disclosure against a configured mainnet record
+HEDERA_NETWORK=mainnet npm run record -- verify "$TOPIC_ID" "$SEQUENCE" disclosure.json
 ```
 
 [`record-store.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/record-store.mjs) · [`record.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/record.mjs)
+
+Operators can enable **Inspect encrypted mainnet records** in the desk’s Activity panel with `MAKERMIND_MAINNET_AUDIT_TOPIC` and `MAKERMIND_MAINNET_AUDIT_EXECUTOR`. It reads up to 25 messages from the public mainnet Mirror Node and checks the topic submit key, payer and signature before displaying a commitment. Supply the record key only to the owner’s local CLI to open a disclosure. Set `HEDERA_NETWORK=mainnet` for that CLI. This reader has been tested with signed fixtures. A funded mainnet deployment is pending.
 
 ### How we use Hedera
 
@@ -290,8 +292,8 @@ Every agent on the desk has an on-chain identity on Hedera, using the **HCS-14**
 
 | Agent            | Account                                                            | Public profile (HCS-11)                                          | What it signs                                                                                               |
 | ---------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| **Analyst**      | [`0.0.11756010`](https://hashscan.io/testnet/account/0.0.11756010) | [`0.0.11756021`](https://hashscan.io/testnet/topic/0.0.11756021) | Its proposals, on the agents' HCS-10 topic [`0.0.11756017`](https://hashscan.io/testnet/topic/0.0.11756017) |
-| **Risk Officer** | [`0.0.11756011`](https://hashscan.io/testnet/account/0.0.11756011) | [`0.0.11756022`](https://hashscan.io/testnet/topic/0.0.11756022) | Its verdicts, on the same topic                                                                             |
+| **Analyst**      | [`0.0.11720934`](https://hashscan.io/testnet/account/0.0.11720934) | [`0.0.11758207`](https://hashscan.io/testnet/topic/0.0.11758207) | Its proposals, on the agents' HCS-10 topic [`0.0.11720942`](https://hashscan.io/testnet/topic/0.0.11720942) |
+| **Risk Officer** | [`0.0.11720937`](https://hashscan.io/testnet/account/0.0.11720937) | [`0.0.11758210`](https://hashscan.io/testnet/topic/0.0.11758210) | Its verdicts, on the same topic                                                                             |
 | **Executor**     | [`0.0.11719995`](https://hashscan.io/testnet/account/0.0.11719995) | [`0.0.11720880`](https://hashscan.io/testnet/topic/0.0.11720880) | The decision record and the transactions it submits                                                         |
 
 An HCS-14 ID contains the agent's public key and its Hedera account. The account points to a profile that only that key can write. So anyone can start from a message on Hedera, see which account paid for and signed it, and confirm which agent that is. In the recorded run, the Analyst proposed a 60% reduction and the Risk Officer vetoed it under a 30% limit, each from its own account with its own key.
@@ -299,14 +301,14 @@ An HCS-14 ID contains the agent's public key and its Hedera account. The account
 Check all three with no keys:
 
 ```sh
-node packages/decision/testnet-identity.mjs verify-agent 'uaid:did:zQ3shtG2uu7v9jCri7EUMg2xNfvrfUPxRiLAfFevYqXAWLu7Q;uid=0.0.11756010;registry=makermind;nativeId=hedera:testnet:0.0.11756010'
-node packages/decision/testnet-identity.mjs verify-agent 'uaid:did:zQ3shasPcXXq7HP2qD6NiLfgYqWYvMYTwkpaDgqG5w3QjKqQT;uid=0.0.11756011;registry=makermind;nativeId=hedera:testnet:0.0.11756011'
+node packages/decision/testnet-identity.mjs verify-agent 'uaid:did:zQ3shZaLrE4PcJJLEgDkDempGjE6xVsrYFFrnTwUxVe4FQV9Y;uid=0.0.11720934;registry=makermind;nativeId=hedera:testnet:0.0.11720934'
+node packages/decision/testnet-identity.mjs verify-agent 'uaid:did:zQ3shThbGntRuBKzusyA8NphjkfVeVYP9yLsHZwmWHfhRqVad;uid=0.0.11720937;registry=makermind;nativeId=hedera:testnet:0.0.11720937'
 node packages/decision/testnet-identity.mjs verify 'uaid:did:zQ3shsP37V8UT9A6MzbufNYXZQJTk81mzEkJCDaJjFNXojQMq;uid=0.0.11719995;registry=makermind;nativeId=hedera:testnet:0.0.11719995'
 ```
 
-The Analyst and Risk Officer above are a pair registered on 6 December 2026. The earlier recorded runs used another pair of accounts ([`0.0.11720934`](https://hashscan.io/testnet/account/0.0.11720934) and [`0.0.11720937`](https://hashscan.io/testnet/account/0.0.11720937)), which sign their own messages in the same way and do not have a published profile yet.
+The live Analyst and Risk Officer sign their own proposals and verdicts on the HCS-10 connection. The Executor signs the separate decision audit records on topic `0.0.11720113`. For position #493, compare the proposal, Risk Officer approval and Executor receipt. [Analyst proposal](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/3) · [Risk Officer verdict](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720942/messages/4) · [Executor audit receipt](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/10)
 
-[`testnet-identity.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/testnet-identity.mjs) · [`coordination.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/coordination.mjs) · [recorded identities](https://github.com/r0bops/MakerMind/blob/main/packages/decision/fixtures/hedera-agent-identities.json) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/identity.test.mjs)
+[`testnet-identity.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/testnet-identity.mjs) · [`coordination.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/coordination.mjs) · [recorded identities](packages/decision/fixtures/hedera-live-agent-identities.json) · [tests](https://github.com/r0bops/MakerMind/blob/main/packages/decision/test/identity.test.mjs)
 
 ## Backtest results
 
@@ -382,10 +384,25 @@ npx --yes scaffold-hbar@1.1.1 makermind \
   --frontend nextjs-app --solidity-framework foundry \
   --network testnet --package-manager npm --skip-hedera-skills
 cd makermind
+npm run setup:browser
+# Open http://127.0.0.1:4186/ and select Check wallets and continue.
+# Optional checks in another terminal:
 npm run replay
 npm run foundry:test
 npm run next:dev
 ```
+
+Select **Explore demo desk** to open the historical USDC depeg replay without a wallet or API key. Use **Next agent decision** to jump to a proposal. Choose **Set up my desk** to use your own accounts. Wallet setup also offers **Try read-only example** for a live recommendation using the public testnet demo owner. This requires no wallet, signup, or faucet and leaves your saved profile untouched. In **Operator setup**, the testnet starter can also use your own public owner account with an empty agent field or an agent EVM address awaiting activation. It reads the actual owner balance and labels the agent status. Custom modules and mainnet runs require an indexed agent account.
+
+**Verify an execution.** Open **Inspect a recorded testnet execution** from setup, or **Recorded testnet execution** from the replay. Follow the Analyst proposal, Risk Officer verdict, owner approval and executor transaction for position #493. **Check public receipts** reads the Hedera testnet Mirror Node and compares the transaction and HCS receipt with the recorded settlement.
+
+**Try the reserve rule.** After checking a funded agent wallet, select **Adjust reserve rule** on the Risk Officer card. **Try a veto** previews a reserve 1 HBAR above the observed balance. **Restore saved reserve** discards that edit. **Save agents and open desk** reads the wallets again and runs the selected agents with the new reserve.
+
+After checking the wallets, browser setup opens **Configure agents** to choose a model independently for the Analyst and Risk Officer. The built-in position check and reserve policy run without API keys. The position check holds when there is no actionable quote and escalates a failed custody lookup. Both roles can also use a custom module or a model from OpenCode Go, OpenAI or Anthropic. Open **Advanced settings → Provider API keys**, enter the key for each selected provider, then save. The scaffold stores browser-entered keys in the gitignored `.makermind/.env.providers` with owner-only permissions. It also accepts provider credentials from the environment or project `.env`. A saved provider key serves both roles. A model run sends the public desk context to its selected provider. Set the minimum agent HBAR reserve, optional testnet custody account to observe, and simulated fee per Quant replay exit. **Save agents and open desk** runs the selected modules and opens the website’s 3D desk at `http://127.0.0.1:4186/desk`. **My desk** shows your account balances and agent decisions. **Market price** reads the public reference feed. **USDC depeg** and **HIMS squeeze** open recorded scenarios with playback controls. The first visit compiles the dashboard locally. The executor is disabled. A custom risk module exports `review({ network, owner, agent, desk, proposal })` and returns `{ verdict, reason }`, with a verdict of `PASS`, `VETO`, or `ESCALATE`. The result page displays its action and reason, or an error you can correct and retry. Refreshing the result page only checks the existing run. For the terminal wizard, use `npm run setup:operator`. Both accept a network (testnet by default), your public owner wallet, your agent’s public Hedera account, and a JavaScript module. You can enter a Hedera account ID or EVM address. For a numeric Hedera account ID (0.0.…), choose **Create a testnet account on Hedera** and enter the public ID from the portal into **Agent account**. To generate an EVM address (0x…) and backup locally, choose **Generate EVM wallet**. Choose a backup password and select **Download keystore and use address**. Keep the encrypted JSON and password so you can restore the wallet. Testnet funding is optional for the starter. Use the faucet link under **Optional testnet funding** if you want to activate the agent address. The [official Hedera faucet](https://portal.hedera.com/faucet) opens in your browser with the public EVM address filled in. Review the recipient and claim there. If Hedera cannot verify eligibility, you can use a separate [portal-created testnet account](https://portal.hedera.com/register/) and enter its public account ID in setup. Custom runs that require account activation can stay open on the funding screen to resume when the Mirror Node indexes the account. The operator completes the faucet claim on Hedera’s site. Existing accounts can be entered directly. [Hedera auto account creation](https://docs.hedera.com/learn/core-concepts/accounts/auto-account-creation)
+
+Re-run setup to change the choices stored in the ignored `.makermind/operator.json`. Your module exports `propose({ network, owner, agent })` and returns `{ action, reason }`. Each account includes its ID, EVM address, tinybar balance, observation time and Mirror Node source. Use `.env` for any API credentials your module needs.
+
+`npm run agent:run` reads the two accounts and prints your agent’s recommendation. The starter shows both HBAR balances when the agent is active and checks the testnet owner wallet for directly held SaucerSwap V2 position NFTs. Its HOLD is an account-readiness result. **Run LP decision replay** evaluates the historical USDC depeg policy on simulated liquidity and compares the ending values with holding tokens or keeping the LP unchanged. Vault deployment, delegation and transaction submission are separate operator actions. The hosted judge desk continues to use the team’s demo configuration.
 
 If you generated it with `--skip-install`, run `npm install` at the project root first. [Release notes](docs/SCAFFOLD_HBAR_RELEASE.md)
 

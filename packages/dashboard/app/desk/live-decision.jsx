@@ -157,6 +157,12 @@ export default function LiveDecision() {
           <p className="decision-note">The reviewer sees the exact proposal, Quant menu, custody, reference timestamps and policy limits. It cannot change the decision ID, calldata, fingerprint or expiry. Its verdict is advisory to the deterministic gate; the executor requires a current APPROVE and still rechecks the owner approval.</p>
         </div>}
         <p className="decision-note">The Risk Officer is independent of the selector. A deterministic veto cannot be overridden by a model vote.</p>
+        <details className="decision-details">
+          <summary>Why the Risk Officer escalated a passing proposal</summary>
+          <p>Recorded synthetic case · 6 December. The reduction scored 139 quote base units above holding after costs.
+            Gemini chose APPROVE and rated execution safety at 48.1%. The 50% threshold produced an ESCALATE verdict.</p>
+          <ProofLink href="https://github.com/r0bops/MakerMind/blob/develop/docs/evidence/risk-officer-escalation-2026-12-06.json">Inspect the model response and Quant inputs</ProofLink>
+        </details>
       </div>
     </div>
 
@@ -189,6 +195,7 @@ export default function LiveDecision() {
     <div className="decision-evidence">
       <h3>Public evidence</h3>
       <div className="demo-links" aria-label="Live decision evidence">
+        <a href="https://github.com/r0bops/MakerMind/blob/develop/docs/JUDGE_GUIDE.md" target="_blank" rel="noreferrer">Judge evidence guide ↗</a>
         {evidence.hederaPosition && <ProofLink href={evidence.hederaPosition}>Hedera position #530 mint</ProofLink>}
         <ProofLink href={evidence.hederaVault ?? 'https://hashscan.io/testnet/contract/0.0.11721194'}>Hedera demo vault</ProofLink>
         {evidence.hederaHcsProposal && <ProofLink href={evidence.hederaHcsProposal}>Published HOLD proposal (seq 12)</ProofLink>}

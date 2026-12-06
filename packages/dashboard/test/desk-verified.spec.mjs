@@ -485,6 +485,13 @@ test('each desk agent opens its own updating worker journal', async ({ page }) =
   for (const actor of ['Analyst', 'Risk Officer', 'Quant engine', 'Executor']) {
     await page.getByRole('button', { name: actor + ' worker log', exact: true }).click();
     await expect(dialog).toHaveAccessibleName(actor + ' · worker log');
+    const identity = { Analyst: ['0.0.11720934', '0.0.11758207'], 'Risk Officer': ['0.0.11720937', '0.0.11758210'], Executor: ['0.0.11719995', '0.0.11720880'] }[actor];
+    if (identity) {
+      await expect(dialog.getByRole('link', { name: identity[0] })).toHaveAttribute('href', 'https://hashscan.io/testnet/account/' + identity[0]);
+      await expect(dialog.getByRole('link', { name: 'HCS-11 profile' })).toHaveAttribute('href', 'https://hashscan.io/testnet/topic/' + identity[1]);
+    } else {
+      await expect(dialog.getByRole('navigation')).toHaveCount(0);
+    }
     if (actor === 'Analyst') {
       await expect(dialog).toContainText('Started');
       completed = true;

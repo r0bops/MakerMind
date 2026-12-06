@@ -5,12 +5,32 @@
 // decision: the same decision ID, exact terms, candidate, expected calldata,
 // Quant fingerprint, snapshot digest and expiry. A veto, missing record, stale
 // approval or changed term stops execution before signing.
+import { reductionFeeBudget, scoreFundedReduction } from './hedera-decision-score.mjs';
+import { marketDigest, VERIFIED_MARKET } from './hedera-market.mjs';
 import { deskActionBinding, readDeskCoordination } from './coordination.mjs';
 import { deskExpiryMillis } from './desk-expiry.mjs';
 import { sha256 } from './trail.mjs';
 
 const ACCOUNT = /^0\.0\.\d+$/;
 const same = (left, right) => String(left ?? '').toLowerCase() === String(right ?? '').toLowerCase();
+
+export function hasPositiveReductionScore(decision, now = Date.now() / 1000) {
+  const { candidate, snapshot, terms } = decision;
+  const market = decision.market ?? decision.proposal?.market ?? VERIFIED_MARKET;
+  if (candidate?.eligible !== true || candidate.scoreInput?.version !== 2 ||
+      decision.quant?.version !== 'quant-scoring-v2') return false;
+  try {
+    if (snapshot?.marketDigest !== marketDigest(market)) return false;
+    const feeBudget = reductionFeeBudget(market, snapshot.feeExchangeRate, now);
+    if (!feeBudget) return false;
+    const { input, output } = scoreFundedReduction({ liquidity: BigInt(terms.liquidity), pool: snapshot.pool,
+      custody: snapshot.custody, reference: snapshot.reference, feeBudget });
+    return sha256(input) === sha256(candidate.scoreInput) && output.versusHold === candidate.score &&
+      BigInt(output.versusHold) > 0n;
+  } catch {
+    return false;
+  }
+}
 
 export function expectedRiskBinding(decision) {
   return deskActionBinding(decision);
@@ -37,10 +57,15 @@ export function checkDeskVerdict({ decision, proposal, verdict, now = Date.now()
   if (verdict.proposalSequence !== proposal.sequence) {
     throw new Error('The Risk Officer verdict does not answer this Analyst proposal');
   }
-  const quant = decision.quant?.sha256 ?? decision.proposal?.quant?.sha256;
+  const manifest = decision.quant ?? decision.proposal?.quant;
+  const quant = manifest?.sha256;
   const evidence = decision.snapshotDigest ?? decision.snapshot?.digest;
   if (!quant || proposal.quant?.sha256 !== quant || verdict.quant?.sha256 !== quant) {
     throw new Error('The HCS-10 records do not carry the decision Quant fingerprint');
+  }
+  if (!/^[a-f0-9]{40}$/.test(manifest.commit ?? '') ||
+      proposal.quant?.commit !== manifest.commit || verdict.quant?.commit !== manifest.commit) {
+    throw new Error('The HCS-10 records do not carry the decision Quant commit');
   }
   if (!evidence || proposal.evidenceDigest !== evidence || verdict.evidenceDigest !== evidence) {
     throw new Error('The HCS-10 records do not carry the decision evidence digest');
@@ -51,9 +76,13 @@ export function checkDeskVerdict({ decision, proposal, verdict, now = Date.now()
     throw new Error('The HCS-10 records do not choose the persisted candidate');
   }
   const calldata = decision.candidate?.calldata ?? decision.proposal?.calldata;
-  const matchesCalldata = (message) => message.calldataHash == null ? same(message.calldata, calldata) :
-    same(message.calldataHash, sha256(calldata.toLowerCase())) && message.quant?.commit === decision.quant?.commit &&
-    String(message.nonce) === String(decision.terms?.nonce);
+  const matchesCalldata = (message) => {
+    // Earlier records carry full calldata. Their action digest already binds the nonce.
+    if (message.nonce != null && String(message.nonce) !== String(decision.terms?.nonce)) return false;
+    if (message.calldata != null && !same(message.calldata, calldata)) return false;
+    if (message.calldataHash == null) return message.calldata != null;
+    return message.nonce != null && same(message.calldataHash, sha256(calldata.toLowerCase()));
+  };
   if (!calldata || !matchesCalldata(proposal) || !matchesCalldata(verdict)) {
     throw new Error('The HCS-10 records do not bind the expected execution calldata');
   }

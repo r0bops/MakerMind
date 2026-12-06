@@ -11,7 +11,7 @@ import { deskDecisionId } from './desk-decisions.mjs';
 import { executionCalldata } from './desk-recovery.mjs';
 import { deskExpiryIso } from './desk-expiry.mjs';
 import { decisionExpiry, inspectDecisionFreshness } from './desk-freshness.mjs';
-import { validateMarketConfig } from './hedera-market.mjs';
+import { marketDigest, validateMarketConfig } from './hedera-market.mjs';
 import { scoringManifest } from './scoring-fingerprint.mjs';
 import { canonical, sha256 } from './trail.mjs';
 
@@ -42,6 +42,9 @@ export function prepareDeskDecision({
   assert(snapshot.vault === vault, 'The snapshot vault differs from the prepared vault');
   assert(snapshot.network === network, 'The snapshot network differs from the prepared network');
   assert(snapshot.marketId === market.id, 'The snapshot market differs from the prepared market');
+  assert(snapshot.marketDigest === marketDigest(market), 'The snapshot configuration differs from the prepared market');
+  assert(snapshot.reference?.source === market.reference.source && snapshot.reference?.kind === market.reference.kind,
+    'The snapshot reference differs from the prepared market');
   assert(String(terms.serial) === String(snapshot.custody?.serial), 'The reduction must use the snapshotted position serial');
   assert(typeof candidate?.id === 'string' && candidate.id.length > 0, 'A scored candidate is required');
   assert(coordination?.topic && coordination?.analyst && coordination?.risk,
@@ -61,7 +64,7 @@ export function prepareDeskDecision({
   const quant = scoringManifest(candidate?.scoreInput?.version === 2 ? 'quant-scoring-v2' : 'quant-scoring-v1');
   const id = deskDecisionId({ owner, vault, network, asset, action, terms, verifiedOperator: true,
     marketId: market.id, candidateId: candidate.id, calldataHash,
-    snapshotDigest: snapshot.digest, quantSha: quant.sha256, expiresAt });
+    snapshotDigest: snapshot.digest, quantSha: quant.sha256, expiresAt, coordination });
   const boundSnapshot = { ...snapshot, decisionId: id };
   assert(verifySnapshotDigest(boundSnapshot), 'The bound snapshot digest does not reproduce');
   const quantMenu = (Array.isArray(candidates) && candidates.length ? candidates : [candidate])
@@ -69,7 +72,7 @@ export function prepareDeskDecision({
       versusHold: item.versusHold ?? null, eligible: item.eligible ?? null, reason: item.reason ?? null,
       description: item.description ?? null }));
   const decision = {
-    id, owner, vault, network, asset, action, terms, candidate, quant,
+    id, owner, vault, network, asset, action, terms, candidate, quant, market,
     snapshotDigest: snapshot.digest, snapshot: boundSnapshot, expiresAt, coordination,
     candidates: quantMenu,
     proposal: { ...(authorization ? { authorization } : {}), expiresAt, quant, candidate, calldata: candidate.calldata, summary: candidate.label ?? null },
@@ -140,8 +143,23 @@ export function assertPreparedBoundary(prepared, { now = Math.floor(Date.now() /
   return true;
 }
 
+const hcsEnvelope = (payload, operatorId) =>
+  canonical({ p: 'hcs-10', op: 'message', operator_id: operatorId, data: canonical(payload) });
+
+export function reviewedDeskVerdict(decision, sequence, review) {
+  const payload = deskVerdictPayload(decision, sequence, review);
+  payload.reviewer = review.model.model;
+  const operator = `${decision.coordination.riskInbound}@${decision.coordination.risk}`;
+  if (Buffer.byteLength(hcsEnvelope(payload, operator)) > 1024) {
+    payload.reason = /^[A-Z][A-Z0-9_]{0,63}(?=[;:]|$)/.exec(review.reason)?.[0] ?? `RISK_${review.status}`;
+    payload.reviewDigest = sha256(JSON.parse(JSON.stringify(review)));
+  }
+  serializeDeskHcsMessage(payload, operator);
+  return payload;
+}
+
 export function serializeDeskHcsMessage(payload, operatorId) {
-  const message = canonical({ p: 'hcs-10', op: 'message', operator_id: operatorId, data: canonical(payload) });
+  const message = hcsEnvelope(payload, operatorId);
   assert(Buffer.byteLength(message) <= 1024, 'The desk HCS-10 message exceeds 1024 bytes');
   return message;
 }

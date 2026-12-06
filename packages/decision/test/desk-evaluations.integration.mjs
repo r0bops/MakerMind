@@ -34,11 +34,12 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
     const auto = verdict === 'AUTO';
     let evaluations = 0;
     const config = structuredClone(snapshotFixture.market);
-    if (!hold) config.reference.kind = 'direct';
+    if (!hold) config.reference = { source: 'test:exact-pair', kind: 'direct', mapping: 'Fixture pair' };
     const snapshot = evidenceSnapshot({ config, feeExchangeRate: { cent_equivalent: 1, hbar_equivalent: 1000000, expiration_time: Math.floor(Date.now() / 1000) + 120 }, reference: { kind: config.reference.kind, priceBaseUnits: '96000000' } });
     const { coordination } = snapshotFixture;
     const records = {};
     const calls = [];
+    const reason = verdict === 'VETO' ? 'RISK_OFFICER_VETO: ' + 'Detailed market observations. '.repeat(20) : 'Test reviewer response';
     const swapId = '0.0.11721056@1796412251.208713380';
     const api = {
       evaluate: triggerReceipt => {
@@ -61,7 +62,7 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
           actor: coordination[role], sequence: analyst ? 3 : 4 };
       },
       coordination: async () => records,
-      review: async () => ({ status: auto ? 'APPROVE' : verdict, reason: 'Test reviewer response', model: { model: 'test-reviewer' } }),
+      review: async () => ({ status: auto ? 'APPROVE' : verdict, reason, model: { model: 'test-reviewer' } }),
       create: async plan => {
         const { decision } = prepareDeskDecision(plan);
         return db.create({ ...plan, ...decision, market: config, expiresAt: decision.expiresAt,
@@ -122,6 +123,11 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
     if (!auto && verdict !== 'APPROVE') {
       assert.equal(observed.outcome, verdict);
       assert.equal(observed.phase, 'complete');
+      if (verdict === 'VETO') {
+        assert.equal(records.verdict.reason, 'RISK_OFFICER_VETO');
+        assert.match(records.verdict.reviewDigest, /^[a-f0-9]{64}$/);
+        assert.equal(observed.reason, reason);
+      }
       assert.equal(observed.decision, null);
       return;
     }

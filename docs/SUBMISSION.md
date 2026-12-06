@@ -6,21 +6,31 @@ Deadline: **Sunday 6 December 2026, 17:00 UTC**. Freeze code at **13:00 UTC** an
 
 | Item | State | Evidence |
 | --- | --- | --- |
-| Working demo preserved | Committed on `feat/demo-funding-entry` | `f22c9fa` |
+| Wallet-free evidence guide | Historical signals, testnet settlements and owner recovery, with five public records | [Judge guide](JUDGE_GUIDE.md) |
 | TSLA/USDG live reference + executable quote | Implemented, live read | [LIVE_DECISION.md](LIVE_DECISION.md) · [RWA evidence](evidence/rwa-tsla-usdg-2026-12-05.json) |
 | OpenCode Go models in the backend | Jev, Luna Decision, Gemini Decision, plus a separately prompted Gemini Risk Officer; fail-closed. 14 cases, 42 votes, 0 failures, 0 false-safe verdicts, 3 low-safety stressed-case actions exposed by the corrected gate | [Model benchmark](evidence/decision-model-benchmark.json) · [OpenAI comparison](evidence/decision-model-benchmark-openai.json) · [Risk Officer veto](evidence/risk-officer-veto-2026-12-05.json) · [Live decision](evidence/live-decision-2026-12-05.json) |
 | Wallet-free judge view | `/demo` shows price, quote, session, models, risk, receipts | Playwright demo suite |
-| Fresh Hedera decision record | **ESCALATE** on #530; market qualified, models split, no reduction signed. Also a separate Robinhood HOLD record. | [Hedera seq 14](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14) · [seq 15](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15) · [Robinhood seq 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) |
-| Fresh Hedera settlement | Waits for the owner heartbeat and exact `approveReduction`; not claimed. Executor supports the deployed explicit-approval path. | [Fresh runbook](FRESH_SETTLEMENT.md) · [Ready snapshot](evidence/hedera-decision-snapshot-2026-12-05-late.json) |
+| Fresh Hedera decision record | **ESCALATE** on #530. Models split on a mapped price benchmark. The vault needs an eligible reference before a reduction can proceed. Also a separate Robinhood HOLD record. | [Hedera seq 14](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/14) · [seq 15](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/15) · [Robinhood seq 12](https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11720113/messages/12) |
+| Fresh Hedera settlement | Requires a fresh eligible reference, a positive risk-approved reduction, an active heartbeat and exact owner approval. Executor supports the deployed explicit-approval path. | [Fresh runbook](FRESH_SETTLEMENT.md) · [Ready snapshot](evidence/hedera-decision-snapshot-2026-12-05-late.json) |
 | Stretch #57 paid signal | Code links a purchase to a decision ID; a new live purchase still needs the funded x402 buyer key and database | [X402_SIGNAL.md](X402_SIGNAL.md) |
-| Clean checkout | Build and `/demo` verified from `origin/main` at `f3b9705` with no `.env`, wallet or local files | Position #530, 0.5 mmrUSDC swap, HCS 14/15 and #495 receipt all render |
+| Historical clean-checkout test | The test at `f3b9705` verified the build and `/demo` without private configuration. The integration at `ca08250` passed the scaffold, dashboard and wallet CI suites. | [Integration checks](https://github.com/r0bops/MakerMind/pull/80/checks) |
 
 The demo vault `0.0.11721194` is withdraw-only. The deployed revision exposes
 `reductionNonce`, `approveReduction` and `executeReduction` but no standing
 `mandate()` getter, so the live path is explicit owner approval. The owner key is
-not in the repository. A fresh reduction needs the owner to re-arm the heartbeat
+not in the repository. A fresh reduction first needs an eligible reference, actionable score and approved risk verdict. It then needs the owner to re-arm the heartbeat
 and sign `approveReduction`; without that signature the recording shows the
 ESCALATE record and the earlier #495 settlement separately.
+
+### Hosted browser verification
+
+The live deployment reported revision `d913f743d3698e6c91f2bebdbca0579b7f1d76ab` on 6 December. Clean Chromium contexts at 1366×900 and 390×844 reached the funded desk, verified the 0.5 mmrUSDC swap, opened the recorded #495 reduction link and displayed the #530 escalation. A browser-local receipt outage exposed the retry control. The recorded decision stayed visible. [Release CI](https://github.com/r0bops/MakerMind/actions/runs/47622721800) · [Scaffold smoke test](https://github.com/r0bops/MakerMind/actions/runs/47622721706)
+
+Repeat the check against the final revision with `node packages/dashboard/scripts/verify-release.mjs "$RELEASE_URL" "$RELEASE_SHA"`. The script reads the deployed revision before and after both browser sessions and checks the reduction on Hedera’s testnet Mirror Node.
+
+### Recording for the deployed revision
+
+The captioned, silent walkthrough of deployed revision `d913f743d3698e6c91f2bebdbca0579b7f1d76ab` runs 2:25.76. It shows the #495 settlement and HashScan receipt, the separate #530 escalation, the Robinhood testnet desk and a USDC depeg replay. The submission owner has the local H.264 file, `MakerMind-judge-d913f74.mp4`, at 1440×810. SHA-256: `af2da6cd9cf1059b9c4645ec91ebe766b84ca3fc72b143da181c40205bec7f9f`. Check the release revision before submission and refresh the recording if a different build is selected.
 
 ## Freeze check (13:00–14:00 UTC)
 
@@ -49,7 +59,7 @@ curl -s 'http://127.0.0.1:3107/api/desk/live-decision?size=0.001' | jq '{
 }'
 ```
 
-The expected live result is `HOLD` with three model votes and position #530. If a source is down, the screen must show `UNAVAILABLE` or `HOLD`, never a zero or a fabricated fill.
+The recorded Robinhood decision was `HOLD`. Compare the live decision with its own observation time, votes and gate. The separate Hedera position is #530. If a source is down, the screen must show `UNAVAILABLE` or `HOLD`, never a zero or a fabricated fill.
 
 ## Deployment check (14:00–15:00 UTC)
 
@@ -68,9 +78,9 @@ Target 3:30, hard limit 4:00.
 | 0:00–0:20 | `/demo` title | "Fixed-range LPs react late, and small LPs cannot staff a desk." |
 | 0:20–0:50 | Live decision cards | "This is the funded TSLA/USDG position. The reference is 405.33; the executable quote for 0.001 TSLA is 0.133682. The US market is closed, and the quote is 67% away from the benchmark." |
 | 0:50–1:25 | Model table + risk check | "Jev selects HOLD from the Quant menu. Luna and Gemini answer independently. A separate Gemini Risk Officer reviews the exact proposal, and the deterministic gate cannot be overridden by a model." |
-| 1:25–2:00 | Hedera decision #530 | "The Hedera market is qualified against Kraken USDC/USD as a labelled benchmark. The pool is 215 bps away, inside the 300 bps policy. Jev says HOLD; Luna and Gemini say ESCALATE. No reduction is signed." |
+| 1:25–2:00 | Hedera decision #530 | "Kraken USDC/USD is a mapped benchmark for the test tokens. It supports a read-only comparison. It cannot authorize a reduction. Jev says HOLD; Luna and Gemini say ESCALATE. No reduction is signed." |
 | 2:00–2:30 | HCS + receipts | "The executor published the Hedera proposal and risk verdict as HCS sequences 14 and 15. Below that are the real trader swap, exact owner approval, and #495 reduction from the recorded run." |
-| 2:30–3:05 | Position #530 + funded desk | "The demo vault holds #530. The owner keeps custody; the executor is restricted. A fresh reduction waits for the owner heartbeat and exact signature." |
+| 2:30–3:05 | Position #530 + funded desk | "The demo vault holds #530. The owner keeps custody; the executor is restricted. A fresh reduction requires an eligible reference, a positive score and risk approval before the owner can re-arm and sign." |
 | 3:05–3:30 | Policy controls + model benchmark | "A fresh reference can pass; a closed market, stale feed, or 2% divergence fails closed. All three models passed the stale-price smoke test." |
 | 3:30–3:45 | Replay links + close | "The depeg and HIMS cases are replay, labelled separately. The public record and the benchmark are in the repo." |
 
@@ -82,12 +92,12 @@ Record one clean take, then a backup take with the live endpoint pre-warmed (the
 2. Open the Hacker Dashboard.
 3. Select **Hedera · Smartest DeFi Agent** and **Uniswap Foundation · Build with Uniswap**.
 4. Paste the repository URL and the video URL.
-5. Link the README, [LIVE_DECISION.md](LIVE_DECISION.md), the model benchmark, and the #530 receipt.
+5. Link the README, [LIVE_DECISION.md](LIVE_DECISION.md), the model benchmark, and the #530 escalation record and the #495 settlement receipt.
 6. Confirm the submission before 17:00 UTC and save the confirmation.
 
 ## If the owner signs before recording
 
-1. Owner opens `/demo/funding`, arms the heartbeat, and approves the exact mint or reduction terms.
+1. Verify an eligible reference, a positive reduction score and an independent approval for the exact terms. Then the owner opens `/demo/funding`, arms the heartbeat and signs before expiry.
 2. Restricted executor runs with `MAKERMIND_EXECUTOR_ID` and `MAKERMIND_EXECUTOR_KEY`.
 3. Reconcile the receipt and capture the decision ID, owner approval, HCS sequence, and HashScan link.
 4. Replace the HOLD paragraph in the script with the fresh decision and keep the #495 settlement labelled historical.

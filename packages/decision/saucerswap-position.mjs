@@ -3,6 +3,7 @@
 // reduction collected 2.999999 of each to the vault, and the owner later withdrew those proceeds.
 // This module keeps the current LP, the collected flow and the opening basket separate so the
 // comparison is not overstated by counting either side twice.
+import { historicalGasCost } from './funded-gas.mjs';
 import { Interface, getAddress } from 'ethers';
 import {
   Q128, basePerQuoteScaled, feeGrowthInside, formatRaw, positionAmountsAt, quotePerBaseScaled,
@@ -187,6 +188,12 @@ function costRows(gas) {
 }
 
 function costConversion({ gas, conversion, differenceRaw }) {
+  if (conversion === 'historical') {
+    const receiptCost = historicalGasCost('HBAR', gas);
+    if (receiptCost) return { status: differenceRaw == null ? 'partial' : 'converted',
+      gasUsdcRaw: String(receiptCost.microUsd), netRaw: differenceRaw == null ? null : String(differenceRaw - receiptCost.microUsd),
+      conversion: receiptCost.conversion, note: 'Gas valued at the historical rate for each testnet receipt.' };
+  }
   if (!gas?.native) return { status: 'missing-gas', gasUsdcRaw: null, netRaw: null, conversion: null };
   if (!conversion?.usdcRawPerHbar) {
     return { status: 'missing-conversion', gasUsdcRaw: null, netRaw: null, conversion: null,
@@ -413,7 +420,7 @@ async function readCosts(mirror, transactions) {
   };
 }
 
-export async function readSaucerswapPosition({ rpc = defaultRpc, mirror = defaultMirror, now = Date.now, conversion = null } = {}) {
+export async function readSaucerswapPosition({ rpc = defaultRpc, mirror = defaultMirror, now = Date.now, conversion = 'historical' } = {}) {
   const chainId = BigInt(await rpc('eth_chainId', []));
   if (chainId !== HEDERA_TESTNET.chainId) throw new Error(`Expected Hedera testnet 296, got ${chainId}`);
   const block = await rpc('eth_getBlockByNumber', ['latest', false]);

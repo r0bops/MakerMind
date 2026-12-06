@@ -25,6 +25,14 @@ test('backtest uses the next candle open, charges costs, and reproduces four por
   const run = historicalBacktest(market, recording, true);
   assert.deepEqual(run, historicalBacktest(market, recording, true));
   assert.equal(run.minutes, 3);
+  for (const [strategy, stats] of Object.entries(run.strategies)) {
+    const marks = [run.initialCapital, ...run.series.map(row => row[strategy])];
+    const drawdowns = marks.map((value, index) => {
+      const peak = Math.max(...marks.slice(0, index + 1));
+      return 100 * ((peak - value) / peak);
+    });
+    assert.equal(stats.maxDrawdownPct, Math.max(...drawdowns));
+  }
   assert.equal(run.events[0].status, 'PENDING');
   assert.equal(run.events[1].price, 0.999);
   assert.equal(run.strategies.makerMind.feeIncome, 0.5);

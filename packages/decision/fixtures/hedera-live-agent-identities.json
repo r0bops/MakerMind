@@ -1,0 +1,20 @@
+{
+  "network": "hedera:testnet",
+  "connectionTopic": "0.0.11720942",
+  "agents": {
+    "Analyst": {
+      "account": "0.0.11720934",
+      "uaid": "uaid:did:zQ3shZaLrE4PcJJLEgDkDempGjE6xVsrYFFrnTwUxVe4FQV9Y;uid=0.0.11720934;registry=makermind;nativeId=hedera:testnet:0.0.11720934",
+      "profileTopic": "0.0.11758207"
+    },
+    "Risk Officer": {
+      "account": "0.0.11720937",
+      "uaid": "uaid:did:zQ3shThbGntRuBKzusyA8NphjkfVeVYP9yLsHZwmWHfhRqVad;uid=0.0.11720937;registry=makermind;nativeId=hedera:testnet:0.0.11720937",
+      "profileTopic": "0.0.11758210"
+    },
+    "Executor": {
+      "account": "0.0.11719995",
+      "profileTopic": "0.0.11720880"
+    }
+  }
+}

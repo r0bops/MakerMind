@@ -2,6 +2,7 @@
 // USDG / TSLA pool. Everything here is a public read. The opening facts are pinned to the
 // finalized mint, and each observation is pinned to one block so amounts, fees and values
 // describe the same state.
+import { historicalGasCost } from './funded-gas.mjs';
 import { AbiCoder, Interface, getAddress, keccak256, solidityPacked, toBeHex } from 'ethers';
 import { sdkPositionFees } from './uniswap-sdk.mjs';
 import { decodeSlot0, robinhoodPool, robinhoodTestnetRpc } from './uniswap-v4-position.mjs';
@@ -171,6 +172,12 @@ function gasCosts(gas) {
 }
 
 function costConversion({ gas, conversion, differenceRaw }) {
+  if (conversion === 'historical') {
+    const receiptCost = historicalGasCost('ETH', gas);
+    if (receiptCost) return { status: differenceRaw == null ? 'partial' : 'converted',
+      gasUsdgRaw: String(receiptCost.microUsd), netRaw: differenceRaw == null ? null : String(differenceRaw - receiptCost.microUsd),
+      conversion: receiptCost.conversion, note: 'Gas valued at the historical rate for each testnet receipt.' };
+  }
   const gasWei = gas?.native?.wei ?? gas?.wei;
   if (!gas || gasWei == null) return { status: 'missing-gas', gasUsdgRaw: null, netRaw: null, conversion: null };
   if (!conversion?.usdgRawPerEth) {
@@ -389,7 +396,7 @@ async function readGas(rpc, transactions) {
   };
 }
 
-export async function readRobinhoodPosition({ rpc = robinhoodTestnetRpc, blockTag = 'latest', now = Date.now, conversion = null } = {}) {
+export async function readRobinhoodPosition({ rpc = robinhoodTestnetRpc, blockTag = 'latest', now = Date.now, conversion = 'historical' } = {}) {
   const chainId = BigInt(await rpc('eth_chainId', []));
   if (chainId !== ROBINHOOD_NETWORK.chainId) throw new Error(`Expected Robinhood Chain testnet 46630, got ${chainId}`);
   const block = await readBlock(rpc, blockTag);

@@ -79,3 +79,58 @@ test('the live stream refuses vault receipts for a different owner and excludes 
   assert.equal(result.producers.x402, 'pending');
   assert.equal(paths.some((path) => path.startsWith('topics/') || path.includes('0.0.11722277')), false);
 });
+
+test('the desk preserves bound HCS-10 escalations and rejects a mismatched verdict', async () => {
+  const { agentEvent } = await import('../lib/hedera-activity.js');
+  const { coordination } = (await import('../../decision/fixtures/hedera-inventory-run.json', { with: { type: 'json' } })).default;
+  const instant = Date.parse('2026-12-05T12:00:00Z');
+  const row = (role, sequence, data) => ({
+    topic_id: coordination.topic, sequence_number: sequence, consensus_timestamp: String(instant / 1000),
+    payer_account_id: coordination[role],
+    message: Buffer.from(JSON.stringify({ p: 'hcs-10', op: 'message',
+      operator_id: coordination[role + 'Inbound'] + '@' + coordination[role], data: JSON.stringify(data) })).toString('base64'),
+  });
+  const fields = { decisionId: 'desk:' + 'd'.repeat(64), action: 'a'.repeat(64), candidate: 'reduce-25',
+    nonce: '4', calldataHash: 'c'.repeat(64), evidenceDigest: 'e'.repeat(64),
+    quant: { version: '1', sha256: 'b'.repeat(64), commit: 'f'.repeat(40) },
+    expiresAt: new Date(instant + 60000).toISOString() };
+  const proposals = new Map();
+  const [proposal] = agentEvent(row('analyst', 1, { ...fields, type: 'PROPOSAL' }), proposals);
+  assert.equal(proposal.decisionId, fields.decisionId);
+  const verdict = { ...fields, proposalSequence: 1, type: 'RISK_VERDICT', status: 'ESCALATE', reason: 'Reference divergence' };
+  const [risk] = agentEvent(row('risk', 2, verdict), proposals);
+  const rendered = eventMessage(risk);
+  assert.equal(rendered.flow.label, 'ESCALATE');
+  assert.match(rendered.text, /escalated reduce-25.*Reference divergence/);
+  assert.deepEqual(agentEvent(row('risk', 2, { ...verdict, evidenceDigest: '0'.repeat(64) }), proposals), []);
+  assert.deepEqual(agentEvent(row('analyst', 2, verdict), proposals), []);
+  assert.deepEqual(agentEvent(row('risk', 2, { ...verdict, decisionId: undefined }), proposals), []);
+  assert.equal(eventMessage({ ...risk, payload: { status: 'PENDING' } }).flow, null);
+});
+
+test('verified signal payments join the bound decision once and preserve legacy transaction groups', async () => {
+  const { hederaActivity } = await import('../lib/hedera-activity.js');
+  const decisionId = 'desk:' + 'e'.repeat(64);
+  const transactions = ['0.0.123-1796346857-584932617', '0.0.123-1796346857-584932618', '0.0.123-1796346857-584932619'];
+  const poll = hederaActivity({
+    owner: '0.0.11720073',
+    readBudget: async () => ({ limit: '7500000', settled: '7500000', payments: transactions.map((transaction, index) => ({
+      transaction, amount: '2500000', decisionId: index < 2 ? decisionId : null,
+      ...(index === 0 ? { resource: '/signals/usdc-window/' + 'a'.repeat(64), observation: {
+        product: 'hedera-usdc-benchmark-window-v1', count: 12, worstDivergenceBps: '251', withSignal: 'WITHIN_BAND',
+      } } : {}),
+    })) }),
+    query: async path => {
+      const id = path.split('/')[1];
+      assert.ok(transactions.includes(id));
+      return { transactions: [{ transaction_id: id, name: 'CRYPTOTRANSFER', result: 'SUCCESS',
+        consensus_timestamp: '1796346857.584932617', charged_tx_fee: 177000, transfers: [
+          { account: '0.0.11720934', amount: -2500000 }, { account: '0.0.11720073', amount: 2500000 },
+        ] }] };
+    },
+  });
+  const paid = (await poll()).events.filter(e => e.type === 'payment.settled');
+  assert.match(paid[0].payload.resource, /12 trades · 251 bps worst gap · within band/);
+  assert.deepEqual(paid.map(e => e.decisionId), [decisionId, decisionId, transactions[2]]);
+  assert.equal((await poll()).events.filter(e => e.type === 'payment.settled').length, 0);
+});

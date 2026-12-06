@@ -8,7 +8,7 @@ import { serializeDeskHcsMessage } from '../desk-preparation.mjs';
 
 const script = new URL('../replay-risk-officer.mjs', import.meta.url);
 
-test('the recorded Risk Officer answer replays offline as a model-led veto over a passing deterministic gate', () => {
+test('the recorded Risk Officer answer replays offline with both the historical and current deterministic result', () => {
   const directory = mkdtempSync(join(tmpdir(), 'makermind-risk-replay-'));
   try {
     const out = join(directory, 'risk.json');
@@ -17,7 +17,10 @@ test('the recorded Risk Officer answer replays offline as a model-led veto over 
     const evidence = JSON.parse(readFileSync(out, 'utf8'));
     assert.equal(evidence.evidenceClass, 'synthetic-replay');
     assert.equal(evidence.review.status, 'VETO');
-    assert.equal(evidence.review.deterministic.status, 'APPROVE');
+    assert.equal(evidence.replay.originalDeterministic.status, 'APPROVE');
+    assert.equal(evidence.review.deterministic.status, 'VETO');
+    assert.match(evidence.review.deterministic.reason, /POSITIVE_REDUCTION_SCORE/);
+    assert.equal(evidence.review.model.modelVerdict, 'VETO');
     assert.equal(evidence.review.model.model, 'gemini-decision-1');
     assert.equal(evidence.verdict.reviewer, 'gemini-decision-1');
     assert.equal(evidence.verdict.proposalSequence, 14);

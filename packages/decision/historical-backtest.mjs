@@ -100,6 +100,8 @@ export function historicalBacktest(market, recording, includeSeries = false, thr
   const events = [];
   const opened = { at: ISO(first.at - MINUTE), value: market.position.capital, versusHold: 0 };
   const worst = Object.fromEntries(names.map((name) => [name, opened]));
+  const peak = Object.fromEntries(names.map(name => [name, opened.value]));
+  const maxDrawdownPct = Object.fromEntries(names.map(name => [name, 0]));
   const endValues = {};
   const series = [];
   const flow = new Map();
@@ -156,6 +158,9 @@ export function historicalBacktest(market, recording, includeSeries = false, thr
       const result = accountValue(accounts[name], poolPrice, reference.close, held);
       endValues[name] = { at: ISO(at), value: result.terminalValue, versusHold: result.versusHold };
       if (result.terminalValue < worst[name].value) worst[name] = endValues[name];
+      peak[name] = Math.max(peak[name], result.terminalValue);
+      const drawdown = (peak[name] - result.terminalValue) / peak[name];
+      maxDrawdownPct[name] = Math.max(maxDrawdownPct[name], 100 * drawdown);
       values[name] = result.terminalValue;
     }
     if (includeSeries) series.push({ at: ISO(at), mark: reference.close, markAt: ISO(reference.at), poolPrice,
@@ -166,7 +171,7 @@ export function historicalBacktest(market, recording, includeSeries = false, thr
   return { mode: 'historical-backtest', event: recording.event, responseSource: recording.responseSource,
     market: market.feePoolSource, start: ISO(first.at - MINUTE), end: ISO(end), initialCapital: market.position.capital,
     minutes: (end - first.at) / MINUTE + 1, assumedPosition: market.position, settings, events, ruleMoves,
-    strategies: Object.fromEntries(names.map((name) => [name, { worst: worst[name], final: endValues[name],
+    strategies: Object.fromEntries(names.map((name) => [name, { worst: worst[name], final: endValues[name], maxDrawdownPct: maxDrawdownPct[name],
       feeIncome: accounts[name].fees, networkCost: accounts[name].networkCost, swapCost: accounts[name].swapCost }])),
     ...(through === undefined ? {} : { checkpoint: { poolPrice, reference, account: accounts.makerMind } }),
     ...(market.v3 && through === undefined ? { hourlyCloses: { v3: hourCloses(market.v3), v4: hourCloses(market.v4) } } : {}),

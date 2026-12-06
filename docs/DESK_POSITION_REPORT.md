@@ -129,9 +129,9 @@ If the fee-growth read fails while the principal read succeeds, `fees.status` is
 
 ### Costs
 
-Gas is attributed from five public receipts: two token approvals, two Permit2 approvals and the mint. Their sum is `9897400000000` wei, or `0.000009897400000000` ETH. The UI shows this native amount and labels the comparison as gross of gas.
+Gas is attributed from five public receipts: two token approvals, two Permit2 approvals and the mint. Their sum is `9897400000000` wei, or `0.000009897400000000` ETH. The UI shows both the native amount and the result after historical gas conversion.
 
-No time-aligned ETH→USDG conversion is configured for the testnet gas token. `net.status` is therefore `"missing-conversion"` and `net.netRaw` is `null`. The report does not invent an exchange rate. A caller can supply a documented conversion in the snapshot builder; when it is complete, gas is subtracted once and `net.status` becomes `"converted"`.
+The live report matches all five receipts to their historical Coinbase ETH-USD observations. It reports 0.015338 stable units of gas using the last completed minute candle before each transaction. The earlier sample above predates this conversion. [Receipt-level method and verifier](FUNDED_DESK_REPORT.md#desk-total)
 
 ### Custody and desk-wide inventory
 
@@ -199,7 +199,7 @@ CI does not call a live RPC. The Playwright tests mock the desk APIs with a chec
 This slice plus the [funded desk report](FUNDED_DESK_REPORT.md) closes the funded Robinhood and SaucerSwap reads and the live desk total. Full issue closure still needs:
 
 - **Ethereum:** a funded Uniswap position (or an explicit owner decision that no Ethereum position is in scope) on Ethereum mainnet with the same block-pinned principal, fee, hold and cost comparison. The desk currently marks Ethereum `not-configured` and contributes no value.
-- **Costs:** time-aligned ETH→USDG and HBAR→USDC conversions. Gas is shown in native ETH/HBAR; net performance is not reported until those inputs exist.
+- **Costs:** swap fees and paid-data spend still need position attribution for an all-cost result.
 - **Venue UI checks:** a comparable-block UI observation for each venue. The Robinhood testnet UI limitation above should be replaced if an operator interface becomes available.
 - **Collections and flows:** event-level accounting for new fee collections, liquidity changes and external transfers. The SaucerSwap reduction/collection/withdrawal and the Robinhood opening interval are currently reconciled.
 

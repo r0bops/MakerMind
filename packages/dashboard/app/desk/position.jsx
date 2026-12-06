@@ -463,6 +463,7 @@ export function FundedDesk({ desk, onOpenUniswap }) {
 
     <div className="position-costs" data-testid="funded-desk-costs">
       <p><b>Costs (native):</b> {desk.total?.costs?.map((cost) => cost.native ? (cost.asset === 'HBAR' ? hbar(cost.native.tinybar) : `${cost.native.eth} ETH`) : `${cost.asset} unavailable`).join(' · ') || 'unavailable'}.</p>
+      {total?.net?.afterGasRaw != null && <p><b>Difference vs hold after gas</b> <span data-testid="funded-desk-after-gas">{stable(total.net.afterGasRaw)}</span></p>}
       <p className="position-note">{desk.total?.net?.note}</p>
       <p className="position-note">{desk.conversion?.note} {desk.conversion?.source}</p>
     </div>
