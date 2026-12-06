@@ -118,7 +118,7 @@ flowchart LR
 ### Pilot and model providers
 
 - **Pilot.** The first pilot desk is planned with Fullmetal Finance, the firm founded by MakerMind's product lead. It has not started yet.
-- **Quant model providers.** The data agents are meant to be run by specialist quant teams and paid per reading over x402. Fullmetal Finance supplies the first models; in the demo the team runs the signal service itself. Contacts at Flowdesk and Galaxy Digital have shown interest in supplying models as x402 agents. Neither firm has an agreement with MakerMind or has integrated anything yet.
+- **Quant model providers.** The data agents are meant to be run by specialist quant teams and paid per reading over x402. Fullmetal Finance supplies the first models; in the demo the team runs the signal service itself. Contacts at Flowdesk and Galaxy Digital have shown interest in supplying models as x402 agents.
 
 ## Why a team of agents and not one
 
