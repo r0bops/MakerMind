@@ -10,16 +10,22 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 function page(profile = {}, message = '', failed = false) {
   const account = '(0\\.0\\.[1-9][0-9]{0,18}|0x[0-9a-fA-F]{40})';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Operator setup · MakerMind</title><link rel="stylesheet" href="/setup.css"><script src="/wallet.js" defer></script></head>
-<body><header>MakerMind <span>Scaffold HBAR</span></header>
-<main><h1>Set up your agent</h1><p>Choose the Hedera accounts your agent will read. Only public addresses are needed.</p>
-<form method="post" action="/profile">
+<title>Operator setup · MakerMind</title><link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/setup.css"><script src="/wallet.js" defer></script></head>
+<body><header><div class="bar">
+<a class="wordmark" href="/" aria-label="MakerMind setup home"><img src="/brand.svg" alt="" width="39" height="39"><span>MAKER<strong>MIND</strong></span></a>
+<span class="scaffold"><img src="/hedera.svg" alt="" width="20" height="20">Scaffold HBAR</span>
+</div></header>
+<main><section class="intro" aria-labelledby="title"><h1 id="title">Set up <em>your agent</em></h1>
+<p>Choose the Hedera accounts your agent will read and the module that makes its recommendations.</p>
+<img class="art" src="/depth.webp" alt="" width="1200" height="800">
+</section>
+<form method="post" action="/profile" aria-labelledby="settings"><h2 id="settings">Operator settings</h2><p class="hint">Use public wallet addresses or Hedera account IDs.</p>
 <label for="network">Network</label><select id="network" name="network"><option value="testnet">Hedera testnet</option><option value="mainnet" ${profile.network === 'mainnet' ? 'selected' : ''}>Hedera mainnet</option></select>
 <label for="owner">Owner wallet</label><div class="wallet"><input id="owner" name="owner" required pattern="${account}" value="${escape(profile.owner)}" placeholder="0.0.1234 or 0x…" spellcheck="false"><button type="button" id="connect">Use browser wallet</button></div>
 <small id="wallet-status" role="status"></small>
 <label for="agent">Agent account</label><input id="agent" name="agentAccount" required pattern="${account}" value="${escape(profile.agentAccount)}" placeholder="Public Hedera account ID or EVM address" spellcheck="false">
 <label for="module">Agent module</label><input id="module" name="module" required value="${escape(profile.module ?? example)}" spellcheck="false"><small>Path to a JavaScript file on this computer that exports <code>propose(context)</code>.</small>
-<button type="submit">Save operator setup</button>
+<button type="submit">Save operator setup <span aria-hidden="true">→</span></button>
 ${message ? '<p role="' + (failed ? 'alert' : 'status') + '">' + escape(message) + '</p>' : ''}
 </form></main></body></html>`;
 }
@@ -27,7 +33,7 @@ ${message ? '<p role="' + (failed ? 'alert' : 'status') + '">' + escape(message)
 const server = createServer(async (request, response) => {
   function send(status, type, body) {
     response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" });
+      'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" });
     response.end(body);
   }
   if (request.headers.host !== host) return send(403, 'text/plain', 'Open ' + origin);
@@ -36,7 +42,10 @@ const server = createServer(async (request, response) => {
       return send(200, 'text/html; charset=utf-8', page(await readProfile() ?? {},
         request.url === '/?saved' ? 'Settings saved. Run npm run agent:run in the generated project.' : ''));
     }
-    const assets = { '/setup.css': ['setup.css', 'text/css'], '/wallet.js': ['setup-wallet.js', 'text/javascript'] };
+    const assets = { '/setup.css': ['setup.css', 'text/css'], '/wallet.js': ['setup-wallet.js', 'text/javascript'],
+      '/brand.svg': ['../packages/dashboard/app/icon.svg', 'image/svg+xml'],
+      '/hedera.svg': ['../packages/dashboard/public/logos/hedera.svg', 'image/svg+xml'],
+      '/depth.webp': ['assets/liquidity-depth.webp', 'image/webp'] };
     if (request.method === 'GET' && Object.hasOwn(assets, request.url)) {
       const [file, type] = assets[request.url];
       return send(200, type, await readFile(new URL(file, import.meta.url)));
