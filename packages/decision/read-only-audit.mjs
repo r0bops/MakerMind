@@ -1,12 +1,13 @@
 import { canonical, sha256 } from './trail.mjs';
-import { scoringCommitHash } from './scoring-fingerprint.mjs';
+import { scoringCommitHash, scoringManifest } from './scoring-fingerprint.mjs';
 
 // Keep each signed HCS envelope within the one-message limit. When the full explanation
 // will not fit, its digest still binds both messages to the complete saved decision.
 export function readOnlyAuditPayload(decision, context, type, payload) {
   const { version, sha256: fingerprint, commit } = decision.quant ?? {};
   if (!['HOLD', 'ESCALATE'].includes(decision.outcome) || !['PROPOSAL', 'RISK_VERDICT'].includes(type) ||
-      typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint) || scoringCommitHash(commit, version) !== fingerprint) {
+      typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint) ||
+      scoringManifest(version).sha256 !== fingerprint || scoringCommitHash(commit, version) !== fingerprint) {
     throw new Error('Expected a read-only decision with a reproducible Quant revision');
   }
   const provenance = { quant: [version, fingerprint, commit], decisionHash: sha256(decision) };

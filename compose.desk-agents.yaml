@@ -1,0 +1,22 @@
+# Optional worker configuration for a provisioned Hedera testnet desk.
+services:
+  decision-worker:
+    environment:
+      MAKERMIND_DESK_ROLE_JOURNAL: /run/secrets/desk
+      MAKERMIND_HCS_ANALYST_KEY: ""
+      MAKERMIND_HCS_RISK_KEY: ""
+    secrets:
+      - source: desk_connection
+        target: desk.desk-connection.json
+      - source: desk_analyst_key
+        target: desk.analyst-secret.json
+      - source: desk_risk_key
+        target: desk.risk-secret.json
+
+secrets:
+  desk_connection:
+    file: ${MAKERMIND_DESK_JOURNAL_HOST_PREFIX:?Set the private provisioning journal prefix}.desk-connection.json
+  desk_analyst_key:
+    file: ${MAKERMIND_DESK_JOURNAL_HOST_PREFIX:?Set the private provisioning journal prefix}.analyst-secret.json
+  desk_risk_key:
+    file: ${MAKERMIND_DESK_JOURNAL_HOST_PREFIX:?Set the private provisioning journal prefix}.risk-secret.json

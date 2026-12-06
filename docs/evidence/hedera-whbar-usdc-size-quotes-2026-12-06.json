@@ -1,0 +1,76 @@
+{
+  "scope": "Separate candidate for owner review",
+  "block": "43997528",
+  "blockHash": "0x87997f6d1c08532af20b612afe591abd5b73616027a502c6b3c6da65fc627e94",
+  "observedAt": "2026-12-06T08:35:21.000Z",
+  "ids": {
+    "whbar": "0.0.15058",
+    "usdc": "0.0.429274",
+    "v1Factory": "0.0.9959",
+    "v1Router": "0.0.19264",
+    "v2Factory": "0.0.1197038",
+    "v2Quoter": "0.0.1390002"
+  },
+  "v1": "0xF25a66c45C9bc839127eF51Fb157180aFCCde45f",
+  "v2": "0x80A50F005517fF37550A9315FD8Cd790B2bD1860",
+  "fee": 1500,
+  "whbarDecimals": 8,
+  "usdcDecimals": 6,
+  "v1Reserves": {
+    "whbarRaw": "291841748999",
+    "usdcRaw": "143715748",
+    "lastUpdateSeconds": 1796546101
+  },
+  "v2ActiveLiquidity": "373786227",
+  "v2SqrtPriceX96": "1748799051351075518518508197",
+  "maxQuoteImpactBps": 80,
+  "maxDivergenceBps": 300,
+  "sizes": [
+    {
+      "tokenIn": "0x0000000000000000000000000000000000003ad2",
+      "tokenOut": "0x0000000000000000000000000000000000068cda",
+      "amountInRaw": "100000000",
+      "v1AmountOutRaw": "49079",
+      "v2AmountOutRaw": null,
+      "status": "UNAVAILABLE",
+      "reason": "TOKEN_NOT_ASSOCIATED_TO_ACCOUNT"
+    },
+    {
+      "tokenIn": "0x0000000000000000000000000000000000003ad2",
+      "tokenOut": "0x0000000000000000000000000000000000068cda",
+      "amountInRaw": "1000000000",
+      "v1AmountOutRaw": "489295",
+      "v2AmountOutRaw": null,
+      "status": "UNAVAILABLE",
+      "reason": "TOKEN_NOT_ASSOCIATED_TO_ACCOUNT"
+    },
+    {
+      "tokenIn": "0x0000000000000000000000000000000000068cda",
+      "tokenOut": "0x0000000000000000000000000000000000003ad2",
+      "amountInRaw": "50000",
+      "v1AmountOutRaw": "101194662",
+      "v2AmountOutRaw": "101853834",
+      "v2ShortfallFromSpotBps": "75",
+      "withinQuoteImpactLimit": true,
+      "status": "WITHIN_BAND",
+      "divergenceBps": "65"
+    },
+    {
+      "tokenIn": "0x0000000000000000000000000000000000068cda",
+      "tokenOut": "0x0000000000000000000000000000000000003ad2",
+      "amountInRaw": "500000",
+      "v1AmountOutRaw": "1008798464",
+      "v2AmountOutRaw": "963000092",
+      "v2ShortfallFromSpotBps": "616",
+      "withinQuoteImpactLimit": false,
+      "status": "DIVERGENT",
+      "divergenceBps": "453"
+    }
+  ],
+  "executionEligible": false,
+  "reason": "Different assets from funded position #530. Owner-approved custody, reference and mandate are required.",
+  "sources": [
+    "https://docs.saucerswap.finance/developers/contracts",
+    "https://developers.circle.com/stablecoins/usdc-contract-addresses"
+  ]
+}

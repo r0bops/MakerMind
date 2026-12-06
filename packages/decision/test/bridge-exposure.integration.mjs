@@ -43,18 +43,18 @@ const bridgeAmount = 20_000_000_000_000n;
 const log = (address, name, values) => ({ address, ...iface.encodeEventLog(iface.getEvent(name), values) });
 
 function reader(eid, { recipient = destination.vault, final = true, sourceRevert = false, sender = executor,
-  executorAddress = executor, ownerAddress = account(32), approval = hash(0), peer } = {}) {
+  receiptHash, transactionHash, executorAddress = executor, ownerAddress = account(32), approval = hash(0), peer } = {}) {
   const local = LAYERZERO_TESTNETS[eid];
   const outgoing = eid === SOURCE_EID;
   const block = { number: outgoing ? '0x101' : '0x74', hash: hash(outgoing ? 1 : 2), timestamp: outgoing ? '0x1000' : '0x101e' };
   return async (method, params) => {
     switch (method) {
       case 'eth_chainId': return '0x' + local.chainId.toString(16);
-      case 'eth_getTransactionReceipt': return { status: outgoing && sourceRevert ? '0x0' : '0x1', blockNumber: block.number,
+      case 'eth_getTransactionReceipt': return { transactionHash: receiptHash ?? params[0], status: outgoing && sourceRevert ? '0x0' : '0x1', blockNumber: block.number,
         blockHash: block.hash, logs: outgoing ? [log(source.vault, 'TransferSent', [2, guid, DESTINATION_EID, destination.vault, 20, 20]),
           log(source.oft, 'OFTSent', [guid, DESTINATION_EID, source.vault, 20, 20])] :
           [log(destination.oft, 'OFTReceived', [guid, SOURCE_EID, recipient, bridgeAmount])] };
-      case 'eth_getTransactionByHash': return { blockHash: block.hash, to: source.vault, from: sender,
+      case 'eth_getTransactionByHash': return { hash: transactionHash ?? params[0], blockHash: block.hash, to: source.vault, from: sender,
         value: toQuantity(256n * 10_000_000_000n),
         input: iface.encodeFunctionData('execute', [plan.nonce, plan.terms]) };
       case 'eth_getBlockByNumber': return params[0] === 'finalized' && !final ? { number: '0x1' } : block;
@@ -98,6 +98,10 @@ test('in-transit assets consume headroom until the correct vault receives a fina
     await assert.rejects(reconcileBridgeExposure(pool, { ...request, sourceRpc: reader(SOURCE_EID, { peer: hash(99) }) }),
       /did not use the approved destination route/);
     assert.deepEqual(await readActivity(null), []);
+    await assert.rejects(reconcileBridgeExposure(pool, { ...request, sourceRpc: reader(SOURCE_EID, { receiptHash: hash(98) }) }),
+      /receipt identifies a different transaction/);
+    await assert.rejects(reconcileBridgeExposure(pool, { ...request, sourceRpc: reader(SOURCE_EID, { transactionHash: hash(98) }) }),
+      /does not match the approved bridge terms/);
     const progress = await reconcileBridgeExposure(pool, request);
     assert.deepEqual(progress, { state: 'in-transit', sourceHash, guid, sourceTimestamp: 4096 });
     await reconcileBridgeExposure(pool, request);
@@ -111,12 +115,31 @@ test('in-transit assets consume headroom until the correct vault receives a fina
       destinationRpc: reader(DESTINATION_EID, { recipient: account(42) }) }), /vault credit does not match/);
     await assert.rejects(reconcileBridgeExposure(pool, { ...request, destinationHash,
       destinationRpc: reader(DESTINATION_EID, { final: false }) }), /not finalized/);
+    await assert.rejects(reconcileBridgeExposure(pool, { ...request, destinationHash,
+      destinationRpc: reader(DESTINATION_EID, { receiptHash: hash(97) }) }), /receipt identifies a different transaction/);
     const position = { owner, id: 'next-lp', venue: 'uniswap', kind: 'position', amount: '10000000', valuation: 'v1', termsHash: 'a'.repeat(64) };
     assert.equal((await reserveExposure(pool, position)).reason, 'EXPOSURE_LIMIT');
     assert.equal((await readExposureBudget(pool, owner)).used, '95000000');
     assert.deepEqual(await readActivity(pending[0].sequence), []);
     const delivery = { ...request, destinationHash, destinationRpc: reader(DESTINATION_EID) };
-    const settled = await reconcileBridgeExposure(pool, delivery);
+    const progressFromScan = await reconcileBridgeExposure(pool, { ...request, discoverDestination: async () =>
+      ({ scanStatus: 'NOT_INDEXED', destinationHash: null }) });
+    assert.equal(progressFromScan.state, 'in-transit');
+    assert.equal(progressFromScan.scanStatus, 'NOT_INDEXED');
+    await assert.rejects(reconcileBridgeExposure(pool, { ...request, discoverDestination: async () => {
+      throw new Error('index unavailable');
+    } }), /index unavailable/);
+    const candidate = async evidence => {
+      assert.deepEqual(evidence, { sourceEid: SOURCE_EID, destinationEid: DESTINATION_EID, sourceHash, guid });
+      return { scanStatus: 'DELIVERED', destinationHash };
+    };
+    await assert.rejects(reconcileBridgeExposure(pool, { ...request, discoverDestination: candidate,
+      destinationRpc: reader(DESTINATION_EID, { final: false }) }), /not finalized/);
+    assert.equal((await readExposureBudget(pool, owner)).used, '95000000');
+    const settled = await reconcileBridgeExposure(pool, { ...request, discoverDestination: candidate, destinationRpc: delivery.destinationRpc });
+    const resumed = await reconcileBridgeExposure(pool, { ...request, destinationRpc: delivery.destinationRpc,
+      discoverDestination: async () => assert.fail('saved destination should be used') });
+    assert.deepEqual(resumed, settled);
     assert.equal(settled.amount, bridgeAmount.toString());
     assert.equal(settled.elapsedSeconds, 30);
     assert.deepEqual(await reconcileBridgeExposure(pool, delivery), settled);
@@ -192,12 +215,14 @@ test('a restarted executor recovers its journaled transaction and releases headr
     await prepareExposureStorage(pool);
     await initializeBudget(pool, { owner, capacity: '100000000', valuation: 'v1', validUntil: new Date(Date.now() + 60_000).toISOString(),
       observed: [{ id: 'lp', venue: 'saucerswap', kind: 'position', amount: '80000000' }] });
-    const options = { job, wallet, sourceRpc, destinationRpc };
-    await assert.rejects(submitBridgeTransfer(pool, options), /is journaled/);
+    const options = { job, sourceRpc, destinationRpc };
+    await assert.rejects(submitBridgeTransfer(pool, options), /wallet is required/);
+    assert.equal((await readExposureBudget(pool, owner)).used, '80000000');
+    await assert.rejects(submitBridgeTransfer(pool, { ...options, loadWallet: () => wallet }), /is journaled/);
     assert.equal((await readExposureBudget(restarted, owner)).used, '95000000');
     const competing = { owner, id: 'next-lp', venue: 'uniswap', kind: 'position', amount: '10000000', valuation: 'v1', termsHash: 'a'.repeat(64) };
     assert.equal((await reserveExposure(restarted, competing)).reason, 'EXPOSURE_LIMIT');
-    const sameNonce = await submitBridgeTransfer(restarted, { ...options, job: { ...job, id: 'another-bridge', amount: '1000000' } });
+    const sameNonce = await submitBridgeTransfer(restarted, { ...options, wallet, job: { ...job, id: 'another-bridge', amount: '1000000' } });
     assert.equal(sameNonce.state, 'EXECUTOR_NONCE_RESERVED');
     assert.equal((await readExposureBudget(restarted, owner)).used, '95000000');
     visible = true;

@@ -20,6 +20,8 @@ The PRD proposes the Scaffold HBAR `payments-scheduler` template. The implementa
 | Vault and approvals | A Solidity `MandateVault` enforces pool, spending, exposure, and slippage limits. The owner approves large moves, can revoke delegation, and can withdraw. The design calls for Hedera scheduled approvals and a HIP-1215 heartbeat. |
 | Operational state and audit | Use PostgreSQL for jobs, approvals, and execution state: it is the working copy that lets a worker restart without submitting twice. Use Hedera Consensus Service for decision and execution records, with HashScan links for verification: it is the public record. If the two disagree, the chain is right. |
 
+The [mainnet operator rehearsal](MAINNET_OPERATOR.md) verifies live WETH/USDC venues and prepares unsigned owner transactions.
+
 ## Local test ground
 
 Run `npm run compose:up` (or `docker compose up --build --wait`) from the repo root. Compose prepares the PostgreSQL tables before starting the dashboard and API at `http://127.0.0.1:3107`. The database listens on `127.0.0.1:55432` and keeps the ledger in a local Docker volume. Set `MAKERMIND_LOCAL_DASHBOARD_PORT` or `MAKERMIND_LOCAL_POSTGRES_PORT` if those host ports are in use.

@@ -127,7 +127,7 @@ export function Chat({ messages, chips, onSend, placeholder }) {
   </aside>;
 }
 
-function useLive(assetId) {
+function useLive(assetId, readOnly) {
   const asset = assetOf(assetId);
   const [market, setMarket] = useState(null);
   const [desk, setDesk] = useState(null);
@@ -168,19 +168,20 @@ function useLive(assetId) {
     const timer = setInterval(load, 15_000), tick = setInterval(() => setClockNow(Date.now()), 1000);
     return () => { stop = true; clearInterval(timer); clearInterval(tick); };
   }, [asset.id]);
-  useEffect(() => { const saved = loadSetup(); if (!saved) return; setSetup(saved);
+  useEffect(() => { if (readOnly) return; const saved = loadSetup(); if (!saved) return; setSetup(saved);
     if (saved.guardrail) setGuardrail(saved.guardrail); if (saved.approval) setApproval(saved.approval);
     if (saved.shares) flowShares.current = VENUES.map(({ id }) => saved.shares[id] ?? 0); }, []);
   // The wallet that owns the real positions, if this tab still has it from onboarding.
-  useEffect(() => { (async () => { try { const key = window.sessionStorage.getItem('makermind.session.key'); if (!key) return;
+  useEffect(() => { if (readOnly) return; (async () => { try { const key = window.sessionStorage.getItem('makermind.session.key'); if (!key) return;
     const { Wallet } = await import('ethers'); signer.current = new Wallet(key); setArmed(true); } catch { /* ask for the password instead */ } })(); }, []);
   const unlock = async (password) => {
+    if (readOnly) return;
     const { savedWalletId, unlockAccount } = await import('../../../lib/judge-wallet');
     signer.current = await unlockAccount(savedWalletId(), password);
     try { window.sessionStorage.setItem('makermind.session.key', signer.current.privateKey); } catch { /* this tab only */ }
     setArmed(true);
   };
-  useEffect(() => { if (market && !desk) { const saved = loadSetup(); const fresh = createDesk({ price: market.price, capital: saved?.capital ?? 10_000, shares: saved?.shares ?? null }); setDesk(fresh); setShown(fresh); } }, [market, desk]);
+  useEffect(() => { if (market && !desk) { const saved = readOnly ? null : loadSetup(); const fresh = createDesk({ price: market.price, capital: saved?.capital ?? 10_000, shares: saved?.shares ?? null }); setDesk(fresh); setShown(fresh); } }, [market, desk]);
 
   const say = useCallback((actor, text, extra = {}) => setMessages((current) => [...current, { id: `${Date.now()}-${current.length}`, actor, time: clock(Date.now()), text, ...extra }].slice(-120)), []);
   // Real transactions run one after another, in the order the desk decided them.
@@ -436,10 +437,10 @@ function Unlock({ onUnlock }) {
   </form>;
 }
 
-export default function LiveDesk({ initialAsset }) {
+export default function LiveDesk({ initialAsset, readOnly, team, registryUnavailable }) {
   const [assetId, setAssetId] = useState(ASSETS[initialAsset] ? initialAsset : 'nvda');
-  useEffect(() => { const wanted = initialAsset ?? loadSetup()?.asset; if (ASSETS[wanted]) setAssetId(wanted); }, [initialAsset]);
-  const view = useLive(assetId);
+  useEffect(() => { const wanted = initialAsset ?? (readOnly ? null : loadSetup()?.asset); if (ASSETS[wanted]) setAssetId(wanted); }, [initialAsset]);
+  const view = useLive(assetId, readOnly);
   const [tab, setTab] = useState('price');
   // A hedge changes the payoff, so the chart turns to it when one opens.
   const hedged = !!view.hedge;
@@ -465,8 +466,15 @@ export default function LiveDesk({ initialAsset }) {
 
       <header className="hud top">
         <Logo size={24} />
-        <Modes mode="live" />
-        <div className="event"><span className="flag live">LIVE</span>{view.canAct && <span className={'flag ' + (view.armed ? 'live' : 'rec')}>{view.armed ? 'ON-CHAIN' : 'LOCKED'}</span>}<b>{view.setup?.name ?? 'Your desk'}</b><small>{assetOf(assetId).pair} · concentrated liquidity on {view.ready ? view.venues.filter(({ value }) => value > 1).length : 3} venues</small></div>
+        {!readOnly && <Modes mode="live" />}
+        <div className="event"><span className="flag live">LIVE</span>{view.canAct && <span className={'flag ' + (view.armed ? 'live' : 'rec')}>{view.armed ? 'ON-CHAIN' : 'LOCKED'}</span>}<b>{readOnly ? 'Read-only market preview' : view.setup?.name ?? 'Your desk'}</b><small>{assetOf(assetId).pair} · concentrated liquidity on {view.ready ? view.venues.filter(({ value }) => value > 1).length : 3} venues</small></div>
+        <section className="desk-registration" aria-label="Desk agent registration">
+          {team ? <details><summary>Registered agents · read-only</summary><div><small>Owner {team.owner} · Vault {team.vault}</small>
+            <small>{[['Analyst', team.analyst], ['Risk Officer', team.risk], ...(team.executor ? [['Executor', team.executor]] : [])].map(([name, id]) =>
+              <a key={name} href={'https://hashscan.io/testnet/account/' + id} target="_blank" rel="noreferrer">{name} {id} ↗ </a>)}
+              <a href={'https://hashscan.io/testnet/topic/' + team.topic} target="_blank" rel="noreferrer">HCS topic {team.topic} ↗</a></small></div></details>
+            : <small>{registryUnavailable ? 'Agent registry unavailable' : 'Agent setup pending'}</small>}
+        </section>
         {view.canAct && !view.armed && <Unlock onUnlock={view.unlock} />}
         <PoweredByHedera />
       </header>

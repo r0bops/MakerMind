@@ -5,6 +5,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Client, Hbar, PrivateKey, TopicMessageSubmitTransaction, TransactionReceiptQuery } from '@hiero-ledger/sdk';
 import { saveSealedRecord } from './record-store.mjs';
+import { isDeepStrictEqual } from 'node:util';
+import { scoreCandidates } from './decision-models.mjs';
 import { readOnlyAuditPayload } from './read-only-audit.mjs';
 import { canonical, signRecord } from './trail.mjs';
 
@@ -18,6 +20,13 @@ const evidence = JSON.parse(readFileSync(inputPath, 'utf8'));
 const decision = evidence.decision;
 if (!decision?.decisionId) throw new Error('The input has no decision record');
 if (decision.outcome !== 'HOLD') throw new Error('This publisher only records a read-only HOLD');
+
+const scored = scoreCandidates({ ...decision.inputs, rwa: decision.gate });
+const scores = rows => rows.map(({ id, score, versusHold }) => ({ id, score, versusHold }));
+if (!isDeepStrictEqual(scores(scored), scores(decision.candidates)) ||
+    decision.selected?.id !== 'HOLD' || decision.selected.score !== '0' || decision.selected.versusHold !== '0') {
+  throw new Error('Robinhood candidate scores differ from the recorded inputs');
+}
 
 const clean = (value) => JSON.parse(JSON.stringify(value));
 const models = decision.models.votes.map(({ id, choice, confidence, executeProbability }) =>

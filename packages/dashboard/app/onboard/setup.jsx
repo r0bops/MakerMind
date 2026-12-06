@@ -18,15 +18,13 @@ const GOALS = [
   { id: 'balanced', title: 'Steady fee income', text: 'Room to act, with limits on size and concentration.' },
   { id: 'active', title: 'Maximise fees', text: 'Widest limits. The desk can move everything at once.' },
 ];
-// The testnet identities this demo desk runs under. They are real accounts and a real topic on Hedera testnet.
-// Colours match the desk.
 const AGENTS = [
-  { name: 'Analyst', color: '#5aa9ff', role: 'Reads the market. Proposes actions.', id: '0.0.11720934', kind: 'account' },
+  { name: 'Analyst', color: '#5aa9ff', role: 'Reads the market. Proposes actions.', field: 'analyst', kind: 'account' },
   { name: 'Quant', color: '#b08cff', role: 'Prices each action against holding.', id: null,
     why: 'The Quant is fixed code, not an AI model, so it has no account and signs nothing. Its identity is the fingerprint of its code: the same code and the same inputs always give the same scores, so anyone can re-run and check them.' },
-  { name: 'Risk Officer', color: '#ffb454', role: 'Enforces your rules. Can veto.', id: '0.0.11720937', kind: 'account' },
-  { name: 'Executor', color: '#4ade80', role: 'Moves funds, within your limits.', id: '0.0.11719995', kind: 'account' },
-  { name: 'Message record', color: '#f5f5f5', role: 'Public log of every decision.', id: '0.0.11720942', kind: 'topic' },
+  { name: 'Risk Officer', color: '#ffb454', role: 'Enforces your rules. Can veto.', field: 'risk', kind: 'account' },
+  { name: 'Executor', color: '#4ade80', role: 'Moves funds, within your limits.', field: 'executor', kind: 'account' },
+  { name: 'Message record', color: '#f5f5f5', role: 'Public log of every decision.', field: 'topic', kind: 'topic' },
 ];
 // Each limit, why it exists, and what moving it does.
 const LIMITS = [
@@ -61,8 +59,10 @@ function Num({ value, min, max, step, label, onCommit }) {
 
 const SOURCE = 'https://github.com/r0bops/MakerMind/blob/main/packages/decision/quant-scoring.mjs';
 
-export default function DeskSetup({ quantHash = null }) {
-  const [step, setStep] = useState(0);
+export default function DeskSetup({ quantHash = null, registrations, initialScope }) {
+  const [scope, setScope] = useState(initialScope);
+  const team = registrations?.find(row => row.owner + '/' + row.vault === scope);
+  const [step, setStep] = useState(initialScope ? STEPS.indexOf('Agents') : 0);
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [funding, setFunding] = useState(false);
@@ -130,6 +130,7 @@ export default function DeskSetup({ quantHash = null }) {
   };
   const setLimit = (key, value) => setGuardrail((current) => ({ ...current, label: 'Custom', [key]: value }));
   const toggleVenue = (id) => setPicked((current) => current.includes(id) ? (current.length > 1 ? current.filter((item) => item !== id) : current) : [...current, id]);
+  const teamLink = team && '/desk/live?' + new URLSearchParams({ owner: team.owner, vault: team.vault, asset });
   const deskName = name.trim() || 'My desk';
   // The desk signs on-chain actions with this wallet. The key is kept for this browser tab only, and it is a testnet key.
   const launch = () => { try { if (owner.current) window.sessionStorage.setItem('makermind.session.key', owner.current.privateKey); } catch { /* the desk will ask for the password */ }
@@ -245,10 +246,16 @@ export default function DeskSetup({ quantHash = null }) {
             <button type="button" key={id} className={approval.mode === id ? 'on' : ''} onClick={() => addRule(id === 'selected' ? 'Ask me before hedges' : id === 'auto' ? 'auto-approve' : 'ask me every time', { instant: true })}>{text}</button>)}</div>
         </>}
         {at === 'Agents' && <>
-          <h1>Your agents <Info>These are the Hedera testnet identities this demo desk runs under. Each agent signs its own messages, and every message is written to the topic. Your own agent accounts are created when you deploy the Scaffold HBAR template.</Info></h1>
-          <ul className="agents">{AGENTS.map((agent) => <li key={agent.name} style={{ '--tone': agent.color }}><i />
+          <h1>Your agents <Info>The public registration identifies the Analyst, Risk Officer and message topic for a Hedera testnet owner and vault.</Info></h1>
+          {registrations?.length > 0 && <label>Registered desk <select value={team ? scope : ''} onChange={event => setScope(event.target.value)}>
+            <option value="">New desk</option>{registrations.map(row => <option key={row.owner + '/' + row.vault} value={row.owner + '/' + row.vault}>Owner {row.owner} · Vault {row.vault}</option>)}
+          </select></label>}
+          <p role="status">{registrations === null ? 'Agent registry unavailable.' : team ? 'Registered on Hedera testnet.' : 'Agent setup pending.'}</p>
+          <ul className="agents">{AGENTS.map(agent => <li key={agent.name} style={{ '--tone': agent.color }}><i />
             <div><b>{agent.name}</b><span>{agent.role}</span></div>
-            {agent.id ? <a href={`https://hashscan.io/testnet/${agent.kind}/${agent.id}`} target="_blank" rel="noreferrer">{agent.id} ↗</a> : <em>{quantHash ? <a href={SOURCE} target="_blank" rel="noreferrer" title={`sha256 ${quantHash}`}>code {quantHash.slice(0, 10)}… ↗</a> : 'Fixed code'} <Info side="left">{agent.why}</Info></em>}</li>)}</ul>
+            {agent.field ? (team?.[agent.field] ? <a href={`https://hashscan.io/testnet/${agent.kind}/${team[agent.field]}`} target="_blank" rel="noreferrer">{team[agent.field]} ↗</a> : <em>{team && agent.field === 'executor' ? 'See vault configuration' : 'Pending'}</em>)
+              : <em>{quantHash ? <a href={SOURCE} target="_blank" rel="noreferrer" title={`sha256 ${quantHash}`}>code {quantHash.slice(0, 10)}… ↗</a> : 'Fixed code'} <Info side="left">{agent.why}</Info></em>}</li>)}</ul>
+          {teamLink && <a href={teamLink}>Open registered desk (read-only) →</a>}
         </>}
         {at === 'Review' && <>
           <h1>Review your desk</h1>
@@ -296,7 +303,7 @@ export default function DeskSetup({ quantHash = null }) {
         </>}
         <footer>
           {step > 0 && <button type="button" className="ghost" onClick={() => setStep(step - 1)}>Back</button>}
-          {at === 'Wallet' ? <button type="button" className="primary" disabled={!wallet || funding} onClick={launch}>Launch your desk</button>
+          {at === 'Review' && teamLink ? <a className="primary" href={teamLink}>Open registered desk (read-only) →</a> : at === 'Wallet' ? <button type="button" className="primary" disabled={!wallet || funding} onClick={launch}>Launch your desk</button>
             : <button type="button" className="primary" disabled={(at === 'Name' && !name.trim()) || (at === 'Venues' && !picked.length)} onClick={() => setStep(step + 1)}>Continue</button>}
         </footer>
       </section>

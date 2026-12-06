@@ -176,6 +176,36 @@ test('the funded desk total keeps live testnet values and excludes simulated bal
   await expect(page.getByTestId('funded-desk-costs')).toContainText('ETH');
   await expect(page.getByTestId('funded-desk-costs')).toContainText('HBAR');
   await expect(page.getByTestId('funded-desk-costs')).toContainText('time-aligned conversion');
+  await expect(page.getByTestId('funded-desk-after-costs')).toHaveCount(0);
+});
+
+test('the verified desk shows the reconciled net and labels the separate Sepolia quote', async ({ page }) => {
+  const ethereum = { status: 'live', source: 'rpc', asOf: { block: '12281513' }, network: { chainId: '11155111' }, position: { tokenId: '235356', feeTier: '0.05%', inRange: true },
+    valuation: { quote: 'Pool test USDC', status: 'reconciled', valueRaw: '200002', lifetimeFeesRaw: '0', afterPositionGasRaw: '-7388' } };
+  const desk = buildFundedDesk({ robinhood: position, saucerswap, ethereum });
+  desk.total.net = { afterGasRaw: '-96592', afterTrackedCostsRaw: '-96594', scope: 'Tracked position receipts and signal payments.' };
+  await mockDesk(page, position, saucerswap, desk);
+  await page.goto('/desk?asset=nvda');
+  await openDesk(page);
+  await expect(page.getByTestId('funded-desk-after-costs')).toContainText('-0.096594 USD stable');
+  const venue = page.getByTestId('desk-venue-ethereum');
+  await expect(venue).toContainText('In range');
+  await expect(venue).toContainText('0.200002 Pool test USDC');
+  await expect(venue).toContainText('Lifetime fees 0.000000 Pool test USDC');
+});
+
+test('confirmed empty venues offer a labelled replay and an RPC failure does not', async ({ page }) => {
+  const r = { ...position, status: 'empty' }, s = { ...saucerswap, status: 'empty' };
+  await mockDesk(page, r, s);
+  await page.goto('/desk?asset=nvda');
+  await openDesk(page);
+  const link = page.getByRole('link', { name: 'Explore the simulated depeg replay' });
+  await expect(link).toHaveAttribute('href', '/desk?mode=depeg');
+  await mockDesk(page, r, { ...s, status: 'unavailable' });
+  await page.reload();
+  await openDesk(page);
+  await expect(page.getByTestId('funded-desk-status')).toHaveText('partial');
+  await expect(link).toHaveCount(0);
 });
 
 test('an unavailable SaucerSwap read is not rendered as a fresh zero', async ({ page }) => {

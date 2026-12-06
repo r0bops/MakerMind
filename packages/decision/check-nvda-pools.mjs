@@ -1,11 +1,13 @@
 // Read-only SaucerSwap V2 discovery for the proposed mainnet NVDA pool.
 import assert from 'node:assert/strict';
 import { Interface, ZeroAddress } from 'ethers';
+import { readPoolSwaps } from './saucerswap-pool-swaps.mjs';
 import { hederaAddress } from './hedera-market.mjs';
 
 const mirror = 'https://mainnet-public.mirrornode.hedera.com/api/v1';
 const relay = 'https://mainnet.hashio.io/api';
 const factory = '0.0.3946833';
+const router = hederaAddress('0.0.3949434');
 const nvda = '0.0.10839711';
 const tokenIds = [nvda, '0.0.456858', '0.0.1456986'];
 const pool = new Interface(['function factory() view returns (address)', 'function token0() view returns (address)',
@@ -41,6 +43,7 @@ assert.equal(knownPool.deleted, false);
 assert.equal(factoryContract.contract_id, factory);
 assert.equal(factoryContract.deleted, false);
 const address = hederaAddress(factory);
+assert.equal((await read(router, pool, 'factory')).toLowerCase(), address.toLowerCase());
 assert.equal((await read(knownPool.evm_address, pool, 'factory')).toLowerCase(), address.toLowerCase());
 const fees = [...new Set([100, 500, 1500, 2500, 3000, 10000, ...listed.map(row => row.fee)])].sort((a, b) => a - b);
 const tiers = (await Promise.all(fees.map(async fee => ({ fee, spacing: Number(await read(address, factoryAbi, 'feeAmountTickSpacing', [fee])) })))).filter(tier => tier.spacing > 0);
@@ -60,10 +63,12 @@ for (const token of tokens.slice(1)) {
     assert.equal(factoryAddress.toLowerCase(), address.toLowerCase());
     assert.deepEqual([token0, token1].map(id => id.toLowerCase()).sort(), [a, b].map(id => id.toLowerCase()).sort());
     assert.equal(Number(tier), fee);
-    return { fee, spacing, pool: found, liquidity: String(liquidity) };
+    return { fee, spacing, pool: found, liquidity: String(liquidity),
+      activity: await readPoolSwaps(rpc, found, router, block.number) };
   }));
   pairs.push({ quote: token.token_id, symbol: token.symbol, quotes });
 }
+assert.equal((await rpc('eth_getBlockByNumber', [block.number, false])).hash, block.hash, 'Observation block changed');
 console.log(JSON.stringify({ network: 'hedera:mainnet', chainId: 295, factory,
   block: String(BigInt(block.number)), hash: block.hash, at: new Date(Number(BigInt(block.timestamp)) * 1000).toISOString(),
   sourcePool: knownPool.contract_id, base: nvda, tokenMetadata: tokens.map(({ token_id, symbol, decimals }) => ({ id: token_id, symbol, decimals })),

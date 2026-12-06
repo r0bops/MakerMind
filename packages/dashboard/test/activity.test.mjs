@@ -123,7 +123,7 @@ test('verified signal payments join the bound decision once and preserve legacy 
     query: async path => {
       const id = path.split('/')[1];
       assert.ok(transactions.includes(id));
-      return { transactions: [{ transaction_id: id, name: 'CRYPTOTRANSFER', result: 'SUCCESS',
+      return { transactions: [{ transaction_id: id, name: 'CRYPTOTRANSFER', result: 'SUCCESS', nonce: 0, scheduled: false,
         consensus_timestamp: '1796346857.584932617', charged_tx_fee: 177000, transfers: [
           { account: '0.0.11720934', amount: -2500000 }, { account: '0.0.11720073', amount: 2500000 },
         ] }] };

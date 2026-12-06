@@ -93,6 +93,7 @@ export function deskProposalPayload(decision) {
   const binding = deskActionBinding(decision);
   return {
     type: 'PROPOSAL', decisionId: decision.id, action: binding, status: 'PROPOSED',
+    ...(decision.paidSignal ? { payment: decision.paidSignal.transaction } : {}),
     candidate: decision.candidate.id, calldataHash: sha256(decision.candidate.calldata.toLowerCase()),
     nonce: decision.terms.nonce,
     quant: { version: decision.quant.version, sha256: decision.quant.sha256, commit: decision.quant.commit },
@@ -130,11 +131,16 @@ export function assertPreparedBoundary(prepared, { now = Math.floor(Date.now() /
     prepared.verdictTemplate].filter(Boolean);
   assert(messages.length > 0, 'A prepared proposal or verdict payload is required');
   for (const message of messages) {
+    if (message.type === 'PROPOSAL') assert(message.payment === prepared.decision.paidSignal?.transaction, 'The proposal payment differs from the decision');
+    if (prepared.decision.paidSignal) {
+      assert(now < prepared.decision.paidSignal.expiresAt, 'The paid window expired');
+      assert(message.status !== 'APPROVE', 'A paid mapped benchmark cannot authorize execution');
+    }
     assert(message?.decisionId === prepared.decision.id, 'The payload names a different decision');
     assert(message?.action === prepared.action, 'The payload is bound to a different action');
     assert(message?.expiresAt === prepared.decision.expiresAt, 'The payload expiry differs from the decision');
     assert(String(message?.nonce) === String(prepared.decision.terms.nonce), 'The payload nonce differs from the decision');
-    assert(message?.quant?.sha256 === prepared.decision.quant.sha256 &&
+    assert(message?.quant?.version === prepared.decision.quant.version && message?.quant?.sha256 === prepared.decision.quant.sha256 &&
       message?.quant?.commit === prepared.decision.quant.commit, 'The payload Quant fingerprint differs');
     assert(message?.evidenceDigest === prepared.decision.snapshotDigest, 'The payload evidence digest differs');
     assert(message?.candidate === prepared.decision.candidate.id, 'The payload names a different candidate');
@@ -143,12 +149,19 @@ export function assertPreparedBoundary(prepared, { now = Math.floor(Date.now() /
   return true;
 }
 
+export function deskMessageMatches(record, expected) {
+  if (!record || !expected) return false;
+  const { actor, sequence, ...payload } = record;
+  return canonical(payload) === canonical(expected);
+}
+
 const hcsEnvelope = (payload, operatorId) =>
   canonical({ p: 'hcs-10', op: 'message', operator_id: operatorId, data: canonical(payload) });
 
 export function reviewedDeskVerdict(decision, sequence, review) {
   const payload = deskVerdictPayload(decision, sequence, review);
   payload.reviewer = review.model.model;
+  if (review.status === 'APPROVE') payload.reviewDigest = sha256(JSON.parse(JSON.stringify(review)));
   const operator = `${decision.coordination.riskInbound}@${decision.coordination.risk}`;
   if (Buffer.byteLength(hcsEnvelope(payload, operator)) > 1024) {
     payload.reason = /^[A-Z][A-Z0-9_]{0,63}(?=[;:]|$)/.exec(review.reason)?.[0] ?? `RISK_${review.status}`;

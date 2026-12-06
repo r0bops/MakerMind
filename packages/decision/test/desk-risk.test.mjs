@@ -149,3 +149,17 @@ test('the executor live gate rejects a missing, vetoed, mismatched or expired HC
   assert.throws(() => assertLiveRisk({ decision: { ...decision, risk: { ...persisted, expiresAt: now - 1 } },
     live, now }), /expired/);
 });
+
+
+test('the funded executor requires a signed review digest and checks it again against the stored approval', () => {
+  const quant = { ...decision.quant, version: 'quant-scoring-v2' };
+  const draft = { ...decision, quant };
+  const signedProposal = { ...proposal, quant };
+  const reviewed = { ...verdict, quant, reviewer: 'gemini-decision-1', reviewDigest: 'e'.repeat(64) };
+  const verify = message => checkDeskVerdict({ decision: draft, proposal: signedProposal, verdict: message, now });
+  assert.equal(verify(reviewed).reviewDigest, reviewed.reviewDigest);
+  assert.throws(() => verify({ ...reviewed, reviewDigest: undefined }), /review digest/);
+  assert.throws(() => verify({ ...reviewed, reviewer: '' }), /review digest/);
+  const risk = storedRisk({ reviewDigest: reviewed.reviewDigest, reviewer: reviewed.reviewer });
+  assert.throws(() => assertLiveRisk({ decision: { ...draft, risk }, live: { ...risk, reviewDigest: 'f'.repeat(64) }, now }), /review digest/);
+});

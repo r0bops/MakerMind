@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
-import { AccountUpdateTransaction, Client, Hbar, PrivateKey, TopicCreateTransaction, TopicMessageSubmitTransaction,
-  TransactionReceiptQuery } from '@hiero-ledger/sdk';
+import { AccountUpdateTransaction, Client, Hbar, PrivateKey, TopicCreateTransaction, TopicMessageSubmitTransaction } from '@hiero-ledger/sdk';
 import { decodeBase58, encodeBase58, toBeArray } from 'ethers';
 import { readAgentMessage, topicMessages, verifyConnection } from './coordination.mjs';
+import { readProvisionedRoleKey } from './desk-agent-connection.mjs';
+import { sendProvisionTransaction as send } from './testnet-provision-transaction.mjs';
 import { canonical, verifyTrail } from './trail.mjs';
 
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1';
@@ -99,21 +100,6 @@ async function verify(uaid, report) {
   return { account: resolved.account, uaid, did: resolved.did, profileTopic, profile, decision };
 }
 
-async function send(client, journalPath, transaction) {
-  transaction.freezeWith(client);
-  let txId = transaction.transactionId.toString();
-  let fresh = false;
-  try {
-    writeFileSync(journalPath, txId, { flag: 'wx', mode: 0o600, flush: true });
-    fresh = true;
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    txId = readFileSync(journalPath, 'utf8');
-  }
-  if (fresh) await transaction.execute(client);
-  return new TransactionReceiptQuery().setTransactionId(txId).execute(client);
-}
-
 async function publish(path, report) {
   const accountId = report.context.signer;
   const key = PrivateKey.fromStringECDSA(process.env.MAKERMIND_EXECUTOR_KEY ?? '');
@@ -185,12 +171,11 @@ export async function verifyAgent(uaid, registered) {
     connectionTopic: connection.topic, signedMessages: signed };
 }
 
-async function publishAgent(role, path) {
+async function publishAgent(role, path, connection = agentConnection(), roleKey) {
   const agent = AGENT_ROLES[role];
   if (!agent) throw new Error('Choose the analyst or the risk agent');
-  const connection = agentConnection();
   const accountId = connection[role];
-  const key = PrivateKey.fromStringECDSA(process.env[agent.key] ?? '');
+  const key = roleKey ?? PrivateKey.fromStringECDSA(process.env[agent.key] ?? '');
   const rawKey = key.publicKey.toStringRaw();
   const uaid = agentUaid(accountId, rawKey);
   const account = await mirror(`accounts/${accountId}`);
@@ -219,6 +204,37 @@ async function publishAgent(role, path) {
   } finally {
     client.close();
   }
+}
+
+// Check both registered actors before charging either one. Completed profiles
+// can be read again from a public connection manifest without the role keys.
+export async function provisionDeskProfiles(prefix, manifest, {
+  checkConnection = verifyConnection, accountRead = mirror, verify = verifyAgent, publish = publishAgent,
+} = {}) {
+  const { coordination } = manifest;
+  await checkConnection(coordination);
+  const roles = Object.keys(AGENT_ROLES);
+  const agents = await Promise.all(roles.map(async role => {
+    const id = coordination[role];
+    const account = await accountRead('accounts/' + id);
+    if (account?.account !== id || account.deleted !== false || account.key?._type !== 'ECDSA_SECP256K1') {
+      throw new Error('Missing active testnet account for the ' + role);
+    }
+    const uaid = agentUaid(id, account.key.key);
+    if (account.memo) {
+      if (!PROFILE_MEMO.test(account.memo)) throw new Error('Preserving the existing ' + role + ' account memo');
+      return { role, verified: await verify(uaid, coordination) };
+    }
+    const key = readProvisionedRoleKey(prefix, role);
+    if (key.publicKey.toStringRaw() !== account.key.key) throw new Error('Provisioning key differs from the registered ' + role);
+    return { role, key };
+  }));
+  const profiles = {};
+  for (const { role, verified, key } of agents) {
+    const result = verified ?? await publish(role, prefix + '.profile', coordination, key);
+    profiles[role] = { account: result.account, uaid: result.uaid, profileTopic: result.profileTopic };
+  }
+  return { network: manifest.network, owner: manifest.owner, vault: manifest.vault, connectionTopic: coordination.topic, profiles };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

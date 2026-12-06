@@ -73,3 +73,28 @@ export function sdkLiquidityCalldata({ chainId, key, decimals, action, tokenId, 
   } else throw new Error('Unsupported liquidity action');
   return V4PositionManager.encodeModifyLiquidities(planner.finalize(), String(deadline));
 }
+
+export function sdkV3AddLiquidity(market, { caps, tickLower, tickUpper, slippageBps, deadline, owner, tokenId }) {
+  const { Pool, Position, NonfungiblePositionManager } = sdk3();
+  const { Percent } = load('@uniswap/sdk-core');
+  const currencies = market.tokens.map((address,i) => token(market.chainId, address, market.decimals[i]));
+  const pool = new Pool(...currencies, market.fee, market.sqrtPriceX96, market.liquidity, market.currentTick);
+  const position = Position.fromAmounts({pool, tickLower, tickUpper, amount0: String(caps[0]), amount1: String(caps[1]), useFullPrecision: false});
+  const slippageTolerance = new Percent(slippageBps,10000);
+  const amounts = position.mintAmounts, floors = position.mintAmountsWithSlippage(slippageTolerance);
+  const desired = [native(amounts.amount0),native(amounts.amount1)], minimum = [native(floors.amount0),native(floors.amount1)];
+  if (!desired.every((n,i) => n <= caps[i] && minimum[i] > 0n && minimum[i] <= n)) throw new Error('Mint exceeds caps or loses two-sided slippage protection');
+  const target = tokenId ? { tokenId } : { recipient: owner };
+  const {calldata} = NonfungiblePositionManager.addCallParameters(position,{...target,deadline,slippageTolerance});
+  return {calldata, desired, minimum};
+}
+
+// SaucerSwap uses a 1500 fee tier. Use tick math directly with its onchain spacing.
+export function sdkV3DepositAmounts({sqrtPriceX96}, {tickLower, tickUpper, caps}) {
+  const {maxLiquidityForAmounts, TickMath} = sdk3();
+  const liquidity = native(maxLiquidityForAmounts(big(sqrtPriceX96), TickMath.getSqrtRatioAtTick(tickLower),
+    TickMath.getSqrtRatioAtTick(tickUpper), String(caps[0]), String(caps[1]), false));
+  const {amount0,amount1} = sdkPositionAmounts(liquidity,sqrtPriceX96,tickLower,tickUpper,{roundUp:true});
+  if (!liquidity || amount0>caps[0] || amount1>caps[1]) throw new Error('Insufficient two-sided range inventory');
+  return [amount0,amount1];
+}

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Interface } from 'ethers';
+import { readRobinhoodNftCustody, robinhoodPool } from '../uniswap-v4-position.mjs';
 import {
   Q128, ROBINHOOD_OPENING, ROBINHOOD_POSITION, buildRobinhoodSnapshot, computeFees,
   decodePositionInfo, decodeSlot0, feeGrowthInside, formatRaw, positionAmountsAt, positionKeyFor,
@@ -238,4 +240,28 @@ test('decimal formatting keeps 18-decimal precision without floating point', () 
   assert.equal(formatRaw(15999999998131n, 18), '0.000015999999998131');
   assert.equal(formatRaw(2339n, 6), '0.002339');
   assert.equal(formatRaw(9897400000000n, 18, { trim: false }), '0.000009897400000000');
+});
+
+test('the historical NFT reports its own wallet and block independently of the funded LP', async () => {
+  const abi = new Interface(['function ownerOf(uint256) view returns(address)', 'function getPositionLiquidity(uint256) view returns(uint128)']);
+  const head = { number: '0x12', hash: '0x' + '1'.repeat(64), timestamp: '0x123' };
+  const owner = '0x' + '2'.repeat(40);
+  const rpc = async (method, params) => {
+    if (method === 'eth_chainId') return '0xb626';
+    if (method === 'eth_getBlockByNumber') return head;
+    assert.equal(method, 'eth_call');
+    const [{ to, data }, block] = params;
+    assert.equal(to, robinhoodPool.manager);
+    assert.equal(block, head.number);
+    const parsed = abi.parseTransaction({ data });
+    assert.equal(parsed.args[0], 1102981n);
+    return abi.encodeFunctionResult(parsed.name, [parsed.name === 'ownerOf' ? owner : 42n]);
+  };
+  const report = await readRobinhoodNftCustody(1102981n, rpc);
+  assert.equal(report.owner, owner);
+  assert.equal(report.liquidity, '42');
+  assert.equal(report.observedAt, new Date(291000).toISOString());
+  await assert.rejects(readRobinhoodNftCustody(1102981n, (m, p) => m === 'eth_chainId' ? '0x1237' : rpc(m, p)), /testnet block/);
+  await assert.rejects(readRobinhoodNftCustody(1102981n, (m, p) => m === 'eth_getBlockByNumber' && p[0] === head.number
+    ? { ...head, hash: '0x' + '3'.repeat(64) } : rpc(m,p)), /block changed/);
 });

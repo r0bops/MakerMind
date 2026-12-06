@@ -1,4 +1,5 @@
-import { Interface, ZeroAddress } from 'ethers';
+import { ZeroAddress } from 'ethers';
+import { positionManager, poolInterface, valueV3Lifecycle } from './uniswap-v3-lifecycle.mjs';
 import { formatRaw } from './uniswap-math.mjs';
 
 import { sdkV3Position } from './uniswap-sdk.mjs';
@@ -17,17 +18,6 @@ const evidence = {
   nft: `https://app.uniswap.org/positions/v3/ethereum_sepolia/${tokenId}`,
   pool: `https://app.uniswap.org/explore/pools/ethereum_sepolia/${pool}`,
 };
-
-const positionManager = new Interface([
-  'function ownerOf(uint256 tokenId) view returns (address)',
-  'function positions(uint256 tokenId) view returns (uint96 nonce,address operator,address token0,address token1,uint24 fee,int24 tickLower,int24 tickUpper,uint128 liquidity,uint256 feeGrowth0,uint256 feeGrowth1,uint128 owed0,uint128 owed1)',
-  'event Transfer(address indexed from,address indexed to,uint256 indexed tokenId)',
-]);
-const poolInterface = new Interface([
-  'function liquidity() view returns (uint128)',
-  'function slot0() view returns (uint160 sqrtPriceX96,int24 tick,uint16,uint16,uint16,uint8,bool)',
-  'event Mint(address sender,address indexed owner,int24 indexed tickLower,int24 indexed tickUpper,uint128 amount,uint256 amount0,uint256 amount1)',
-]);
 
 async function sepoliaRpc(method, params) {
   const endpoint = process.env.MAKERMIND_SEPOLIA_RPC_URL || 'https://ethereum-sepolia-rpc.publicnode.com';
@@ -76,8 +66,8 @@ export async function readSepoliaPosition({ rpc = sepoliaRpc } = {}) {
   ]);
   if (mintBlock?.hash !== receipt.blockHash) throw new Error('The Sepolia mint block is no longer canonical.');
   const snapshot = {
-    network, evidence,
-    asOf: { block: BigInt(head.number).toString(), timestamp: new Date(Number(BigInt(head.timestamp)) * 1000).toISOString() },
+    network, evidence, source: 'rpc', simulated: false,
+    asOf: { block: BigInt(head.number).toString(), hash: head.hash, timestamp: new Date(Number(BigInt(head.timestamp)) * 1000).toISOString() },
     mint: { finalized: finalized?.number != null && BigInt(finalized.number) >= BigInt(receipt.blockNumber) },
   };
   if (observedOwner.toLowerCase() !== owner) {
@@ -89,8 +79,12 @@ export async function readSepoliaPosition({ rpc = sepoliaRpc } = {}) {
   const { liquidity } = position;
   const { amount0, amount1, inRange } = sdkV3Position({ chainId, currencies: [[testUsdc, 6], [weth, 18]],
     fee, sqrtPrice, currentTick: Number(tick), poolLiquidity, liquidity, tickLower: Number(position.tickLower), tickUpper: Number(position.tickUpper) });
+  const valuation = await valueV3Lifecycle({ rpc, head, receipt, position, amount0, amount1, sqrtPrice,
+    market: { manager, pool, owner, tokenId, mint, fee, token0: testUsdc, token1: weth, quoteLabel: 'Pool test USDC' } });
+  const pinned = await rpc('eth_getBlockByNumber', [head.number, false]);
+  if (pinned?.hash !== head.hash) throw new Error('The Sepolia observation block changed during valuation');
   return {
-    ...snapshot, status: liquidity > 0n ? 'live' : 'empty',
+    ...snapshot, valuation, status: liquidity > 0n ? 'live' : 'empty',
     position: { tokenId: tokenId.toString(), feeTier: '0.05%', inRange, liquidity: liquidity.toString() },
     amounts: [
       { label: 'Pool test USDC', address: testUsdc, formatted: formatRaw(amount0, 6) },
@@ -109,7 +103,7 @@ export async function readSepoliaPositionCached() {
     return snapshot;
   }).catch(() => {
     if (cache.snapshot?.status === 'live') {
-      return { ...cache.snapshot, status: 'cached', reason: 'Sepolia RPC refresh failed. Balances are from the block shown.' };
+      return { ...cache.snapshot, source: 'cache', status: 'cached', reason: 'Sepolia RPC refresh failed. Balances are from the block shown.' };
     }
     return { network, evidence, status: 'unavailable', reason: 'The Sepolia position could not be read.' };
   }).finally(() => { cache.pending = null; });

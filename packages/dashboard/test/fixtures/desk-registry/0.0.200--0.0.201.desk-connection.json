@@ -1,0 +1,15 @@
+{
+  "network": "hedera:testnet",
+  "owner": "0.0.200",
+  "vault": "0.0.201",
+  "executor": "0.0.207",
+  "coordination": {
+    "analyst": "0.0.202",
+    "risk": "0.0.203",
+    "topic": "0.0.204",
+    "analystInbound": "0.0.205",
+    "riskInbound": "0.0.206",
+    "requestSequence": 1,
+    "confirmedSequence": 2
+  }
+}

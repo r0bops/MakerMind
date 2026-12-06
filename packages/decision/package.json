@@ -9,10 +9,10 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "test:budget": "node --test test/exposure-budget.integration.mjs test/signal-budget.integration.mjs test/bridge-exposure.integration.mjs test/saucerswap-post-only.integration.mjs",
+    "test:budget": "node --test test/mainnet-settlement.integration.mjs test/exposure-budget.integration.mjs test/signal-budget.integration.mjs test/bridge-exposure.integration.mjs test/saucerswap-post-only.integration.mjs",
     "test:worker": "node --test test/worker-activity.integration.mjs",
     "test:decisions": "node --test test/desk-decisions.integration.mjs test/desk-snapshot.integration.mjs test/desk-evaluations.integration.mjs",
-    "test:position": "node --test test/robinhood-position.test.mjs test/saucerswap-position.test.mjs test/funded-desk.test.mjs",
+    "test:position": "node --test test/ethereum-position.test.mjs test/robinhood-position.test.mjs test/saucerswap-position.test.mjs test/sepolia-position.test.mjs test/funded-desk.test.mjs",
     "verify:scoring": "node verify-scoring.mjs",
     "verify:hedera-scores": "node verify-hedera-scores.mjs",
     "rwa:report": "node reproduce-rwa-reference.mjs",

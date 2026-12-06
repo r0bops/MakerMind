@@ -65,9 +65,17 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
       review: async () => ({ status: auto ? 'APPROVE' : verdict, reason, model: { model: 'test-reviewer' } }),
       create: async plan => {
         const { decision } = prepareDeskDecision(plan);
-        return db.create({ ...plan, ...decision, market: config, expiresAt: decision.expiresAt,
+        const input = { ...plan, ...decision, market: config, expiresAt: decision.expiresAt,
           risk: checkDeskVerdict({ decision, ...records }), mandate: { active: true, autoReduce: true, authorization: plan.authorization,
-            maxReductionBps: 5000, expiry: snapshot.expiresAt, positionLiquidity: snapshot.custody.liquidity } }, { verifiedOperator: true });
+            maxReductionBps: 5000, expiry: snapshot.expiresAt, positionLiquidity: snapshot.custody.liquidity } };
+        if (verdict === 'APPROVE') {
+          await assert.rejects(db.create({ ...input, scoreInput: { ...plan.scoreInput, retained0: '0' } },
+            { verifiedOperator: true }), /scoring inputs differ/);
+          await assert.rejects(db.create({ ...input, candidate: { ...decision.candidate, score: '0' } },
+            { verifiedOperator: true }), /does not reproduce/);
+          assert.equal(await db.read({ owner: decision.owner, id: decision.id }), null);
+        }
+        return db.create(input, { verifiedOperator: true });
       },
       execute: async (mode, id, owner) => {
         calls.push(mode);
@@ -116,7 +124,27 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
       return;
     }
     // Every tick reopens persisted work, as after a worker restart.
-    for (let step = 0; step < 4; step++) await workOnce(db, api);
+    await workOnce(db, api);
+    if (verdict === 'APPROVE') {
+      const original = records.proposal;
+      records.proposal = { ...original, calldataHash: 'f'.repeat(64) };
+      await workOnce(db, api);
+      assert.equal((await read()).risk, undefined);
+      records.proposal = { ...original, payment: 'unexpected' };
+      await workOnce(db, api);
+      assert.equal((await read()).risk, undefined);
+      records.proposal = original;
+    }
+    await workOnce(db, api);
+    await workOnce(db, api);
+    if (verdict === 'APPROVE') {
+      const original = records.verdict;
+      records.verdict = { ...original, reviewer: 'different-model' };
+      await workOnce(db, api);
+      assert.equal((await read()).phase, 'publishing');
+      records.verdict = original;
+    }
+    await workOnce(db, api);
     const observed = await read();
     assert.equal(observed.decisionId, id);
     assert.deepEqual(calls, ['analyst', 'risk']);

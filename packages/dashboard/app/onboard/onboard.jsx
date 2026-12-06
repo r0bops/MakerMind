@@ -63,8 +63,8 @@ function launchSimulation(config) {
 }
 
 // The seven-step desk setup is the default. The Scaffold HBAR template keeps its own walkthrough with the team's demo wallet.
-export default function Onboard({ providedWallet = null, quantHash = null, quantCommit = null }) {
-  if (!providedWallet) return <DeskSetup quantHash={quantHash} />;
+export default function Onboard({ registrations, initialScope, providedWallet = null, quantHash = null, quantCommit = null }) {
+  if (!providedWallet) return <DeskSetup registrations={registrations} initialScope={initialScope} quantHash={quantHash} />;
   return <main className={`onboard ${fonts}`}>
     <header><Logo size={22} /><PoweredByHedera /></header>
     <TemplateWalkthrough providedWallet={providedWallet} quantHash={quantHash} quantCommit={quantCommit} />

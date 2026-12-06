@@ -11,10 +11,10 @@
 // the model answer, and cannot be overridden by an affirmative model vote.
 import { hasPositiveReductionScore } from './desk-risk.mjs';
 import { isExecutableReferenceKind } from './hedera-market.mjs';
-import { deskProposalPayload } from './desk-preparation.mjs';
+import { deskProposalPayload, reviewedDeskVerdict } from './desk-preparation.mjs';
 import { inspectDecisionFreshness } from './desk-freshness.mjs';
 import { MODEL_PROMPT_VERSION, SYSTEM_ONE_ENDPOINT, loadOpenCodeKey } from './decision-models.mjs';
-import { sha256 } from './trail.mjs';
+import { canonical, sha256 } from './trail.mjs';
 
 export const RISK_OFFICER_MODEL = Object.freeze({
   id: 'risk-officer-gemini',
@@ -61,6 +61,7 @@ export function deskRiskState({ decision, proposal } = {}) {
   return {
     schemaVersion: 1,
     kind: 'desk-reduction',
+    ...(decision.paidSignal ? { paidSignal: decision.paidSignal } : {}),
     promptVersion: RISK_PROMPT_VERSION,
     decisionId: decision.id,
     network: decision.network,
@@ -253,12 +254,15 @@ export function deterministicDeskChecks({ decision, proposal, now = Math.floor(D
   const proposalMatches = Boolean(proposal && expected &&
     proposal.decisionId === decision.id && proposal.candidate === decision.candidate?.id &&
     same(proposal.calldataHash, expected.calldataHash) && same(proposal.nonce, expected.nonce) &&
+    proposal.payment === expected.payment && proposal.quant?.version === expected.quant.version &&
     proposal.quant?.sha256 === expected.quant.sha256 && proposal.quant?.commit === expected.quant.commit && proposal.evidenceDigest === decision.snapshotDigest &&
     String(proposal.expiresAt) === String(decision.expiresAt) && proposal.action === expected.action);
   const reference = decision?.snapshot?.reference;
   return [
     { id: 'decision-current', pass: freshness.current, observed: freshness.current ? 'READY' : `${freshness.reason}: ${freshness.detail}` },
     { id: 'proposal-bound', pass: proposalMatches, observed: proposalMatches ? 'exact decision' : 'proposal differs from the decision' },
+    ...(decision.paidSignal ? [{ id: 'paid-window', pass: false,
+      observed: `Mapped benchmark: ${decision.paidSignal.withSignal}, worst gap ${decision.paidSignal.worstDivergenceBps} bps` }] : []),
     { id: 'positive-reduction-score', pass: hasPositiveReductionScore(decision, now),
       observed: `eligible ${decision.candidate?.eligible === true}, versus holding ${decision.candidate?.score ?? 'missing'}` },
     { id: 'reference-timestamp', pass: reference?.observationKind === 'provider-timestamp',
@@ -275,6 +279,29 @@ function hardFailure(checks) {
   return { status: 'VETO', reason: `DETERMINISTIC_${fatal.id.toUpperCase().replaceAll('-', '_')}: ${fatal.observed}` };
 }
 
+// Recheck the independently indexed proposal, response and policy at the signing boundary.
+export function assertReviewedApproval(prepared, proposal, now = Math.floor(Date.now() / 1000)) {
+  const { decision, verdict, riskReview: review } = prepared;
+  assert(review?.status === 'APPROVE' && review.model?.provider === 'opencode-go' &&
+    review.promptVersion === RISK_PROMPT_VERSION, 'The Risk Officer signing an approval requires a successful model review');
+  assert(proposal?.actor === decision.coordination.analyst && proposal.sequence === verdict.proposalSequence,
+    'The approval must answer the indexed Analyst proposal');
+  const state = deskRiskState({ decision, proposal });
+  const questions = riskOfficerQuestions(state);
+  const expectedInput = sha256({ model: review.model.model, promptVersion: RISK_PROMPT_VERSION, state: canonical(state), questions });
+  assert(review.stateDigest === sha256(state) && review.model.inputDigest === expectedInput,
+    'The Risk Officer reviewed different inputs or a different proposal sequence');
+  const values = [review.model.evidenceMatch, review.model.executionSafe, review.model.policyBreach];
+  assert(review.model.verdict === 'APPROVE' && values.every(n => Number.isFinite(n) && n >= 0 && n <= 1),
+    'The affirmative model response is missing or malformed');
+  const result = deriveRiskVerdict({ state, answer: review.model });
+  assert(result.status === 'APPROVE' && result.reason === review.reason, 'The model answers do not support the approval');
+  const blocked = hardFailure(deterministicDeskChecks({ decision, proposal, now }));
+  assert(!blocked, blocked?.reason);
+  const expectedVerdict = reviewedDeskVerdict(decision, proposal.sequence, review);
+  assert(canonical(expectedVerdict) === canonical(verdict), 'The HCS verdict differs from the reviewed approval');
+}
+
 export async function reviewDeskProposal({ decision, proposal, model = RISK_OFFICER_MODEL, apiKey,
   fetchImpl, endpoint, timeoutMs, now = Math.floor(Date.now() / 1000) } = {}) {
   const state = deskRiskState({ decision, proposal });
@@ -283,7 +310,7 @@ export async function reviewDeskProposal({ decision, proposal, model = RISK_OFFI
   let answer;
   let failure = null;
   try {
-    answer = await queryRiskOfficer({ state: JSON.stringify(state), questions, model, apiKey: apiKey ?? loadOpenCodeKey(),
+    answer = await queryRiskOfficer({ state: canonical(state), questions, model, apiKey: apiKey ?? loadOpenCodeKey(),
       fetchImpl, endpoint, timeoutMs });
   } catch (error) {
     failure = error.message;

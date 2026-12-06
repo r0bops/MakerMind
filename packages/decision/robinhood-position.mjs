@@ -2,7 +2,7 @@
 // USDG / TSLA pool. Everything here is a public read. The opening facts are pinned to the
 // finalized mint, and each observation is pinned to one block so amounts, fees and values
 // describe the same state.
-import { historicalGasCost } from './funded-gas.mjs';
+import { historicalGasCost, positionSwapCosts, receiptSwapCount } from './funded-gas.mjs';
 import { AbiCoder, Interface, getAddress, keccak256, solidityPacked, toBeHex } from 'ethers';
 import { sdkPositionFees } from './uniswap-sdk.mjs';
 import { decodeSlot0, robinhoodPool, robinhoodTestnetRpc } from './uniswap-v4-position.mjs';
@@ -163,6 +163,7 @@ function gasCosts(gas) {
   const missing = gas.missing ?? [];
   return {
     status: gas.status ?? (missing.length ? 'partial' : 'complete'),
+    swaps: gas.swaps ?? null,
     native: { wei: String(gas.wei), eth: formatRaw(gas.wei, 18, { trim: false }) },
     transactions: successful.map((item) => ({ ...item,
       gasUsed: String(item.gasUsed), effectiveGasPrice: String(item.effectiveGasPrice), feeWei: String(item.feeWei) })),
@@ -374,14 +375,14 @@ async function readToken(rpc, address, method, args, blockTag, fallback) {
   }
 }
 
-async function readGas(rpc, transactions) {
+export async function readRobinhoodGas(rpc, transactions) {
   const receipts = await Promise.all(transactions.map(async (item) => {
     try {
       const receipt = await rpc('eth_getTransactionReceipt', [item.hash]);
-      if (!receipt || receipt.status !== '0x1') return { item, missing: true };
+      if (receipt?.transactionHash?.toLowerCase() !== item.hash.toLowerCase() || receipt.status !== '0x1') return { item, missing: true };
       const gasUsed = BigInt(receipt.gasUsed);
       const effectiveGasPrice = BigInt(receipt.effectiveGasPrice ?? receipt.gasPrice);
-      return { item, gasUsed, effectiveGasPrice, feeWei: gasUsed * effectiveGasPrice };
+      return { item, gasUsed, effectiveGasPrice, feeWei: gasUsed * effectiveGasPrice, swapCount: receiptSwapCount(item.hash, receipt) };
     } catch {
       return { item, missing: true };
     }
@@ -389,6 +390,7 @@ async function readGas(rpc, transactions) {
   const found = receipts.filter((receipt) => !receipt.missing);
   return {
     status: found.length === receipts.length ? 'complete' : found.length ? 'partial' : 'unavailable',
+    swaps: positionSwapCosts(receipts.map(row => ({ hash: row.item.hash, swapCount: row.swapCount }))),
     wei: sum(found.map((receipt) => receipt.feeWei)),
     transactions: found.map(({ item, gasUsed, effectiveGasPrice, feeWei }) => ({ hash: item.hash, label: item.label,
       gasUsed, effectiveGasPrice, feeWei, status: 'settled' })),
@@ -451,7 +453,7 @@ export async function readRobinhoodPosition({ rpc = robinhoodTestnetRpc, blockTa
     readToken(rpc, expectedKey[1], 'balanceOf', [owner[0]], pinned, null),
   ]);
   const wallet = usdgBalance == null || tslaBalance == null ? null : { usdgRaw: BigInt(usdgBalance), tslaRaw: BigInt(tslaBalance) };
-  const gas = await readGas(rpc, ROBINHOOD_SETUP_TRANSACTIONS);
+  const gas = await readRobinhoodGas(rpc, ROBINHOOD_SETUP_TRANSACTIONS);
   const after = await readBlock(rpc, block.raw.number);
   if (after.hash !== block.hash) throw new Error('The canonical block changed during the read');
 

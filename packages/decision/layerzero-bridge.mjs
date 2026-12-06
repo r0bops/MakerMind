@@ -1,10 +1,11 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { AbiCoder, Interface, ZeroAddress, concat, getAddress, getCreateAddress, isHexString, keccak256, toQuantity, zeroPadValue } from 'ethers';
 import { tokenUnits } from './price-mark.mjs';
 import { sha256 } from './trail.mjs';
 
 export const LAYERZERO_TESTNETS = Object.freeze({
   40285: Object.freeze({ chainId: 296, name: 'Hedera', endpoint: '0xbd672d1562dd32c23b563c989d8140122483631d', rpc: 'https://testnet.hashio.io/api' }),
-  40451: Object.freeze({ chainId: 46630, name: 'Robinhood', endpoint: '0x3acaaf60502791d199a5a5f0b173d78229ebfe32', rpc: 'https://rpc.testnet.chain.robinhood.com' }),
+  40451: Object.freeze({ chainId: 46630, name: 'Robinhood', endpoint: '0x3acaaf60502791d199a5a5f0b173d78229ebfe32', rpc: 'https://robinhood-testnet.drpc.org' }),
   40161: Object.freeze({ chainId: 11155111, name: 'Sepolia', endpoint: '0x6edce65403992e310a62460808c4b910d972f10f', rpc: 'https://ethereum-sepolia-rpc.publicnode.com' }),
 });
 
@@ -36,15 +37,30 @@ const token = new Interface(['function balanceOf(address) view returns (uint256)
 const assert = (value, message) => { if (!value) throw new Error(message); };
 const address = (value) => getAddress(value).toLowerCase();
 
-export function layerZeroRpc(eid) {
+const retryableReads = new Set(['eth_call', 'eth_chainId', 'eth_getTransactionReceipt', 'eth_getBlockByNumber',
+  'eth_getTransactionByHash', 'eth_getCode', 'eth_getTransactionCount', 'eth_estimateGas', 'eth_gasPrice']);
+
+export function layerZeroRpc(eid, { request = fetch, wait = delay } = {}) {
   const network = LAYERZERO_TESTNETS[eid];
   assert(network, 'Unknown LayerZero testnet EID');
   const override = { 40451: process.env.MAKERMIND_RHC_RPC_URL, 40161: process.env.MAKERMIND_SEPOLIA_RPC_URL }[Number(eid)];
   const url = override || network.rpc;
   return async (method, params) => {
-    const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(12_000) });
-    if (!response.ok) throw new Error(`${network.name} ${method}: HTTP ${response.status}`);
+    const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method, params });
+    let response;
+    for (let attempt = 0; ; attempt++) {
+      response = await request(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+        body, signal: AbortSignal.timeout(12_000) });
+      if (response.ok) break;
+      await response.body?.cancel();
+      const failure = new Error(`${network.name} ${method}: HTTP ${response.status}`);
+      if (response.status !== 429 || !retryableReads.has(method) || attempt >= 3) throw failure;
+      const header = response.headers.get('retry-after');
+      const serverDelay = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+      const backoff = Math.max(1000 * 2 ** attempt, Number.isNaN(serverDelay) ? 0 : serverDelay);
+      if (backoff > 10_000) throw failure;
+      await wait(backoff);
+    }
     const result = await response.json();
     if (result.error || result.result === undefined) throw new Error(`${network.name} ${method}: ${result.error?.message ?? 'missing result'}`);
     return result.result;
@@ -205,6 +221,7 @@ async function finalized(rpc, hash, eid) {
   ]);
   assert(Number(localEid) === eid && Number(chain) === LAYERZERO_TESTNETS[eid].chainId &&
     receipt?.blockHash && final?.number && BigInt(receipt.blockNumber) <= BigInt(final.number), 'Bridge receipt is not finalized on the expected testnet');
+  assert(receipt.transactionHash?.toLowerCase() === hash.toLowerCase(), 'Bridge receipt identifies a different transaction');
   const block = await rpc('eth_getBlockByNumber', [receipt.blockNumber, false]);
   assert(block?.hash === receipt.blockHash, 'Bridge receipt is outside the canonical chain');
   return { receipt, block };
@@ -220,7 +237,7 @@ export async function verifyBridgeTransfer({ plan, sourceRpc, destinationRpc, so
     call(sourceRpc, source.vault, bridge, 'executor', [], sent.blockNumber)]);
   // Hedera contract values are tinybars. The JSON-RPC Relay reports transaction value in weibars.
   const valueFactor = LAYERZERO_TESTNETS[sourceEid].chainId === 296 ? 10_000_000_000n : 1n;
-  assert(tx?.blockHash === sent.blockHash && address(tx.to) === source.vault && address(tx.from) === address(executor) &&
+  assert(tx?.hash?.toLowerCase() === sourceHash.toLowerCase() && tx.blockHash === sent.blockHash && address(tx.to) === source.vault && address(tx.from) === address(executor) &&
     tx.input === bridge.encodeFunctionData('execute', [nonce, terms]) && BigInt(tx.value) % valueFactor === 0n &&
     BigInt(tx.value) <= BigInt(terms.maxNativeFee) * valueFactor,
   'Source transaction does not match the approved bridge terms');

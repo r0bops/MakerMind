@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildFundedDesk } from '../funded-desk.mjs';
 
-import { historicalGasCost } from '../funded-gas.mjs';
+import { readSaucerswapGas } from '../saucerswap-position.mjs';
+import { readRobinhoodGas } from '../robinhood-position.mjs';
+import { id } from 'ethers';
+import { historicalGasCost, positionSwapCosts, receiptSwapCount } from '../funded-gas.mjs';
 import eth from '../../dashboard/test/fixtures/robinhood-position.json' with { type: 'json' };
 import hbar from '../../dashboard/test/fixtures/saucerswap-position.json' with { type: 'json' };
 
@@ -93,4 +96,82 @@ test('historical conversion requires each observed receipt and native fee to mat
   const s = { ...saucerswap, net: { status: 'converted', netRaw: '-80485' } };
   assert.equal(buildFundedDesk({ robinhood: r, saucerswap: s }).total.net.afterGasRaw, '-95823');
   assert.equal(buildFundedDesk({ robinhood: r, saucerswap }).total.net.afterGasRaw, undefined);
+});
+
+test('fees are charged to a position only for its own setup transactions', async () => {
+  const [tx] = eth.costs.transactions;
+  const readEth = hash => readRobinhoodGas(async () => ({ transactionHash: hash, status: '0x1',
+    gasUsed: '0x2', effectiveGasPrice: '0x3' }), [tx]);
+  assert.equal((await readEth(tx.hash)).wei, 6n);
+  assert.deepEqual((await readEth('0x' + 'f'.repeat(64))).missing, [tx.hash]);
+
+  const [item] = hbar.costs.transactions;
+  const parent = { transaction_id: item.txId, nonce: 0, scheduled: false, result: 'SUCCESS', charged_tx_fee: 10 };
+  const readHbar = transactions => readSaucerswapGas(async () => ({ transactions }), [item]);
+  const unrelated = { ...parent, transaction_id: '0.0.1-1000000000-000000001' };
+  const child = { ...parent, nonce: 1 };
+  assert.equal((await readHbar([unrelated, child, parent])).tinybar, 10n);
+  for (const rows of [[child], [unrelated], [parent, parent], [{ ...parent, scheduled: true }]]) {
+    assert.deepEqual((await readHbar(rows)).missing, [item.txId]);
+  }
+});
+
+test('replay, unpinned or wrong-chain positions cannot contribute to the funded total', () => {
+  for (const change of [{ source: 'replay' }, { simulated: true }, { asOf: null }, { network: { chainId: 1 } }]) {
+    const desk = buildFundedDesk({ robinhood: { ...robinhood, ...change }, saucerswap });
+    assert.equal(desk.status, 'partial');
+    assert.equal(desk.venues[0].status, 'unavailable');
+    assert.equal(desk.venues[0].costs, null);
+    assert.equal(desk.total.valueRaw, null);
+    assert.equal(desk.total.holdRaw, null);
+    assert.equal(desk.total.net.afterGasRaw, undefined);
+    assert.equal(desk.venues[1].valueRaw, saucerswap.valuation.totalReturnRaw);
+  }
+});
+
+test('tracked costs require complete swap logs and reconciled data spend for the same LP', () => {
+  const hash = '0x' + '1'.repeat(64), blockHash = '0x' + '2'.repeat(64), address = '0x' + '3'.repeat(40);
+  const receipt = { transactionHash: hash, status: '0x1', blockHash, logs: [
+    { address, topics: [id('Transfer(address,address,uint256)')] }] };
+  const costs = r => positionSwapCosts([{ hash, swapCount: receiptSwapCount(hash, r) }]);
+  const clean = costs(receipt);
+  assert.equal(clean.feeRaw, '0');
+  const asOf = { ...saucerswap.asOf, consensusTimestamp: '1796549654.807245682' };
+  const s = { ...saucerswap, vault: '0.0.1', nft: '0.0.2', serial: '493', asOf,
+    costs: { ...saucerswap.costs, swaps: clean }, net: { status: 'converted', netRaw: '-20' } };
+  const r = { ...robinhood, costs: { ...robinhood.costs, swaps: clean }, net: { status: 'converted', netRaw: '-4' } };
+  const dataSpend = { vault: s.vault, nft: s.nft, serial: s.serial, asOf: asOf.consensusTimestamp,
+    status: 'reconciled', positionCostMicroUsd: '2' };
+  const net = (swaps, spend = dataSpend) => buildFundedDesk({ robinhood: { ...r, costs: { ...r.costs, swaps } },
+    saucerswap: s, dataSpend: spend }).total.net;
+  assert.equal(net(clean).afterTrackedCostsRaw, '-26');
+  assert.equal(net(clean, { ...dataSpend, status: 'partial' }).afterTrackedCostsRaw, null);
+  assert.equal(net(costs({ ...receipt, logs: [] })).afterTrackedCostsRaw, null);
+  assert.equal(costs({ ...receipt, transactionHash: blockHash }).status, 'unverified');
+  for (const entry of [null, { ...receipt.logs[0], transactionHash: 9 }]) {
+    assert.equal(costs({ ...receipt, logs: [entry] }).status, 'unverified');
+  }
+  for (const signature of ['Swap(address,uint256,uint256,uint256,uint256,address)',
+    'Swap(address,address,int256,int256,uint160,uint128,int24)', 'Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)']) {
+    const swaps = costs({ ...receipt, logs: [{ address, topics: [id(signature)] }] });
+    assert.equal(swaps.swapCount, 1);
+    assert.equal(swaps.feeRaw, null);
+    assert.equal(net(swaps).afterTrackedCostsRaw, null);
+    assert.equal(net(swaps).afterGasRaw, '-24');
+  }
+});
+
+test('only confirmed empty reads can label the whole desk empty', () => {
+  const r = { ...robinhood, status: 'empty' }, s = { ...saucerswap, status: 'empty' };
+  const build = overrides => buildFundedDesk({ robinhood: r, saucerswap: s, ...overrides });
+  assert.equal(build({}).status, 'empty');
+  assert.equal(build({ saucerswap: { ...s, asOf: null } }).status, 'partial');
+  assert.equal(build({ demoPosition: { status: 'indexing' } }).status, 'partial');
+  assert.equal(build({ robinhood: { ...r, source: 'cache' } }).status, 'cached');
+  const ethereum = { source: 'rpc', status: 'live', asOf: { block: '100' }, network: { chainId: '11155111' }, valuation: { status: 'reconciled', valueRaw: '123' } };
+  for (const override of [{ simulated: true }, { source: 'replay' }, { network: { chainId: '1' } }, { asOf: null }]) {
+    const desk = build({ ethereum: { ...ethereum, ...override } });
+    assert.equal(desk.status, 'partial');
+    assert.equal(desk.venues[2].valuation, null);
+  }
 });

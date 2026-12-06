@@ -317,7 +317,7 @@ function BalanceLines({ balances }) {
   });
 }
 
-export default function Desk({ initialMode, initialScenario, initialAsset, initialView, mainnetAudit = false, scaffoldReplay = false, guestReplay = false }) {
+export default function Desk({ registrations, initialMode, initialScenario, initialAsset, initialView, mainnetAudit = false, scaffoldReplay = false, guestReplay = false }) {
   const [mode, setModeState] = useState(typeof initialMode === 'string' && Object.hasOwn(MODES, initialMode) ? initialMode : 'live');
   const [worker, setWorker] = useState(null);
   const [vtab, setVtab] = useState(initialView === 'funded' ? 'desk' : Object.hasOwn(VERIFIED_TABS, initialView) ? initialView : initialMode === 'verified' ? 'position' : 'price');
@@ -379,6 +379,12 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
     }
   }, [marketCase, reference, session]);
   const view = mode === 'live' ? verified : back;
+  const scope = mode === 'live' ? verified.snapshot : null;
+  const registered = registrations?.find(row => row.owner === scope?.owner && row.vault === scope?.vault);
+  const archived = registrations != null && scope?.owner === '0.0.11720073' && ['0.0.11721019', '0.0.11721194'].includes(scope.vault);
+  const roleIds = registered ? { Analyst: registered.analyst, 'Risk Officer': registered.risk, Executor: registered.executor } : {};
+  const identityFor = actor => registered ? (roleIds[actor] ? { account: roleIds[actor] } : null)
+    : archived ? identities.agents[actor] : null;
   function clearCase() {
     setPressureBps(null);
     setMarketCase(null);
@@ -422,16 +428,17 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
 
   return <main className={`desk3 ${fonts}${view.verified ? ' verified-mode' : ''}`}>
     <section className={'world' + (marketCase || pressureBps != null ? ' with-scenario' : '') + (focus ? ` focus focus-${focus}` : '')}>
-      {worker && <WorkerLog key={worker} actor={worker} identity={mode === 'live' ? identities.agents[worker] : null} onClose={() => setWorker(null)} />}
+      {worker && <WorkerLog key={worker + ':' + (scope?.owner ?? '') + ':' + (scope?.vault ?? '')} actor={worker} identity={identityFor(worker)} onClose={() => setWorker(null)} />}
       {view.ready ? <Scene view={view} focus={focus === 'chart' ? null : focus}>
         {AGENTS.map((agent) => { const speaking = view.active === agent.id || (view.pending && agent.id === 'Owner'); const to = view.flow?.from === agent.id ? view.flow.to : null;
           const actor = agent.id === 'Quant' ? 'Quant engine' : agent.id;
+          const identity = identityFor(actor);
           const Tag = actor === 'Owner' || scaffoldReplay ? 'div' : 'button';
           return <Tag key={agent.id} {...(Tag === 'div' ? {} : { type: 'button', 'aria-label': actor + ' worker log', 'aria-haspopup': 'dialog', onClick: () => setWorker(actor) })} data-anchor={`agent:${agent.id}`} className={`tag3 agent ${agent.tone}${speaking ? ' on' : ''}`}>
             <b>{agent.label}</b><small>{agent.role}</small>
-            {mode === 'live' && identities.agents[actor] && <small>{identities.agents[actor].account}</small>}
+            {mode === 'live' && (identity ? <small>{identity.account}</small> : scope && ['Analyst', 'Risk Officer'].includes(actor) && <small>{registrations === null ? 'Registry unavailable' : 'Setup pending'}</small>)}
             {speaking && view.latest[agent.id] && <p>{to && <i>to {to === 'all' ? 'everyone' : to === 'Owner' ? 'you' : to}</i>}{view.latest[agent.id]}</p>}</Tag>; })}
-        <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>{view.verified ? `${view.hubMessages ?? 0} verified events` : 'message record'}</small></div>
+        <div data-anchor="agent:Hub" className="tag3 agent hub"><b><img src="/logos/hedera.svg" alt="" />Hedera HCS</b><small>{view.verified ? `${view.hubMessages ?? 0} verified events` : 'message record'}</small>{registered && <small>{registered.topic}</small>}</div>
         <div data-anchor="agent:Data" className={'tag3 agent data' + (paying ? ' on' : '')}><b>Data service</b>
           <small>{paying ? (view.flow.kind === 'pay' ? `x402 · paying ${view.flow.amount} ℏ` : 'x402 · paid, reading delivered')
             : view.verified ? `x402 · ${Number(view.spent ?? 0).toFixed(4)}${view.budget ? ` of ${view.budget}` : ''} ℏ verified`

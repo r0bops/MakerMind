@@ -365,11 +365,17 @@ export function SaucerswapPosition({ position }) {
 
 function VenueRow({ venue, onOpenUniswap }) {
   if (venue.network?.chainId === '11155111') {
+    const valuation = venue.valuation;
+    const poolUnits = raw => `${decimal(raw, 6, { minimum: 6, maximum: 6 })} ${valuation.quote}`;
     return <div className="desk-venue" data-testid="desk-venue-ethereum">
       <div className="desk-venue-head"><b>{venue.label}</b><DeskBadge status={venue.status} /></div>
       <div className="desk-venue-body">
         {venue.position && <span>Position <b>#{venue.position.tokenId} · {venue.position.feeTier} fee</b></span>}
         {venue.amounts?.map((amount) => <span key={amount.address}>{amount.label} <b>{amount.formatted}</b></span>)}
+        {typeof venue.position?.inRange === 'boolean' && <span>Range <b>{venue.position.inRange ? 'In range' : 'Out of range'}</b></span>}
+        {valuation?.valueRaw != null && <span>Position value <b>{poolUnits(valuation.valueRaw)}</b></span>}
+        {valuation?.lifetimeFeesRaw != null && <span>Lifetime fees <b>{poolUnits(valuation.lifetimeFeesRaw)}</b></span>}
+        {valuation?.afterPositionGasRaw != null && <span>Difference vs hold after position gas <b>{poolUnits(valuation.afterPositionGasRaw)}</b></span>}
         {venue.asOf && <span>Block <b>{venue.asOf.block}</b></span>}
         {venue.mint && <span>Mint <b>{venue.mint.finalized ? 'Finalized' : 'Awaiting finality'}</b></span>}
       </div>
@@ -387,6 +393,8 @@ function VenueRow({ venue, onOpenUniswap }) {
       <span>Value <b>{venue.valueRaw == null ? '—' : `${decimal(venue.valueRaw, 6, { minimum: 6, maximum: 6 })} ${venue.quote ?? 'USD'}`}</b></span>
       <span>Hold <b>{venue.holdRaw == null ? '—' : `${decimal(venue.holdRaw, 6, { minimum: 6, maximum: 6 })} ${venue.quote ?? 'USD'}`}</b></span>
       <span>Difference <b className={venue.differenceRaw == null ? '' : BigInt(venue.differenceRaw) < 0n ? 'loss' : 'gain'}>{venue.differenceRaw == null ? '—' : `${decimal(venue.differenceRaw, 6, { minimum: 6, maximum: 6 })} ${venue.quote ?? 'USD'}`}</b></span>
+      {venue.inRange != null && <span>Range <b>{venue.inRange ? 'In range' : 'Out of range'}</b></span>}
+      {venue.feesRaw != null && <span>Uncollected fees <b>{decimal(venue.feesRaw, 6, { minimum: 6 })} {venue.quote}</b></span>}
       {venue.collectedRaw != null ? <span>Collected <b>{`${decimal(venue.collectedRaw, 6, { minimum: 6, maximum: 6 })} ${venue.quote ?? 'USD'}`}</b></span> : null}
       <span>As of <b>{venue.asOf?.block ?? '—'}</b></span>
       {costs?.native ? <span>Gas <b>{costs.asset === 'HBAR' ? hbar(costs.native.tinybar) : `${costs.native.eth} ETH`}</b></span> : null}
@@ -449,6 +457,7 @@ export function FundedDesk({ desk, onOpenUniswap }) {
       <span>Venues <b>{fundedCount} funded</b></span>
     </div>
 
+    {desk.status === 'empty' && <p className="position-note">No active LP positions at the verified blocks. <a href="/desk?mode=depeg">Explore the simulated depeg replay</a></p>}
     <div className="position-grid desk-total-grid">
       <div><span>Combined value</span><b data-testid="funded-desk-value">{total?.valueRaw == null ? '—' : stable(total.valueRaw)}</b><small>Robinhood and SaucerSwap · principal + proceeds + fees</small></div>
       <div><span>Hold benchmark</span><b data-testid="funded-desk-hold">{total?.holdRaw == null ? '—' : stable(total.holdRaw)}</b><small>Same opening baskets held</small></div>
@@ -463,8 +472,10 @@ export function FundedDesk({ desk, onOpenUniswap }) {
 
     <div className="position-costs" data-testid="funded-desk-costs">
       <p><b>Costs (native):</b> {desk.total?.costs?.map((cost) => cost.native ? (cost.asset === 'HBAR' ? hbar(cost.native.tinybar) : `${cost.native.eth} ETH`) : `${cost.asset} unavailable`).join(' · ') || 'unavailable'}.</p>
-      {total?.net?.afterGasRaw != null && <p><b>Difference vs hold after gas</b> <span data-testid="funded-desk-after-gas">{stable(total.net.afterGasRaw)}</span></p>}
-      <p className="position-note">{desk.total?.net?.note}</p>
+      {total?.net?.afterTrackedCostsRaw != null
+        ? <p><b>Difference vs hold after gas, swaps and paid data</b> <span data-testid="funded-desk-after-costs">{stable(total.net.afterTrackedCostsRaw)}</span></p>
+        : total?.net?.afterGasRaw != null && <p><b>Difference vs hold after gas</b> <span data-testid="funded-desk-after-gas">{stable(total.net.afterGasRaw)}</span></p>}
+      <p className="position-note">{total?.net?.afterTrackedCostsRaw != null ? total.net.scope : total?.net?.note}</p>
       <p className="position-note">{desk.conversion?.note} {desk.conversion?.source}</p>
     </div>
 

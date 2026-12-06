@@ -10,7 +10,9 @@
 // wallet review. After the Analyst publishes the proposal, pass its sequence to
 // emit the final Risk Officer verdict payload.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { assertPreparedBoundary, prepareDeskDecision } from './desk-preparation.mjs';
+import { readPaidWindow } from './paid-window-handoff.mjs';
+import { deskActionBinding } from './coordination.mjs';
+import { assertPreparedBoundary, deskProposalPayload, deskVerdictPayload, prepareDeskDecision } from './desk-preparation.mjs';
 
 const input = process.argv[2];
 if (!input) throw new Error('Use prepare-desk-decision.mjs <operator-plan.json>');
@@ -28,12 +30,25 @@ const prepared = prepareDeskDecision({
   action: plan.action ?? 'reduction',
   terms: plan.terms,
   mandate: plan.mandate,
+  authorization: plan.authorization,
   market: plan.market,
   snapshot: plan.snapshot,
   candidate: plan.candidate,
+  candidates: plan.candidates,
   coordination: plan.coordination,
   requestedExpiry: plan.expiresAt,
 });
+const offerPath = process.argv.find(arg => arg.startsWith('--paid-window='))?.slice('--paid-window='.length);
+const payment = process.argv.find(arg => arg.startsWith('--payment='))?.slice('--payment='.length);
+if (Boolean(offerPath) !== Boolean(payment)) throw new Error('Supply both --paid-window and --payment');
+let signalOffer;
+if (offerPath) {
+  signalOffer = JSON.parse(readFileSync(offerPath, 'utf8'));
+  prepared.decision.paidSignal = await readPaidWindow(prepared.decision, signalOffer, payment);
+  prepared.action = deskActionBinding(prepared.decision);
+  prepared.proposal = deskProposalPayload(prepared.decision);
+  prepared.verdictTemplate = deskVerdictPayload(prepared.decision, null);
+}
 const status = process.argv.find((arg) => arg.startsWith('--verdict='))?.slice('--verdict='.length);
 const reason = process.argv.find((arg) => arg.startsWith('--reason='))?.slice('--reason='.length);
 const verdict = proposalSequence == null ? prepared.verdictTemplate : prepared.verdict(proposalSequence, { status, reason });
@@ -41,6 +56,7 @@ const result = {
   schemaVersion: 1,
   preparedAt: new Date().toISOString(),
   decision: prepared.decision,
+  ...(signalOffer ? { signalOffer } : {}),
   action: prepared.action,
   proposal: prepared.proposal,
   verdict,

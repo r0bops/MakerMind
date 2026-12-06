@@ -10,6 +10,8 @@
 // fails; an inactive vault heartbeat is reported separately as an owner action.
 import { writeFileSync } from 'node:fs';
 import { Interface, formatUnits } from 'ethers';
+import { checkWhbarReference } from './check-whbar-reference.mjs';
+import { discoverReferenceVenues } from './hedera-reference-venues.mjs';
 import { readKrakenTrade } from './kraken-trade.mjs';
 import marketFixture from './fixtures/hedera-depeg-market-run.json' with { type: 'json' };
 import { formatRaw } from './uniswap-math.mjs';
@@ -90,10 +92,12 @@ async function main() {
   const block = { number: head.number, hash: head.hash, timestamp: head.timestamp };
   const config = VERIFIED_MARKET;
 
-  const [usdc, resolved, demo, gasPrice, balance] = await Promise.all([
+  const [usdc, resolved, demo, gasPrice, balance, whbarUsdcCandidate, referenceVenues] = await Promise.all([
     readKrakenTrade('USDCUSD'), resolveMarketConfig({ config, readCall: call, query: mirror, block }),
     readDemoPositionsAt({ ...head, timestamp: head.timestamp }, { poolSlot: null }),
     rpc('eth_gasPrice', []), rpc('eth_getBalance', [config.trader.wallet, 'latest']),
+    checkWhbarReference(block).catch(error => ({ status: 'unavailable', reason: error.message })),
+    discoverReferenceVenues(block, call).catch(error => ({ status: 'unavailable', reason: error.message })),
   ]);
   const active = demo.positions?.[0];
   must(demo.status === 'live' && active, `The funded vault position is ${demo.status}; a live custody read is required`);
@@ -197,7 +201,9 @@ async function main() {
       gasBudgetHbar: formatUnits(BigInt(config.maxHbarFeeTinybars) * 10_000_000_000n, 18),
     },
     qualification,
+    referenceVenues,
     whbarCandidate: whbar,
+    whbarUsdcCandidate,
     rejected: whbar.verdict === 'REJECTED' ? whbar : null,
     checks: {
       marketEligible: qualification.eligible,

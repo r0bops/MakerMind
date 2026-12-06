@@ -146,3 +146,7 @@ dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
 .proof-steps a { font-weight: 600; }
 .proof-steps span { display: block; color: var(--muted); }
 #verification:not(:empty) { margin: 12px 0; }
+
+#mainnet-pilot { min-width: 0; margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 9px; }
+#mainnet-pilot legend { padding: 0 6px; color: var(--mint); }
+#mainnet-pilot label { display: block; margin: 12px 0 6px; font-weight: 600; }

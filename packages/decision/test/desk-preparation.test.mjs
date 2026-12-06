@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { STANDING_REDUCTION } from '../desk-mandate.mjs';
 import { deskActionBinding, readAgentMessage } from '../coordination.mjs';
 import { executionCalldata } from '../desk-recovery.mjs';
 import { assertPreparedBoundary, prepareDeskDecision, serializeDeskHcsMessage } from '../desk-preparation.mjs';
@@ -112,4 +118,23 @@ test('a dedicated desk decision binds its registered topic and signers', () => {
   assert.notEqual(first.decision.id, second.decision.id);
   assert.notEqual(first.action, second.action);
   assert.notEqual(first.decision.id, prepare().decision.id);
+});
+
+
+test('operator CLI preserves standing mandate calldata and the alternatives seen by Risk', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'desk-plan-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const planPath = join(dir, 'plan.json');
+  const candidate = { ...snapshotFixture.candidate, calldata: executionCalldata({ terms, proposal: { authorization: STANDING_REDUCTION } }) };
+  const candidates = [candidate, { id: 'hold', label: 'Hold position' }];
+  const plan = { owner, vault, market, terms, coordination, asset: 'saucerswap', snapshot: evidenceSnapshot(),
+    candidate, candidates, authorization: STANDING_REDUCTION, expiresAt: decisionAt + 3600 };
+  writeFileSync(planPath, JSON.stringify(plan));
+  const script = fileURLToPath(new URL('../prepare-desk-decision.mjs', import.meta.url));
+  const output = JSON.parse(execFileSync(process.execPath, [script, planPath], { encoding: 'utf8' }));
+  const expected = prepareDeskDecision({ ...plan, requestedExpiry: plan.expiresAt });
+  assert.equal(output.decision.id, expected.decision.id);
+  assert.equal(output.decision.proposal.authorization, STANDING_REDUCTION);
+  assert.deepEqual(output.decision.candidates, expected.decision.candidates);
+  assert.deepEqual(output.proposal, expected.proposal);
 });

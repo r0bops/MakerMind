@@ -13,7 +13,7 @@ async function hederaOwnerAddress(owner) {
 
 const address = (value) => getAddress(value).toLowerCase();
 
-export async function submitBridgeTransfer(pool, { job, wallet, sourceRpc, destinationRpc, resolveOwner = hederaOwnerAddress }) {
+export async function submitBridgeTransfer(pool, { job, wallet, loadWallet, sourceRpc, destinationRpc, resolveOwner = hederaOwnerAddress }) {
   const { owner, id, valuation, plan } = job;
   if (typeof id !== 'string' || !id || typeof valuation !== 'string' || !valuation ||
       !LAYERZERO_TESTNETS[plan?.sourceEid] || !LAYERZERO_TESTNETS[plan?.terms?.destination]) {
@@ -21,7 +21,9 @@ export async function submitBridgeTransfer(pool, { job, wallet, sourceRpc, desti
   }
   let entry = await readBridgeSubmission(pool, job);
   if (!entry) {
-    const sender = address(wallet.address);
+    const signer = wallet ?? await loadWallet?.();
+    if (!signer) throw new Error('A restricted executor wallet is required to sign a new bridge transfer');
+    const sender = address(signer.address);
     const prepared = await prepareBridgeAction({ plan, sourceRpc, destinationRpc, stage: 'execute' });
     const { from, to, value, data, chainId } = prepared.transaction;
     const ownerAddress = /^0\.0\.[1-9]\d*$/.test(owner) ? await resolveOwner(owner) : owner;
@@ -37,7 +39,7 @@ export async function submitBridgeTransfer(pool, { job, wallet, sourceRpc, desti
     if (!Number.isSafeInteger(unsigned.nonce) || unsigned.nonce < 0 || gasLimit <= 0n || unsigned.gasPrice <= 0n) {
       throw new Error('Source RPC returned invalid transaction nonce, gas or gas price');
     }
-    entry = await journalSignedBridge(pool, job, { sender, unsigned, sign: (tx) => wallet.signTransaction(tx) });
+    entry = await journalSignedBridge(pool, job, { sender, unsigned, sign: (tx) => signer.signTransaction(tx) });
   }
   if (entry.state !== 'submitted') return { state: entry.state, sourceHash: entry.sourceHash ?? null };
 

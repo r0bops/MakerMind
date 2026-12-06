@@ -8,8 +8,10 @@
 // proposal sequence, calls Gemini Decision through OpenCode Go, and writes the
 // exact RISK_VERDICT payload for publication by publish-desk-hcs.mjs. It never
 // signs, publishes or executes anything.
+import { readDeskCoordination } from './coordination.mjs';
+import { recheckPaidWindow } from './paid-window-handoff.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { assertPreparedBoundary, reviewedDeskVerdict } from './desk-preparation.mjs';
+import { assertPreparedBoundary, deskMessageMatches, reviewedDeskVerdict } from './desk-preparation.mjs';
 import { RISK_OFFICER_MODEL, reviewDeskProposal } from './risk-officer-review.mjs';
 
 const input = process.argv[2];
@@ -23,11 +25,17 @@ if (!Number.isSafeInteger(proposalSequence) || proposalSequence <= 0) {
 if (prepared.proposal?.decisionId !== prepared.decision?.id) {
   throw new Error('The prepared file does not contain the matching Analyst proposal');
 }
+await recheckPaidWindow(prepared);
 assertPreparedBoundary(prepared);
 
 const modelName = process.argv.find((arg) => arg.startsWith('--model='))?.slice('--model='.length);
 const model = modelName ? { ...RISK_OFFICER_MODEL, model: modelName } : RISK_OFFICER_MODEL;
-const review = await reviewDeskProposal({ decision: prepared.decision, proposal: prepared.proposal, model });
+const { proposal } = await readDeskCoordination(prepared.decision);
+if (proposal?.actor !== prepared.decision.coordination.analyst || proposal.sequence !== proposalSequence ||
+    !deskMessageMatches(proposal, prepared.proposal)) {
+  throw new Error('The registered Analyst must publish this exact proposal at the requested sequence');
+}
+const review = await reviewDeskProposal({ decision: prepared.decision, proposal, model });
 const verdict = reviewedDeskVerdict(prepared.decision, proposalSequence, review);
 const output = {
   ...prepared,

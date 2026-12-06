@@ -225,21 +225,38 @@ export function reconcileVenueShiftExposure(pool, request, { sourceTx, tokenId, 
   });
 }
 
-export async function reconcileBridgeExposure(pool, { owner, id, ...evidence }) {
-  const verified = await verifyBridgeTransfer(evidence);
+export async function reconcileBridgeExposure(pool, { owner, id, discoverDestination, ...evidence }) {
+  let verified = await verifyBridgeTransfer(evidence);
   const termsHash = bridgePlanHash(evidence.plan);
-  const bridge = { termsHash, plan: evidence.plan, verified };
   if (verified.state === 'in-transit') {
-    await locked(pool, owner, async (client) => {
+    const saved = await locked(pool, owner, async (client) => {
       const entry = await findEntry(client, owner, id);
-      assert(entry?.kind === 'bridge' && entry.state === 'submitted' && entry.transaction_id === verified.sourceHash &&
-        entry.terms_hash === termsHash, 'Bridge evidence does not match a submitted reservation');
-      await journalBridgeActivity(client, owner, id, bridge);
+      assert(entry?.kind === 'bridge' && entry.transaction_id === verified.sourceHash && entry.terms_hash === termsHash,
+        'Bridge evidence does not match a submitted reservation');
+      if (entry.state === 'closed') {
+        const { rows: [delivery] } = await client.query(`SELECT payload FROM bridge_activity
+          WHERE owner_id = $1 AND action_id = $2 AND status = 'DELIVERED'`, [owner, id]);
+        assert(delivery?.payload.sourceHash === verified.sourceHash && delivery.payload.guid === verified.guid &&
+          delivery.payload.destinationHash, 'Closed bridge has no matching delivery record');
+        return delivery.payload.destinationHash;
+      }
+      assert(entry.state === 'submitted', 'Bridge evidence does not match a submitted reservation');
+      await journalBridgeActivity(client, owner, id, { plan: evidence.plan, verified });
+      return null;
     });
-  } else {
-    await reconcileConfirmed(pool, { owner, id, transactionId: verified.sourceHash, finalAmount: '0', sequence: verified.sequence,
-      evidence: `layerzero:${verified.destinationHash ?? verified.sourceHash}:${verified.guid ?? 'reverted'}` }, bridge);
+    let destinationHash = saved;
+    if (!destinationHash && discoverDestination) {
+      const found = await discoverDestination({ sourceEid: evidence.plan.sourceEid, destinationEid: evidence.plan.terms.destination,
+        sourceHash: verified.sourceHash, guid: verified.guid });
+      if (!found.destinationHash) return { ...verified, scanStatus: found.scanStatus };
+      destinationHash = found.destinationHash;
+    }
+    if (!destinationHash) return verified;
+    verified = await verifyBridgeTransfer({ ...evidence, destinationHash });
   }
+  const bridge = { termsHash, plan: evidence.plan, verified };
+  await reconcileConfirmed(pool, { owner, id, transactionId: verified.sourceHash, finalAmount: '0', sequence: verified.sequence,
+    evidence: `layerzero:${verified.destinationHash ?? verified.sourceHash}:${verified.guid ?? 'reverted'}` }, bridge);
   return verified;
 }
 
