@@ -212,7 +212,7 @@ export async function readSepoliaPosition({ rpc = sepoliaRpc } = {}) {
   ]);
   if (mintBlock?.hash !== receipt.blockHash) throw new Error('The Sepolia mint block is no longer canonical.');
   const snapshot = {
-    network, evidence,
+    network, evidence, source: 'rpc', simulated: false,
     asOf: { block: BigInt(head.number).toString(), hash: head.hash, timestamp: new Date(Number(BigInt(head.timestamp)) * 1000).toISOString() },
     mint: { finalized: finalized?.number != null && BigInt(finalized.number) >= BigInt(receipt.blockNumber) },
   };
@@ -282,7 +282,7 @@ export async function readSepoliaPositionCached() {
     return snapshot;
   }).catch(() => {
     if (cache.snapshot?.status === 'live') {
-      return { ...cache.snapshot, status: 'cached', reason: 'Sepolia RPC refresh failed. Balances are from the block shown.' };
+      return { ...cache.snapshot, source: 'cache', status: 'cached', reason: 'Sepolia RPC refresh failed. Balances are from the block shown.' };
     }
     return { network, evidence, status: 'unavailable', reason: 'The Sepolia position could not be read.' };
   }).finally(() => { cache.pending = null; });

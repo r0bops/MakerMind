@@ -160,3 +160,18 @@ test('tracked costs require complete swap logs and reconciled data spend for the
     assert.equal(net(swaps).afterGasRaw, '-24');
   }
 });
+
+test('only confirmed empty reads can label the whole desk empty', () => {
+  const r = { ...robinhood, status: 'empty' }, s = { ...saucerswap, status: 'empty' };
+  const build = overrides => buildFundedDesk({ robinhood: r, saucerswap: s, ...overrides });
+  assert.equal(build({}).status, 'empty');
+  assert.equal(build({ saucerswap: { ...s, asOf: null } }).status, 'partial');
+  assert.equal(build({ demoPosition: { status: 'indexing' } }).status, 'partial');
+  assert.equal(build({ robinhood: { ...r, source: 'cache' } }).status, 'cached');
+  const ethereum = { source: 'rpc', status: 'live', asOf: { block: '100' }, network: { chainId: '11155111' }, valuation: { status: 'reconciled', valueRaw: '123' } };
+  for (const override of [{ simulated: true }, { source: 'replay' }, { network: { chainId: '1' } }, { asOf: null }]) {
+    const desk = build({ ethereum: { ...ethereum, ...override } });
+    assert.equal(desk.status, 'partial');
+    assert.equal(desk.venues[2].valuation, null);
+  }
+});

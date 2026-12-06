@@ -393,6 +393,8 @@ function VenueRow({ venue, onOpenUniswap }) {
       <span>Value <b>{venue.valueRaw == null ? '—' : `${decimal(venue.valueRaw, 6, { minimum: 6, maximum: 6 })} ${venue.quote ?? 'USD'}`}</b></span>
       <span>Hold <b>{venue.holdRaw == null ? '—' : `${decimal(venue.holdRaw, 6, { minimum: 6, maximum: 6 })} ${venue.quote ?? 'USD'}`}</b></span>
       <span>Difference <b className={venue.differenceRaw == null ? '' : BigInt(venue.differenceRaw) < 0n ? 'loss' : 'gain'}>{venue.differenceRaw == null ? '—' : `${decimal(venue.differenceRaw, 6, { minimum: 6, maximum: 6 })} ${venue.quote ?? 'USD'}`}</b></span>
+      {venue.inRange != null && <span>Range <b>{venue.inRange ? 'In range' : 'Out of range'}</b></span>}
+      {venue.feesRaw != null && <span>Uncollected fees <b>{decimal(venue.feesRaw, 6, { minimum: 6 })} {venue.quote}</b></span>}
       {venue.collectedRaw != null ? <span>Collected <b>{`${decimal(venue.collectedRaw, 6, { minimum: 6, maximum: 6 })} ${venue.quote ?? 'USD'}`}</b></span> : null}
       <span>As of <b>{venue.asOf?.block ?? '—'}</b></span>
       {costs?.native ? <span>Gas <b>{costs.asset === 'HBAR' ? hbar(costs.native.tinybar) : `${costs.native.eth} ETH`}</b></span> : null}
@@ -455,6 +457,7 @@ export function FundedDesk({ desk, onOpenUniswap }) {
       <span>Venues <b>{fundedCount} funded</b></span>
     </div>
 
+    {desk.status === 'empty' && <p className="position-note">No active LP positions at the verified blocks. <a href="/desk?mode=depeg">Explore the simulated depeg replay</a></p>}
     <div className="position-grid desk-total-grid">
       <div><span>Combined value</span><b data-testid="funded-desk-value">{total?.valueRaw == null ? '—' : stable(total.valueRaw)}</b><small>Robinhood and SaucerSwap · principal + proceeds + fees</small></div>
       <div><span>Hold benchmark</span><b data-testid="funded-desk-hold">{total?.holdRaw == null ? '—' : stable(total.holdRaw)}</b><small>Same opening baskets held</small></div>

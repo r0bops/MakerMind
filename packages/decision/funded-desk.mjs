@@ -28,6 +28,7 @@ function venueFromPosition({ id, label, network, chainId, position, valueKey, ho
     asOf: position?.asOf ?? null,
     readAt: position?.readAt ?? null,
     quote: position?.valuation?.quote ?? null,
+    inRange: funded && typeof position.position?.inRange === 'boolean' ? position.position.inRange : null,
     valueRaw, holdRaw, feesRaw, collectedRaw, differenceRaw,
     differencePct: pct(differenceRaw, holdRaw),
     valueFormatted: valueRaw == null ? null : formatRaw(valueRaw, 6),
@@ -58,12 +59,14 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
       saucerswap.net?.status === 'converted' && saucerswap.net.netRaw != null && /^\d+$/.test(dataSpend.positionCostMicroUsd)
       ? String(BigInt(saucerswap.net.netRaw) - BigInt(dataSpend.positionCostMicroUsd)) : null;
   }
+  const sepoliaVerified = ['rpc', 'cache'].includes(ethereum?.source) && ethereum.simulated !== true &&
+    String(ethereum.network?.chainId) === '11155111' && /^\d+$/.test(String(ethereum.asOf?.block));
   const ethereumVenue = {
     id: 'ethereum', label: ethereum ? 'Uniswap v3 · Ethereum Sepolia' : 'Ethereum',
     network: ethereum?.network ?? null,
-    status: ethereum?.status ?? 'not-configured', asOf: ethereum?.asOf ?? null,
-    position: ethereum?.position ?? null, amounts: ethereum?.amounts ?? null,
-    valuation: ethereum?.valuation ?? null,
+    status: !ethereum ? 'not-configured' : sepoliaVerified ? ethereum.status : 'unavailable', asOf: ethereum?.asOf ?? null,
+    position: sepoliaVerified ? ethereum.position ?? null : null, amounts: sepoliaVerified ? ethereum.amounts ?? null : null,
+    valuation: sepoliaVerified ? ethereum.valuation ?? null : null,
     mint: ethereum?.mint ?? null, evidence: ethereum?.evidence ?? null,
     valueRaw: null, holdRaw: null, differenceRaw: null,
     reason: ethereum?.reason ?? (ethereum ? 'The pool uses its own test USDC token. This position is reported in token units.' : 'No funded MakerMind position is configured on Ethereum.'),
@@ -86,7 +89,9 @@ export function buildFundedDesk({ robinhood = null, saucerswap = null, ethereum 
     || (ethereumVenue.valuation != null && ethereumVenue.valuation.status !== 'reconciled')
     || ['unavailable', 'indexing'].includes(demoPosition?.status);
   const anyCached = demoPosition?.status === 'cached' || venues.some((venue) => venue.status === 'cached' || venue.stale || venue.source === 'cache');
-  const status = anyUnavailable ? 'partial' : anyCached ? 'cached' : 'live';
+  const empty = venues.every(venue => ['empty', 'not-configured'].includes(venue.status) && !venue.stale && venue.source !== 'cache') &&
+    (!demoPosition || demoPosition.status === 'empty');
+  const status = empty ? 'empty' : anyUnavailable ? 'partial' : anyCached ? 'cached' : 'live';
 
   return {
     schemaVersion: 1,
