@@ -19,14 +19,23 @@ function page(profile = {}, message = '', failed = false) {
 <p>Choose the Hedera accounts your agent will read and the module that makes its recommendations.</p>
 <img class="art" src="/depth.webp" alt="" width="1200" height="800">
 </section>
-<form method="post" action="/profile" aria-labelledby="settings"><h2 id="settings">Operator settings</h2><p class="hint">Use public wallet addresses or Hedera account IDs.</p>
-<label for="network">Network</label><select id="network" name="network"><option value="testnet">Hedera testnet</option><option value="mainnet" ${profile.network === 'mainnet' ? 'selected' : ''}>Hedera mainnet</option></select>
-<label for="owner">Owner wallet</label><div class="wallet"><input id="owner" name="owner" required pattern="${account}" value="${escape(profile.owner)}" placeholder="0.0.1234 or 0x…" spellcheck="false"><button type="button" id="connect">Use browser wallet</button></div>
-<small id="wallet-status" role="status"></small>
-<label for="agent">Agent account</label><input id="agent" name="agentAccount" required pattern="${account}" value="${escape(profile.agentAccount)}" placeholder="Public Hedera account ID or EVM address" spellcheck="false">
-<label for="module">Agent module</label><input id="module" name="module" required value="${escape(profile.module ?? example)}" spellcheck="false"><small>Path to a JavaScript file on this computer that exports <code>propose(context)</code>.</small>
-<button type="submit">Save operator setup <span aria-hidden="true">→</span></button>
-${message ? '<p role="' + (failed ? 'alert' : 'status') + '">' + escape(message) + '</p>' : ''}
+<form method="post" action="/profile" aria-labelledby="settings">
+<h2 id="settings">Operator setup</h2><p class="hint">Configure the accounts and code for this project.</p>
+<div class="row" role="group" aria-labelledby="network-label">
+<div><strong id="network-label">Network</strong><small>Where your agent reads market data.</small></div>
+<div class="networks">
+<label><input type="radio" name="network" value="testnet" ${profile.network !== 'mainnet' ? 'checked' : ''}><span>Testnet</span></label>
+<label><input type="radio" name="network" value="mainnet" ${profile.network === 'mainnet' ? 'checked' : ''}><span>Mainnet</span></label>
+</div></div>
+<div class="row"><div><label for="owner">Owner wallet</label><small id="owner-help">Enter a public account or connect your wallet.</small></div>
+<div class="control"><input id="owner" name="owner" required pattern="${account}" aria-describedby="owner-help" value="${escape(profile.owner)}" placeholder="0.0.1234 or 0x…" spellcheck="false">
+<button type="button" id="connect">Connect wallet</button><small id="wallet-status" role="status"></small></div></div>
+<div class="row"><div><label for="agent">Agent account</label><small id="agent-help">Public Hedera ID or EVM address of the agent.</small></div>
+<input id="agent" name="agentAccount" required pattern="${account}" aria-describedby="agent-help" value="${escape(profile.agentAccount)}" placeholder="0.0.5678 or 0x…" spellcheck="false"></div>
+<div class="row"><div><label for="module">Agent module</label><small id="module-help">Local JavaScript file that exports <code>propose(context)</code>.</small></div>
+<input id="module" name="module" required aria-describedby="module-help" value="${escape(profile.module ?? example)}" spellcheck="false"></div>
+${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + escape(message) + '</p>' : ''}
+<button type="submit">Save setup <span aria-hidden="true">→</span></button>
 </form></main></body></html>`;
 }
 
