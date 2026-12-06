@@ -6,9 +6,10 @@ import { evaluateFundedPosition } from '../evaluate-funded-position.mjs';
 import { STANDING_REDUCTION } from '../desk-mandate.mjs';
 import { executionCalldata, REDUCTION_ABI } from '../desk-recovery.mjs';
 import { workOnce } from '../desk-evaluation-worker.mjs';
-import { prepareEvaluationStorage, readEvaluation, requestEvaluation } from '../desk-evaluations.mjs';
+import { enqueueConfirmedBuys, prepareEvaluationStorage, readEvaluation, requestEvaluation } from '../desk-evaluations.mjs';
 import { prepareDeskDecision } from '../desk-preparation.mjs';
 import { checkDeskVerdict } from '../desk-risk.mjs';
+import { createRuns } from '../hedera-pressure-runs.mjs';
 import { evidenceSnapshot, snapshotFixture } from './support/snapshot-evidence.mjs';
 
 const dbUrl = process.env.MAKERMIND_TEST_DATABASE_URL;
@@ -38,8 +39,10 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
     const { coordination } = snapshotFixture;
     const records = {};
     const calls = [];
+    const swapId = '0.0.11721056@1796412251.208713380';
     const api = {
-      evaluate: () => {
+      evaluate: triggerReceipt => {
+        assert.equal(triggerReceipt, hold ? swapId : null);
         evaluations++;
         if (verdict === 'BAD_CUSTODY' || verdict === 'REVOKED') {
           throw Object.assign(new Error('Read-time authority check failed'), { code: verdict === 'BAD_CUSTODY' ? 'CUSTODY_MISMATCH' : 'VAULT_MISMATCH' });
@@ -77,7 +80,17 @@ for (const verdict of ['HOLD', 'VETO', 'ESCALATE', 'APPROVE', 'AUTO', 'BAD_CUSTO
     };
     const [request, duplicate] = await Promise.all([requestEvaluation(db.pool), requestEvaluation(db.pool)]);
     assert.equal(duplicate, request);
-    const read = () => readEvaluation(db, request);
+    let selected = request;
+    if (hold) {
+      await db.pool.query(createRuns);
+      selected = randomUUID();
+      const receipt = { status: 'confirmed', evaluationRequestId: selected };
+      await db.pool.query("INSERT INTO hedera_pressure_runs VALUES (1,300,$1,'','{}',$2)", [swapId,receipt]);
+      await db.pool.query("UPDATE desk_evaluation SET phase='complete' WHERE request_id=$1",[request]);
+      await Promise.all([enqueueConfirmedBuys(db.pool, db.pool), enqueueConfirmedBuys(db.pool, db.pool)]);
+      assert.equal((await db.pool.query("SELECT count(*) FROM desk_evaluation WHERE trigger_receipt=$1",[swapId])).rows[0].count, '1');
+    }
+    const read = () => readEvaluation(db, selected);
     await workOnce(db, api);
     if (['BAD_CUSTODY', 'REVOKED'].includes(verdict)) {
       assert.equal((await read()).outcome, 'BLOCKED');

@@ -10,7 +10,7 @@ import connection from './fixtures/hedera-coordination-veto.json' with { type: '
 import { captureDecisionSnapshot } from './capture-decision-snapshot.mjs';
 import { readDeskCoordination } from './coordination.mjs';
 import { openDeskDecisionStore } from './desk-decisions.mjs';
-import { prepareEvaluationStorage, saveEvaluation } from './desk-evaluations.mjs';
+import { enqueueConfirmedBuys, prepareEvaluationStorage, saveEvaluation } from './desk-evaluations.mjs';
 import { evaluateFundedPosition } from './evaluate-funded-position.mjs';
 import { deskVerdictPayload } from './desk-preparation.mjs';
 import { reviewDeskProposal } from './risk-officer-review.mjs';
@@ -20,8 +20,8 @@ import { call } from './testnet-market-replay.mjs';
 const trigger = '0xc3a43056a01819865bdb97b166feb0ac82e5b56019de5c747d3a3b74f7917ce0';
 const refreshable = new Set(['QUOTE_AGE', 'REFERENCE_AGE', 'BLOCK_AGE', 'MARKET_BLOCK_AGE', 'QUOTE_EXPIRED', 'SNAPSHOT_EXPIRED', 'PROVIDER_TIMEOUT']);
 const nonceAbi = new Interface(['function reductionNonce() view returns (uint256)']);
-async function evaluate() {
-  const receipt = process.env.MAKERMIND_DECISION_TRIGGER || trigger;
+async function evaluate(triggerReceipt) {
+  const receipt = triggerReceipt ?? (process.env.MAKERMIND_DECISION_TRIGGER || trigger);
   const report = await captureDecisionSnapshot(receipt);
   const evaluation = await evaluateFundedPosition(report, { coordination: connection.coordination, autonomousPosition: process.env.MAKERMIND_AUTONOMOUS_POSITION,
     readNonce: async snapshot => (await call(hederaAddress(snapshot.vault), nonceAbi, 'reductionNonce',
@@ -73,7 +73,7 @@ export async function advanceEvaluation(database, client, row, api = services) {
     if (row.work?.retryAt > Date.now()) return;
     let evaluation;
     try {
-      evaluation = await api.evaluate();
+      evaluation = await api.evaluate(row.trigger_receipt);
     } catch (error) {
       if (['VAULT_MISMATCH', 'CUSTODY_MISMATCH'].includes(error.code)) {
         return save('complete', { outcome: 'BLOCKED', reason: error.code === 'CUSTODY_MISMATCH'
@@ -174,8 +174,10 @@ export async function workOnce(database, api = services) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (!process.env.MAKERMIND_DECISIONS_DATABASE_URL) throw new Error('Set MAKERMIND_DECISIONS_DATABASE_URL');
   const database = openDeskDecisionStore(process.env.MAKERMIND_DECISIONS_DATABASE_URL);
+  const pressure = process.env.MAKERMIND_PRESSURE_DATABASE_URL && openDeskDecisionStore(process.env.MAKERMIND_PRESSURE_DATABASE_URL);
   await prepareEvaluationStorage(database.pool);
   for (;;) {
+    if (pressure) await enqueueConfirmedBuys(pressure.pool, database.pool).catch(error => console.error('Pressure evaluation handoff:', error.message));
     await workOnce(database).catch(error => console.error('Evaluation ledger:', error.message));
     await delay(2000);
   }

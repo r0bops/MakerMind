@@ -160,7 +160,9 @@ relay response and a late verified receipt. See
 
 ## Run an evaluation from the dashboard
 
-Open `/demo` and select **Run evaluation** under **Evaluate the funded Hedera position**.
+On `/desk?view=pressure`, a newly confirmed funded buy starts one LP evaluation. The pressure journal reserves its request ID, and the decision worker verifies that swap as the trigger. Reopening the same run follows its existing evaluation. The swap receipt and any later LP settlement have separate links.
+
+For a standalone check, select **Run evaluation** under **Evaluate the funded Hedera position** on the desk or `/demo`.
 The worker verifies the trigger receipt and reads the current position, pool and executable quote
 at one new Hedera testnet block. The mapped Kraken benchmark produces a read-only HOLD.
 The result URL retains the request, decision ID and observed block across reloads.

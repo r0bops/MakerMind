@@ -34,12 +34,21 @@ if [[ -f "$state/deployed-sha" ]]; then
 fi
 
 compose() {
+  local -a files=(-f compose.yaml)
+  if [[ -f deploy/vps/compose.vps.yaml ]]; then files+=(-f deploy/vps/compose.vps.yaml); fi
   MAKERMIND_DEPLOY_SHA="$release" docker compose --project-name makermind \
-    --env-file /etc/makermind/vps.env -f compose.yaml -f /etc/makermind/compose.vps.yaml "$@"
+    --env-file /etc/makermind/vps.env "${files[@]}" -f /etc/makermind/compose.vps.yaml "$@"
 }
 
 smoke() {
-  curl --fail --silent --show-error --max-time 12 -o /dev/null http://127.0.0.1:3107/desk
+  curl --fail --silent --show-error --max-time 12 -o /dev/null http://127.0.0.1:3107/desk || return 1
+  if [[ -f packages/decision/desk-evaluation-worker.mjs ]]; then
+    for attempt in {1..12}; do
+      if curl -fsS --max-time 5 http://127.0.0.1:3107/api/desk/evaluations | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("online") is not True)'; then return 0; fi
+      sleep 2
+    done
+    return 1
+  fi
 }
 
 git switch --detach "$revision"

@@ -357,7 +357,13 @@ test('buy pressure quotes the pool and updates its chart only from a confirmed t
     expect(route.request().postDataJSON()).toEqual({ block: base.block, bps: 300 });
     return route.fulfill({ json: { status: 'pending', txId } });
   });
+  const evaluationId = '30498991-7492-417c-b9ba-fba2f6d58a12';
+  await page.route('**/api/desk/evaluations?request=' + evaluationId, route => route.fulfill({ json: {
+    online: true, evaluation: { requestId: evaluationId, triggerReceipt: txId, phase: 'complete', outcome: 'HOLD',
+      reason: 'Mapped benchmark is read-only.', modelUsage: 'skipped-policy' },
+  } }));
   await page.route('**/api/desk/pressure/trade?block=*', route => route.fulfill({ json: settled ? {
+    evaluationRequestId: evaluationId,
     status: 'confirmed', url: 'https://hashscan.io/testnet/transaction/example', txId, block: '43980010', before: '0.98',
     beforeBlock: base.block, target: quote.target, executionPrice: '1.0082', price: '1.0081', inventory: { base: '0.1', quote: '9.8' },
   } : { status: 'pending', txId } }));
@@ -380,6 +386,11 @@ test('buy pressure quotes the pool and updates its chart only from a confirmed t
   await expect(page.getByText(/Observed pool price/)).toContainText('1.0081');
   await expect(page.getByRole('link', { name: /Testnet receipt/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Last confirmed scenario' })).toContainText('+2.87%');
+  const review = panel.getByRole('region', { name: 'Funded Hedera evaluation' });
+  await expect(review).toContainText('Mapped benchmark is read-only.');
+  await expect(review.getByRole('link', { name: /Triggering trader swap/ })).toHaveAttribute('href', 'https://hashscan.io/testnet/transaction/' + txId);
+  await page.reload();
+  await expect(review).toContainText('Mapped benchmark is read-only.');
   expect(posts).toBe(1);
 });
 

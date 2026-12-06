@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 const endpoint = '/api/desk/evaluations';
 const running = phase => ['queued', 'publishing', 'tracking'].includes(phase);
 
-export function FundedEvaluation() {
+export function FundedEvaluation({ linkedRequestId } = {}) {
   const [evaluation, setEvaluation] = useState(null);
   const [requestId, setRequestId] = useState(null);
   const [error, setError] = useState(null);
@@ -14,15 +14,16 @@ export function FundedEvaluation() {
   useEffect(() => {
     const controller = new AbortController();
     let timer;
-    const id = requestId ?? new URLSearchParams(location.search).get('evaluation');
+    const id = linkedRequestId ?? requestId ?? new URLSearchParams(location.search).get('evaluation');
     async function refresh() {
       try {
         const response = await fetch(endpoint + (id ? '?request=' + encodeURIComponent(id) : ''), { cache: 'no-store', signal: controller.signal });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
         setEvaluation(body.evaluation);
-        setError(body.online === false && running(body.evaluation?.phase) ? 'The evaluation worker is offline. The request is saved.' : null);
-        if (running(body.evaluation?.phase)) timer = setTimeout(refresh, 2500);
+        const waiting = running(body.evaluation?.phase) || (linkedRequestId && !body.evaluation);
+        setError(body.online === false && waiting ? 'The evaluation worker is offline. The request is saved.' : null);
+        if (waiting) timer = setTimeout(refresh, 2500);
       } catch (reason) {
         if (!controller.signal.aborted) { setError(reason.message); timer = setTimeout(refresh, 10_000); }
       } finally {
@@ -31,7 +32,7 @@ export function FundedEvaluation() {
     }
     refresh();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [requestId]);
+  }, [requestId, linkedRequestId]);
   async function run() {
     setSending(true);
     try {
@@ -63,12 +64,14 @@ export function FundedEvaluation() {
   const review = decision && '/desk?' + new URLSearchParams({ manage: 'vault', owner: decision.owner,
     vault: decision.vault, decision: id, evaluation: evaluation.requestId });
   return <section id="funded-evaluation" className="demo-live decision-panel" aria-label="Funded Hedera evaluation">
-    <h3>Evaluate the funded Hedera position</h3>
+    <h3>{linkedRequestId ? 'LP decision after this buy' : 'Evaluate the funded Hedera position'}</h3>
     <p>SaucerSwap V2 · Hedera testnet vault 0.0.11721194</p>
-    <button type="button" className="demo-button" disabled={!ready || sending || running(evaluation?.phase)} onClick={run}>Run evaluation</button>
+    {linkedRequestId && !evaluation && !error && <p role="status">Waiting for the worker to evaluate this confirmed swap.</p>}
+    {!linkedRequestId && <button type="button" className="demo-button" disabled={!ready || sending || running(evaluation?.phase)} onClick={run}>Run evaluation</button>}
     {error && <p role="alert">{error}</p>}
     {evaluation && !sending && <div data-request={evaluation.requestId} aria-live="polite">
       <p><b>{status}</b> · {reason ?? 'Waiting for the evaluation worker.'}</p>
+      {evaluation.triggerReceipt && <p><a href={'https://hashscan.io/testnet/transaction/' + evaluation.triggerReceipt}>Triggering trader swap ↗</a></p>}
       {evaluation.modelUsage === 'skipped-policy' && <p>Policy check stopped the run before the Analyst or AI Risk Officer was called.</p>}
       {!!evaluation.models?.votes?.length && <p>Analyst votes · {evaluation.models.votes.map(vote => vote.label + ' ' + vote.choice).join(' · ')}</p>}
       {evaluation.candidates?.some(c => c.scoreOutput) && <details><summary>Quant · reduction economics</summary>

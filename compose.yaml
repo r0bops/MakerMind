@@ -78,6 +78,7 @@ services:
     restart: unless-stopped
     command: ["node", "packages/decision/desk-evaluation-worker.mjs"]
     environment:
+      MAKERMIND_PRESSURE_DATABASE_URL: *local-database
       MAKERMIND_DECISIONS_DATABASE_URL: *local-database
       MAKERMIND_WORKER_ACTIVITY_DATABASE_URL: *local-database
       MAKERMIND_GIT_COMMIT: ${MAKERMIND_GIT_COMMIT:-}

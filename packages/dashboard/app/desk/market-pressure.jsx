@@ -1,5 +1,6 @@
 'use client';
 
+import { FundedEvaluation } from './funded-evaluation';
 import ScenarioReview from './scenario-review';
 import { MARKET_CASES } from '../../lib/market-scenarios';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -99,7 +100,7 @@ export function BuyPressure({ initialBps, baseline, setBaseline, quote: lastQuot
     </> : busy ? <p role="status">Reading the starting price from Hedera…</p> :
       <button type="button" onClick={() => read(0, null)}>Retry starting price</button>}
     <section aria-label="Buy pressure agent decisions"><h3>Agent decisions</h3>
-      <p><b>Analyst and Risk Officer</b> · LP review skipped. This scenario uses the separate trader wallet.</p>
+      <p><b>Analyst and Risk Officer</b> · The trader wallet submits the swap. A confirmed buy triggers a separate review of the LP position.</p>
       <p><b>Quote engine</b> · {quote ? quote.reached ? 'The target fits the input cap.' : 'The target exceeds the quoted input cap.' : 'Waiting for a target quote.'}</p>
       <p><b>Trader executor</b> · {pending ? 'Awaiting network confirmation.' : trade.result?.status === 'failed' ? 'Submission failed.' : confirmed ? 'Last buy confirmed on Hedera testnet.' : 'No swap submitted.'}</p>
       {baseline && <ScenarioReview input={{ scenario: 'buy', asset: 'mmrUSDC', opening: Number(baseline.before),
@@ -130,6 +131,7 @@ export function BuyPressure({ initialBps, baseline, setBaseline, quote: lastQuot
         {observedMove !== null && <> ({observedMove.toLocaleString('en-US', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 2 })})</>}.
         {' '}Measured between blocks {confirmed.beforeBlock} and {confirmed.block}.</p>
       <p>Position #530 inventory · {confirmed.inventory.base} mmrUSDC and {confirmed.inventory.quote} mmrUSD.</p>
+      {confirmed.evaluationRequestId && <FundedEvaluation key={confirmed.evaluationRequestId} linkedRequestId={confirmed.evaluationRequestId} />}
     </section>}
   </section>;
 }

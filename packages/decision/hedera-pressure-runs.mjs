@@ -1,5 +1,6 @@
 // Only the dedicated testnet trader may sign. PostgreSQL reserves the run and its
 // transaction ID before broadcast, including when two dashboard replicas receive a click.
+import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 import { Client, PrivateKey, Transaction } from '@hiero-ledger/sdk';
 import { VERIFIED_MARKET as market, hederaAddress } from './hedera-market.mjs';
@@ -54,10 +55,11 @@ async function reconcile(row, db = database()) {
     if (native?.transactions?.some(tx => tx.result === 'SUCCESS')) return pending;
     expired = true;
   }
-  const result = expired ? { status: 'failed', txId: row.tx_id, reason: 'No successful transaction by expiry' } : receipt.result === 'SUCCESS' ? { ...await confirmedBuy(receipt, row.quote), txId: row.tx_id } :
+  const result = expired ? { status: 'failed', txId: row.tx_id, reason: 'No successful transaction by expiry' } : receipt.result === 'SUCCESS' ? { ...await confirmedBuy(receipt, row.quote), txId: row.tx_id, evaluationRequestId: randomUUID() } :
     { status: 'failed', txId: row.tx_id, reason: receipt.result };
-  await db.query('UPDATE hedera_pressure_runs SET result=$1 WHERE tx_id=$2', [result, row.tx_id]);
-  return result;
+  // The first reconciler reserves the evaluation ID. Concurrent callers return that same receipt.
+  const saved = await db.query('UPDATE hedera_pressure_runs SET result=COALESCE(result,$1) WHERE tx_id=$2 RETURNING result', [result, row.tx_id]);
+  return saved.rows[0].result;
 }
 
 export async function pressureStatus(block) {
