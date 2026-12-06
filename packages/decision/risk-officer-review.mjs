@@ -9,7 +9,8 @@
 //
 // The deterministic checks remain mandatory. They run first, are returned with
 // the model answer, and cannot be overridden by an affirmative model vote.
-import { isExecutableReferenceKind } from './hedera-market.mjs';
+import { reductionFeeBudget, scoreFundedReduction } from './hedera-decision-score.mjs';
+import { isExecutableReferenceKind, marketDigest, VERIFIED_MARKET } from './hedera-market.mjs';
 import { deskProposalPayload } from './desk-preparation.mjs';
 import { inspectDecisionFreshness } from './desk-freshness.mjs';
 import { MODEL_PROMPT_VERSION, SYSTEM_ONE_ENDPOINT, loadOpenCodeKey } from './decision-models.mjs';
@@ -245,18 +246,38 @@ export function deriveRiskVerdict({ state, answer }) {
   return { status: 'APPROVE', reason: `WITHIN_POLICY: safe ${probability(answer.executionSafe)}; ${evidence}`, checks };
 }
 
+function hasPositiveReductionScore(decision, now) {
+  const { candidate, snapshot, terms, market = VERIFIED_MARKET } = decision;
+  if (candidate?.eligible !== true || candidate.scoreInput?.version !== 2 ||
+      decision.quant?.version !== 'quant-scoring-v2') return false;
+  try {
+    if (snapshot?.marketDigest !== marketDigest(market)) return false;
+    const feeBudget = reductionFeeBudget(market, snapshot.feeExchangeRate, now);
+    if (!feeBudget) return false;
+    const { input, output } = scoreFundedReduction({ liquidity: BigInt(terms.liquidity), pool: snapshot.pool,
+      custody: snapshot.custody, reference: snapshot.reference, feeBudget });
+    return sha256(input) === sha256(candidate.scoreInput) && output.versusHold === candidate.score &&
+      BigInt(output.versusHold) > 0n;
+  } catch {
+    return false;
+  }
+}
+
 export function deterministicDeskChecks({ decision, proposal, now = Math.floor(Date.now() / 1000) } = {}) {
   const freshness = inspectDecisionFreshness(decision, { now });
   const expected = decision?.id ? deskProposalPayload(decision) : null;
   const same = (left, right) => String(left ?? '') === String(right ?? '');
   const proposalMatches = Boolean(proposal && expected &&
     proposal.decisionId === decision.id && proposal.candidate === decision.candidate?.id &&
-    same(proposal.calldataHash, expected.calldataHash) && proposal.evidenceDigest === decision.snapshotDigest &&
+    same(proposal.calldataHash, expected.calldataHash) && same(proposal.nonce, expected.nonce) &&
+    proposal.quant?.sha256 === expected.quant.sha256 && proposal.quant?.commit === expected.quant.commit && proposal.evidenceDigest === decision.snapshotDigest &&
     String(proposal.expiresAt) === String(decision.expiresAt) && proposal.action === expected.action);
   const reference = decision?.snapshot?.reference;
   return [
     { id: 'decision-current', pass: freshness.current, observed: freshness.current ? 'READY' : `${freshness.reason}: ${freshness.detail}` },
     { id: 'proposal-bound', pass: proposalMatches, observed: proposalMatches ? 'exact decision' : 'proposal differs from the decision' },
+    { id: 'positive-reduction-score', pass: hasPositiveReductionScore(decision, now),
+      observed: `eligible ${decision.candidate?.eligible === true}, versus holding ${decision.candidate?.score ?? 'missing'}` },
     { id: 'reference-timestamp', pass: reference?.observationKind === 'provider-timestamp',
       observed: reference?.observationKind ?? 'missing provider observation kind' },
     { id: 'reference-assets', pass: isExecutableReferenceKind(reference?.kind),

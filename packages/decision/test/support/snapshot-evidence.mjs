@@ -1,3 +1,4 @@
+import { scoreFundedReduction, reductionFeeBudget } from '../../hedera-decision-score.mjs';
 import { Interface } from 'ethers';
 import { buildDecisionSnapshot } from '../../decision-snapshot.mjs';
 import { executionCalldata } from '../../desk-recovery.mjs';
@@ -53,4 +54,17 @@ export function evidenceSnapshot({ config = market, decisionId = null, reference
       observedAt: decisionAt, observationKind: 'provider-timestamp', snapshot: 'kraken:USDCUSD:test', ...reference },
     decisionBlock, now, feeExchangeRate,
   });
+}
+
+// Give the funded Risk Officer fixture reproducible prices, liquidity and a current fee valuation.
+export function scoredFixture(config, reference = {}) {
+  const snapshot = evidenceSnapshot({ config, feeExchangeRate: {
+    cent_equivalent: 1, hbar_equivalent: 1000000, expiration_time: decisionAt + 120,
+  }, reference: { kind: config.reference.kind, source: config.reference.source, priceBaseUnits: '96000000', ...reference } });
+  const { input, output } = scoreFundedReduction({ liquidity: BigInt(snapshotFixture.terms.liquidity),
+    pool: snapshot.pool, custody: snapshot.custody, reference: snapshot.reference,
+    feeBudget: reductionFeeBudget(config, snapshot.feeExchangeRate, decisionAt) });
+  const candidate = { ...snapshotFixture.candidate, score: output.versusHold, versusHold: output.versusHold,
+    eligible: BigInt(output.versusHold) > 0n, scoreInput: input, scoreOutput: output };
+  return { snapshot, candidate };
 }

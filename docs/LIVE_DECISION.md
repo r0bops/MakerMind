@@ -105,15 +105,10 @@ the model votes and decision ID, is [live-decision-2026-12-05.json](evidence/liv
 
 The separate Risk Officer replay is
 [risk-officer-veto-2026-12-05.json](evidence/risk-officer-veto-2026-12-05.json).
-It is a **synthetic near-limit replay**, not a live market recommendation. The
-deterministic gate passes: the snapshot is READY, the reference has a provider
-timestamp and an executable kind, the proposal is bound, and the divergence is
-inside the 300 bps limit. Gemini Decision then rejects the exact reduction and
-flags the policy headroom, so the recorded verdict is a `VETO`. This is the
-model-led case the deterministic checks alone did not resolve. Reproduce the
-recorded answer offline with `npm run risk:replay --prefix packages/decision`;
-`npm run risk:replay --prefix packages/decision -- --live` makes a fresh Gemini
-call and needs `OPENCODE_API_KEY` in the server environment.
+In this synthetic near-limit replay on 5 December, the deterministic policy passed and Gemini vetoed the exact reduction. The candidate was 12,345 quote base units below holding. Today the Risk Officer also independently recomputes the funded score from the pinned snapshot, fees and reduction size. It vetoes an unreproducible, zero or negative score even when the model approves.
+
+Run `npm run risk:replay --prefix packages/decision` to see both the recorded and current policy outcomes. Add `-- --live` for a fresh model call on a separately scored synthetic candidate, using `OPENCODE_API_KEY`. An optional `--out=<new-file>` saves the result.
+
 
 ## Fresh Hedera decision for position #530
 

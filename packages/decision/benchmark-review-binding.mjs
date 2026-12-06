@@ -23,14 +23,13 @@ async function loadFixture(previous) {
     Date.now = realNow;
   }
 }
-const { decisionAt, snapshotFixture, evidenceSnapshot } = await loadFixture(first);
+const { decisionAt, snapshotFixture, scoredFixture } = await loadFixture(first);
 const { market, owner, vault, terms, coordination } = snapshotFixture;
 const direct = structuredClone(market);
 direct.reference.kind = 'direct';
 direct.reference.source = 'test:exact-pair';
 direct.reference.mapping = 'Synthetic direct quote for this fixture pair.';
-const snapshot = evidenceSnapshot({ config: direct, reference: { kind: 'direct' } });
-const candidate = { ...snapshotFixture.candidate, score: '460', versusHold: '460', eligible: true };
+const { snapshot, candidate } = scoredFixture(direct);
 const prepared = prepareDeskDecision({ owner, vault, asset: 'mmrUSDC/mmrUSD', action: 'reduction', terms,
   snapshot, market: direct, candidate, candidates: [{ id: 'HOLD', eligible: true, score: '0' }, candidate],
   coordination, now: decisionAt });

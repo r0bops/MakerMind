@@ -72,7 +72,7 @@ export function prepareDeskDecision({
       versusHold: item.versusHold ?? null, eligible: item.eligible ?? null, reason: item.reason ?? null,
       description: item.description ?? null }));
   const decision = {
-    id, owner, vault, network, asset, action, terms, candidate, quant,
+    id, owner, vault, network, asset, action, terms, candidate, quant, market,
     snapshotDigest: snapshot.digest, snapshot: boundSnapshot, expiresAt, coordination,
     candidates: quantMenu,
     proposal: { ...(authorization ? { authorization } : {}), expiresAt, quant, candidate, calldata: candidate.calldata, summary: candidate.label ?? null },
@@ -143,8 +143,23 @@ export function assertPreparedBoundary(prepared, { now = Math.floor(Date.now() /
   return true;
 }
 
+const hcsEnvelope = (payload, operatorId) =>
+  canonical({ p: 'hcs-10', op: 'message', operator_id: operatorId, data: canonical(payload) });
+
+export function reviewedDeskVerdict(decision, sequence, review) {
+  const payload = deskVerdictPayload(decision, sequence, review);
+  payload.reviewer = review.model.model;
+  const operator = `${decision.coordination.riskInbound}@${decision.coordination.risk}`;
+  if (Buffer.byteLength(hcsEnvelope(payload, operator)) > 1024) {
+    payload.reason = /^[A-Z][A-Z0-9_]{0,63}(?=[;:]|$)/.exec(review.reason)?.[0] ?? `RISK_${review.status}`;
+    payload.reviewDigest = sha256(JSON.parse(JSON.stringify(review)));
+  }
+  serializeDeskHcsMessage(payload, operator);
+  return payload;
+}
+
 export function serializeDeskHcsMessage(payload, operatorId) {
-  const message = canonical({ p: 'hcs-10', op: 'message', operator_id: operatorId, data: canonical(payload) });
+  const message = hcsEnvelope(payload, operatorId);
   assert(Buffer.byteLength(message) <= 1024, 'The desk HCS-10 message exceeds 1024 bytes');
   return message;
 }
