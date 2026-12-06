@@ -1,3 +1,5 @@
+import { fork } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { example, readProfile, saveProfile } from './operator-profile.mjs';
@@ -7,15 +9,19 @@ const host = '127.0.0.1:' + port;
 const origin = 'http://' + host;
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function page(profile = {}, message = '', failed = false) {
-  const account = '(0\\.0\\.[1-9][0-9]{0,18}|0x[0-9a-fA-F]{40})';
+function documentStart(title, { setup = false, refresh = false } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Operator setup · MakerMind</title><link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/setup.css"><script src="/wallet.js" defer></script></head>
+${refresh ? '<meta http-equiv="refresh" content="2">' : ''}
+<title>${title} · MakerMind</title><link rel="icon" href="/brand.svg"><link rel="stylesheet" href="/setup.css">${setup ? '<script src="/wallet.js" defer></script>' : ''}</head>
 <body><header><div class="bar">
 <a class="wordmark" href="/" aria-label="MakerMind setup home"><img src="/brand.svg" alt="" width="39" height="39"><span>MAKER<strong>MIND</strong></span></a>
 <span class="scaffold"><img src="/hedera.svg" alt="" width="20" height="20">Scaffold HBAR</span>
-</div></header>
-<main><section class="intro" aria-labelledby="title"><h1 id="title">Set up <em>your agent</em></h1>
+</div></header>`;
+}
+
+function page(profile = {}, message = '', failed = false) {
+  const account = '(0\\.0\\.[1-9][0-9]{0,18}|0x[0-9a-fA-F]{40})';
+  return documentStart('Operator setup', { setup: true }) + `<main><section class="intro" aria-labelledby="title"><h1 id="title">Set up <em>your agent</em></h1>
 <p>Choose the Hedera accounts your agent will read and the module that makes its recommendations.</p>
 <img class="art" src="/depth.webp" alt="" width="1200" height="800">
 </section>
@@ -37,7 +43,7 @@ function page(profile = {}, message = '', failed = false) {
 <div class="row"><div><label for="module">Agent module</label><small id="module-help">Local JavaScript file that exports <code>propose(context)</code>.</small></div>
 <input id="module" name="module" required aria-describedby="module-help" value="${escape(profile.module ?? example)}" spellcheck="false"></div>
 ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + escape(message) + '</p>' : ''}
-<button type="submit">Save setup <span aria-hidden="true">→</span></button>
+<button type="submit">Save and run agent <span aria-hidden="true">→</span></button>
 </form></main>
 <dialog id="identity" aria-labelledby="identity-title">
 <h2 id="identity-title">Create agent account</h2>
@@ -61,6 +67,51 @@ ${message ? '<p class="notice" role="' + (failed ? 'alert' : 'status') + '">' + 
 </dialog></body></html>`;
 }
 
+// Keep the latest run in this local server. Reloading the result only reads its status.
+let latestRun;
+let saving = false;
+
+function startRecommendation(profile) {
+  const run = { id: randomUUID(), profile, pending: true };
+  latestRun = run;
+  try {
+    const child = fork(new URL('./operator.mjs', import.meta.url), ['run-profile', JSON.stringify(profile)], {
+      execArgv: ['--env-file-if-exists=.env'], stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      timeout: 60000, killSignal: 'SIGKILL',
+    });
+    child.once('message', message => {
+      if (message?.result?.proposal) run.result = message.result;
+      else run.error = message?.error || 'The module returned no recommendation.';
+      run.pending = false;
+    });
+    child.once('error', () => { run.error = 'Could not start the agent process.'; run.pending = false; });
+    child.once('exit', (_code, signal) => {
+      if (!run.pending) return;
+      run.error = signal === 'SIGKILL' ? 'The agent exceeded the 60-second limit.' : 'The agent exited before returning a recommendation.';
+      run.pending = false;
+    });
+  } catch {
+    run.error = 'Could not start the agent process.';
+    run.pending = false;
+  }
+  return run;
+}
+
+function recommendationPage(run) {
+  const { profile, result, pending } = run;
+  const content = pending
+    ? '<p role="status">Reading the Hedera accounts and running your agent. This page updates automatically.</p>'
+    : result
+      ? '<h2>' + escape(result.proposal.action) + '</h2><p>' + escape(result.proposal.reason) + '</p>'
+      : '<p role="alert">' + escape(run.error) + '</p>';
+  return documentStart('Agent recommendation', { refresh: pending }) + `<main class="result-page">
+<section aria-labelledby="run-title"><p class="notice">Setup saved · Hedera ${escape(profile.network)}</p>
+<h1 id="run-title">${pending ? 'Running your agent' : result ? 'Agent recommendation' : 'Agent run stopped'}</h1>
+<div class="run-result">${content}</div>
+<dl><dt>Owner</dt><dd>${escape(result?.owner ?? profile.owner)}</dd><dt>Agent</dt><dd>${escape(result?.agent ?? profile.agentAccount)}</dd></dl>
+<a href="/">${run.error ? 'Review setup and retry' : 'Back to setup'}</a></section></main></body></html>`;
+}
+
 const server = createServer(async (request, response) => {
   function send(status, type, body) {
     response.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
@@ -69,9 +120,15 @@ const server = createServer(async (request, response) => {
   }
   if (request.headers.host !== host) return send(403, 'text/plain', 'Open ' + origin);
   try {
+    if (request.method === 'GET' && request.url.startsWith('/runs/')) {
+      if (latestRun && request.url === '/runs/' + latestRun.id) {
+        return send(200, 'text/html; charset=utf-8', recommendationPage(latestRun));
+      }
+      return send(404, 'text/html; charset=utf-8', page(await readProfile() ?? {}, 'This run is no longer available. Start a new run below.'));
+    }
     if (request.method === 'GET' && ['/', '/?saved'].includes(request.url)) {
       return send(200, 'text/html; charset=utf-8', page(await readProfile() ?? {},
-        request.url === '/?saved' ? 'Settings saved. Run npm run agent:run in the generated project.' : ''));
+        request.url === '/?saved' ? 'Settings saved. You can run the agent below.' : ''));
     }
     const assets = { '/setup.css': ['setup.css', 'text/css'], '/wallet.js': ['setup-wallet.js', 'text/javascript'],
       '/ethers.js': ['../packages/decision/node_modules/ethers/dist/ethers.min.js', 'text/javascript'],
@@ -95,13 +152,20 @@ const server = createServer(async (request, response) => {
     }
     const form = new URLSearchParams(Buffer.concat(chunks).toString());
     const profile = Object.fromEntries(['network', 'owner', 'agentAccount', 'module'].map(key => [key, form.get(key)?.trim() ?? '']));
+    if (saving || latestRun?.pending) {
+      return send(409, 'text/html; charset=utf-8', page(profile, 'Another setup or agent run is in progress. Try again when it finishes.', true));
+    }
+    saving = true;
     try {
       await saveProfile(profile);
     } catch (error) {
       const message = error.code === 'ENOENT' ? 'The agent module file could not be found. Check the path.' : error.message;
       return send(400, 'text/html; charset=utf-8', page(profile, message, true));
+    } finally {
+      saving = false;
     }
-    response.writeHead(303, { Location: '/?saved', 'Cache-Control': 'no-store' });
+    const run = startRecommendation(profile);
+    response.writeHead(303, { Location: '/runs/' + run.id, 'Cache-Control': 'no-store' });
     response.end();
   } catch {
     send(500, 'text/plain', 'Could not read or save the local operator settings.');

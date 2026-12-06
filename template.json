@@ -31,11 +31,11 @@
               "command": "npm run setup:browser"
             },
             {
-              "label": "Open setup in your browser",
+              "label": "Open setup and select Save and run agent",
               "url": "http://127.0.0.1:4186/"
             },
             {
-              "label": "Run your agent against the selected Hedera accounts",
+              "label": "Optional: repeat the recommendation from the terminal",
               "command": "npm run agent:run"
             },
             {

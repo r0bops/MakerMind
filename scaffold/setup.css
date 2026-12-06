@@ -79,3 +79,13 @@ dialog label { display: block; font-size: 14px; margin: 12px 0 6px; }
 #backup a { display: block; color: var(--mint); padding-block: 10px; }
 #backup .download { background: var(--mint); color: #0b1c12; border-radius: 7px; text-align: center; padding: 12px; font-weight: 600; }
 #close-identity { margin-top: 14px; }
+.result-page { display: block; max-width: 780px; }
+.result-page section { background: #0e1015; border: 1px solid var(--line); border-radius: 16px; padding: clamp(22px, 4vw, 44px); overflow-wrap: anywhere; }
+.result-page h1 { font-size: clamp(38px, 5vw, 58px); }
+.run-result { margin-block: 24px; padding-block: 18px; border-block: 1px solid var(--line); }
+.run-result p { line-height: 1.55; white-space: pre-wrap; }
+.run-result h2 { margin-bottom: 8px; color: var(--mint); }
+.result-page dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; }
+.result-page dt { color: var(--muted); }
+.result-page dd { margin: 0; font-family: ui-monospace, monospace; }
+.result-page a { display: inline-block; padding-block: 12px; color: var(--mint); }

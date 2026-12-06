@@ -365,15 +365,14 @@ npx --yes scaffold-hbar@1.1.1 makermind \
   --network testnet --package-manager npm --skip-hedera-skills
 cd makermind
 npm run setup:browser
-# Open http://127.0.0.1:4186/ and save the operator settings.
-# In another terminal in the same directory:
-npm run agent:run
+# Open http://127.0.0.1:4186/ and select Save and run agent.
+# Optional checks in another terminal:
 npm run replay
 npm run foundry:test
 npm run next:dev
 ```
 
-Browser setup runs on your computer. For the terminal wizard, use `npm run setup:operator`. Both accept a network (testnet by default), your public owner wallet, your agent’s public Hedera account, and a JavaScript module. You can enter a Hedera account ID or EVM address. In browser setup, **Create agent account** generates an ECDSA wallet locally. Choose a backup password and select **Download keystore and use address**. Keep the encrypted JSON and password so you can restore the wallet. Send HBAR to the new address on the selected Hedera network, then open the HashScan link to confirm its account number before running your agent. Existing accounts can be entered directly. [Hedera auto account creation](https://docs.hedera.com/learn/core-concepts/accounts/auto-account-creation)
+Browser setup saves your profile and immediately runs your selected local module with the two Hedera account records. The result page displays its action and reason, or an error you can correct and retry. Refreshing the result page only checks the existing run. For the terminal wizard, use `npm run setup:operator`. Both accept a network (testnet by default), your public owner wallet, your agent’s public Hedera account, and a JavaScript module. You can enter a Hedera account ID or EVM address. In browser setup, **Create agent account** generates an ECDSA wallet locally. Choose a backup password and select **Download keystore and use address**. Keep the encrypted JSON and password so you can restore the wallet. Send HBAR to the new address on the selected Hedera network, then open the HashScan link to confirm its account number before running your agent. Existing accounts can be entered directly. [Hedera auto account creation](https://docs.hedera.com/learn/core-concepts/accounts/auto-account-creation)
 
 Re-run setup to change the choices stored in the ignored `.makermind/operator.json`. Your module exports `propose({ network, owner, agent })` and returns `{ action, reason }`. Each account includes its ID, EVM address, tinybar balance, observation time and Mirror Node source. Use `.env` for any API credentials your module needs.
 

@@ -32,10 +32,13 @@ async function setup(args) {
   }
 }
 
-async function readAccount(network, id) {
+async function readAccount(network, id, role) {
   const url = networks[network] + '/api/v1/accounts/' + encodeURIComponent(id);
   const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-  if (!response.ok) throw new Error('Could not read ' + id + ' on ' + network + ' (HTTP ' + response.status + ').');
+  if (response.status === 404) throw new Error('The ' + role + ' account ' + id + ' was not found on ' + network +
+    '. Check the network and address. For a new agent wallet, fund it with HBAR and allow time for indexing.');
+  if (response.status === 400) throw new Error('Hedera could not read the ' + role + ' identifier. Check the address or account number on ' + network + '.');
+  if (!response.ok) throw new Error('Could not read the ' + role + ' account ' + id + ' on ' + network + ' (HTTP ' + response.status + ').');
   const record = await response.json();
   if (record.deleted !== false || !record.account ||
       ![record.account, record.evm_address?.toLowerCase()].includes(id.toLowerCase()) ||
@@ -46,26 +49,29 @@ async function readAccount(network, id) {
     observedAt: record.balance.timestamp, source: url };
 }
 
-async function run() {
-  const profile = await readProfile();
+async function run(profile) {
   if (!profile) throw new Error('Run npm run setup:operator first.');
   const { propose } = await import(pathToFileURL(resolve(profile.module)).href);
   if (typeof propose !== 'function') throw new Error('Export a propose(context) function from ' + profile.module + '.');
-  const [owner, agent] = await Promise.all([readAccount(profile.network, profile.owner), readAccount(profile.network, profile.agentAccount)]);
+  const [owner, agent] = await Promise.all([readAccount(profile.network, profile.owner, 'owner'), readAccount(profile.network, profile.agentAccount, 'agent')]);
   const context = { network: profile.network, owner, agent };
   const proposal = await propose(context);
   if (!proposal || typeof proposal.action !== 'string' || !proposal.action.trim() ||
       typeof proposal.reason !== 'string' || !proposal.reason.trim()) throw new Error('Return an action and a reason as nonempty strings.');
-  console.log(JSON.stringify({ network: profile.network, owner: owner.accountId, agent: agent.accountId,
-    proposal: { action: proposal.action, reason: proposal.reason } }, null, 2));
+  return { network: profile.network, owner: owner.accountId, agent: agent.accountId,
+    proposal: { action: proposal.action, reason: proposal.reason } };
 }
 
 try {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'setup') await setup(args);
-  else if (command === 'run' && !args.length) await run();
+  else if (command === 'run' && !args.length) console.log(JSON.stringify(await run(await readProfile()), null, 2));
+  else if (command === 'run-profile' && process.send && args.length === 1) {
+    process.send({ result: await run(JSON.parse(args[0])) });
+  }
   else throw new Error('Use npm run setup:operator or npm run agent:run.');
 } catch (error) {
-  console.error(error.message);
+  if (process.send) process.send({ error: error.message || 'The agent run failed.' });
+  else console.error(error.message);
   process.exitCode = 1;
 }
