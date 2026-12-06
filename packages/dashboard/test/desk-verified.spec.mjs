@@ -73,7 +73,7 @@ async function mockVerified(page, body = snapshot()) {
 test('funding entry shows the Sepolia LP alongside the other funded positions without starting simulation', async ({ page }) => {
   const body = snapshot();
   const ethereum = {
-    status: 'live',
+    status: 'live', source: 'rpc', asOf: { block: '12281587' },
     network: { name: 'Ethereum Sepolia', chainId: '11155111' },
     position: { tokenId: '235356', feeTier: '0.05%' },
     amounts: [
