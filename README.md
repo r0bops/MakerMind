@@ -275,6 +275,8 @@ npm run record -- verify <topic> <sequence> disclosure.json
 
 [`record-store.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/record-store.mjs) · [`record.mjs`](https://github.com/r0bops/MakerMind/blob/main/packages/decision/record.mjs)
 
+Operators can enable **Inspect encrypted mainnet records** in the desk’s Activity panel with `MAKERMIND_MAINNET_AUDIT_TOPIC` and `MAKERMIND_MAINNET_AUDIT_EXECUTOR`. It reads up to 25 messages from the public mainnet Mirror Node and checks the topic submit key, payer and signature before displaying a commitment. Supply the record key only to the owner’s local CLI to open a disclosure. Set `HEDERA_NETWORK=mainnet` for that CLI. This reader has been tested with signed fixtures. A funded mainnet deployment is pending.
+
 ### How we use Hedera
 
 | Hedera service                         | What it does in MakerMind                                                                                                                                                               | Code and evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

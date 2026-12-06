@@ -317,7 +317,7 @@ function BalanceLines({ balances }) {
   });
 }
 
-export default function Desk({ initialMode, initialScenario, initialAsset, initialView, scaffoldReplay = false, guestReplay = false }) {
+export default function Desk({ initialMode, initialScenario, initialAsset, initialView, mainnetAudit = false, scaffoldReplay = false, guestReplay = false }) {
   const [mode, setModeState] = useState(typeof initialMode === 'string' && Object.hasOwn(MODES, initialMode) ? initialMode : 'live');
   const [worker, setWorker] = useState(null);
   const [vtab, setVtab] = useState(initialView === 'funded' ? 'desk' : Object.hasOwn(VERIFIED_TABS, initialView) ? initialView : initialMode === 'verified' ? 'position' : 'price');
@@ -479,7 +479,7 @@ export default function Desk({ initialMode, initialScenario, initialAsset, initi
             : <p className="chartcard" role="status">{reference.error || 'Reading the market price…'}</p>)
           : view.verified ? (vtab === 'saucerswap' ? <SaucerswapPosition position={view.chain?.saucerswapPosition} error={view.error} />
           : vtab === 'desk' ? <FundedDesk desk={view.chain?.fundedDesk} onOpenUniswap={() => selectTab('position')} />
-          : vtab === 'activity' ? <VerifiedActivity events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
+          : vtab === 'activity' ? <VerifiedActivity mainnetAudit={mainnetAudit} events={view.events} producers={view.liveStatus?.producers ?? {}} budget={view.liveStatus?.budget ?? null} observedAt={view.observedAt} source={view.liveStatus?.source ?? 'hedera-mirror-node'} connection={view.connection} />
           : vtab === 'exposure' ? <ExposurePanel exposure={view.exposure} />
             : vtab === 'shift' ? <ShiftPanel shifts={view.shifts} />
               : vtab === 'vault' ? <VaultPanel vault={view.vaultState ? { ...view.vaultState, error: view.vaultState?.live ? null : view.snapshot?.source?.vault?.error } : null} draft={loadSetup()} />
