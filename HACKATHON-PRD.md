@@ -3,7 +3,7 @@
 **Track:** ETHGlobal Agentic Markets — Hedera: *Smartest DeFi Agent* ($4k / $2k / $1k)
 **Tagline:** Plug-and-play agentic market making for independent LPs and bootstrapped DeFi protocols.
 **Team:** Adrija Chakravorty (product & quantitative risk) · Roberto (engineering lead)
-**Build window:** 72 focused hours, AI-assisted: scaffold-hbar (`payments-scheduler` base), Hedera harness spec recipes, Hedera Skills, Hedera Agent Kit JS v4, AI coding agents
+**Build window:** 72 focused hours, AI-assisted: scaffold-hbar (`payments-scheduler` base), Hedera harness spec recipes, Hedera Skills and AI coding agents
 **Decisions and review:** answers to the open design questions are in [docs/DECISIONS.md](docs/DECISIONS.md); the independent technical review is on the [`second-opinion` branch](https://github.com/r0bops/MakerMind/blob/second-opinion/SECOND-OPINION.md).
 **Last updated:** 2026-12-04. Every external fact is footnoted in [Sources](#sources). Anything marked *(verify)* still needs checking on-chain before you rely on it.
 
@@ -118,7 +118,7 @@ One dashboard shows all three: a lane per agent that lights up when it acts, eac
 | **Smart contracts (EVM)** | `MandateVault` wraps SaucerSwap V2 NonfungiblePositionManager calls (mint with `refundETH` multicall, increase, decrease, collect, burn) | Bounded authority: even a compromised agent can't take funds or exceed limits |
 | **HTS** | Test assets `tSTOCK` (stands in for the SODAX stock tokens, which are mainnet-only) and testnet USDC `0.0.429274` [S14]; the vault associates the tokens and the LP NFT | Matches how SaucerSwap and SODAX assets work on Hedera |
 | **Mirror Node** | Decision timeline, balances, positions, exchange rate (for the V2 mint fee) | Rebuilds the full history from public data |
-| **Hedera Agent Kit JS v4.2** | Agent runtime: core HCS, HTS, account and query plugins. Executor runs in **AUTONOMOUS** mode within vault limits; owner flows use **RETURN_BYTES** for signing [S19] | Built-in modes for human approval; LangChain and Vercel AI SDK adapters |
+| **Hedera Agent Kit JS v4.2** | Proposed plugin integration. The shipped runtime uses the Hiero SDK and a custom HCS-10 client. Original design: core HCS, HTS, account and query plugins. Executor runs in **AUTONOMOUS** mode within vault limits; owner flows use **RETURN_BYTES** for signing [S19] | Built-in modes for human approval; LangChain and Vercel AI SDK adapters |
 
 ### Authority and custody invariants
 
@@ -203,12 +203,12 @@ SaucerSwap's TVL is **about $17.0M** and Hedera's total DeFi TVL is **about $19.
 - **One $1M mandate** with 25% allocated to SaucerSwap adds about **+1.5%** to SaucerSwap's TVL. With 100% allocated, it adds about **+6%**.
 - Market makers also add **depth that produces fills**, which SaucerSwap's own RFC found missing [S3]. Better depth attracts more trading flow, which brings more fees and more LPs.
 
-### 4.3 Measured during the hackathon (proof, not projection)
-A soak run starts as soon as the first SaucerSwap V2 desk passes its gate, and the V3 order-book and Robinhood Chain desks join only when their own gates pass. A **network-impact counter** on the dashboard reads live from the Mirror Node. The figures below assume three desks for 36 hours; one desk produces about a third.
+### 4.3 Measured team usage and original soak targets
+From 00:35:38 to 00:38:24 UTC on 4 December 2026, the team replayer made 15 swaps on Hedera testnet pool `0.0.11721059`. This window includes one team account, zero external depositors and 89.673860 mmrUSDC of gross pool movement. Discovery interviews measure interest separately. Independent activity outside the measured window is unmeasured. [Counting rules and Mirror Node query](docs/USAGE_METRICS.md#measured-test-pool)
 
-**This is team-operated test traffic.** It shows the workload one desk generates (about 0.05 TPS for three desks), not adoption. Accounts controlled by outside LPs, returning owners and external deposits are counted and reported separately.
+The original soak targets below are planning estimates.
 
-| Metric | Expected at submission | How measured |
+| Metric | Original target | Measurement method |
 |---|---|---|
 | Hedera accounts created by MakerMind | ~15 team-operated (3 mandates × 5); pilot LPs' shadow-report accounts counted separately | Mirror Node `/accounts` for accounts our operator created |
 | HCS messages (audit + HCS-10) | ~5,000 | Mirror Node `/topics/{id}/messages` |
@@ -216,8 +216,6 @@ A soak run starts as soon as the first SaucerSwap V2 desk passes its gate, and t
 | HIP-1215 scheduled executions | ~400 | Schedule records |
 | x402 payments settled | ~100 | Facilitator and Mirror Node |
 | Shadow reports published | 5–10 | Public HCS topic |
-
-**Pitch line:** "Each MakerMind desk generates about 1,500 Hedera transactions a day. Here is the live counter from our own test desks, and here are the N outside LPs who ran a report."
 
 ### 4.4 Twelve-month projection (assumptions shown)
 
@@ -271,7 +269,7 @@ Hedera has venues (SaucerSwap V1, V2 and the V3 order book), wallets and agent t
 ## 6. Feasibility & Business Model
 
 ### Technical feasibility
-- **Hedera services required:** HCS, HCS-10/11/14, HIP-1215 and HIP-755 scheduling, smart contracts, HTS, Mirror Node, Agent Kit JS v4.2, `@x402/hedera`.
+- **Hedera services required:** HCS, HCS-10/11/14, HIP-1215 and HIP-755 scheduling, smart contracts, HTS, Mirror Node, the Hiero JavaScript SDK, `@x402/hedera`.
 - **Every core piece is verified on testnet:** SaucerSwap V2 contracts, the V3 order-book API, x402 on `hedera:testnet`, HIP-1215 (Final), Robinhood Chain testnet stock tokens.
 - **Team:** quantitative risk and model design (Adrija: Fullmetal Finance founder, physics/biophysics research, four DeFi hackathon wins); contracts and full-stack engineering (Roberto: several hackathon wins). AI coding agents handle boilerplate.
 - **Domain access:** 17 LP interviews, 2 protocol partners, direct conversations with Uniswap, Robinhood Chain, 1inch Aqua and SaucerSwap.
@@ -319,7 +317,7 @@ We start from Hedera's own tooling rather than an empty repo. This saves about 8
 | **scaffold-hbar `hedera-demo` template** | HTS, HCS and Mirror Node patterns for the audit topic and dashboard reads | ~1h |
 | **Hedera Skills** (installed by scaffold-hbar, plus `system-contracts`, `native-services-js`, `oracles`, `agent-kit-plugin`) [S29] | Gives the AI coding agents Hedera knowledge: HSS `0x16b` and HTS `0x167` system contracts, HCS and x402 with the JS SDK, Chainlink/Pyth feeds, and how to write Agent Kit plugins | Fewer wrong guesses by AI-written code |
 | **Hedera harness** (`hedera-harness` plugin) [S30] | One **spec recipe** (`.harness/spec.yaml`) per P0 user journey, written with `/create-harness-spec`, audited with `/review-harness-spec`, checked with `check-spec.sh`, and run with `hedera-harness run --max-attempts 3`, using **Playwright smoke tests** | Adds automatic proof of the definition of done; repeatable checks before the demo |
-| **Custom Agent Kit plugin** (built with the `agent-kit-plugin` skill) | `makermind-saucerswap-lp`: tools for minting, increasing, decreasing, collecting and burning V2 positions through the vault. The official SaucerSwap plugin only does swaps. | Another contribution to the ecosystem |
+| **Proposed custom Agent Kit plugin** (planned with the `agent-kit-plugin` skill) | `makermind-saucerswap-lp`: tools for minting, increasing, decreasing, collecting and burning V2 positions through the vault. The official SaucerSwap plugin only does swaps. | Another contribution to the ecosystem |
 
 **One stack.** The template supplies the contracts (Foundry) and the Next.js app. The decision worker, executor worker and PostgreSQL sit beside them, and Docker Compose runs the app, both workers and the database locally. PostgreSQL holds working state (jobs, approvals, execution status) so a worker can restart safely; HCS holds the public record. [docs/TECH_STACK.md](docs/TECH_STACK.md) has the layer-by-layer view.
 

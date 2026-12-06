@@ -1,6 +1,6 @@
 # Technical design and local stack
 
-This is the proposed implementation. The first end-to-end target is a MakerMind decision that manages an owner-authorized SaucerSwap V2 liquidity position on Hedera testnet.
+The testnet worker uses the Hiero JavaScript SDK and MakerMind’s HCS-10 client. The Analyst proposes, Quant scores, the Risk Officer reviews, and the restricted executor submits exact owner-approved terms. The #493 reduction settled into the vault. [Decision and receipt](DECISION_REPLAY.md#settlement-into-the-vault)
 
 The PRD proposes the Scaffold HBAR `payments-scheduler` template. The implementation uses Next.js and Foundry, and Docker Compose runs the dashboard and PostgreSQL. The decision and executor commands run separately.
 
@@ -15,7 +15,7 @@ The PRD proposes the Scaffold HBAR `payments-scheduler` template. The implementa
 | Component | Planned technology and responsibility |
 | --- | --- |
 | Dashboard and API | Show owner mandates, approvals, exposure, and performance versus holding. Use HashPack for wallet operations and Hedera Mirror Node data for the decision timeline. |
-| Decision worker | Run the Analyst and Risk Officer with a model API and Hedera Agent Kit. A deterministic quant engine compares feasible actions with holding the same assets. The worker can propose, veto, or escalate a move. |
+| Decision worker | Run the Analyst and Risk Officer with model APIs, the Hiero SDK and the custom HCS client. The original PRD proposed Hedera Agent Kit as a future plugin integration. A deterministic quant engine compares feasible actions with holding the same assets. The worker can propose, veto, or escalate a move. |
 | Executor worker | Recheck the verdict and current mandate, then submit approved operations through the vault and reconcile the results. Give this worker the restricted execution key. |
 | Vault and approvals | A Solidity `MandateVault` enforces pool, spending, exposure, and slippage limits. The owner approves large moves, can revoke delegation, and can withdraw. The design calls for Hedera scheduled approvals and a HIP-1215 heartbeat. |
 | Operational state and audit | Use PostgreSQL for jobs, approvals, and execution state: it is the working copy that lets a worker restart without submitting twice. Use Hedera Consensus Service for decision and execution records, with HashScan links for verification: it is the public record. If the two disagree, the chain is right. |
@@ -32,7 +32,7 @@ Use `npm run compose:down` (or `docker compose down`) to stop the stack and keep
 
 Keep the LP position under owner-recoverable custody. An executor-owned position would let the executor retain control after its vault permissions are revoked. Describe a change in liquidity units, range width, or inventory exposure using the actual unit measured. [Independent technical review](https://github.com/r0bops/MakerMind/blob/second-opinion/SECOND-OPINION.md)
 
-SaucerSwap V3 order-book quoting, Uniswap on Robinhood Chain, and the x402 policy API are proposed integrations. Add network, deployment, and transaction references when an adapter runs end to end. [Product requirements](../HACKATHON-PRD.md)
+The route scorer evaluates SaucerSwap order-book economics. The Robinhood Chain testnet v4 mint, x402 testnet signal purchase and LayerZero testnet deliveries have public receipts. [Route scoring](ORDERBOOK_ECONOMICS.md) · [Uniswap mint](UNISWAP_VENUE_CHECK.md) · [Paid signal](X402_SIGNAL.md) · [Bridge runs](BRIDGE_TESTNET.md)
 
 ## Added for the demo
 
