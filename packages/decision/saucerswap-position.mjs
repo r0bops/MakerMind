@@ -399,12 +399,15 @@ export function buildSaucerswapSnapshot({
     } };
 }
 
-async function readCosts(mirror, transactions) {
+export async function readSaucerswapGas(mirror, transactions) {
   const rows = await Promise.all(transactions.map(async (item) => {
     try {
       const record = await mirror(`transactions/${item.txId}`);
-      const parent = record?.transactions?.find((entry) => entry.nonce === 0);
-      if (!parent || parent.result !== 'SUCCESS' || !Number.isSafeInteger(parent.charged_tx_fee)) return { item, missing: true };
+      const matches = record?.transactions?.filter(entry => entry.transaction_id === item.txId &&
+        entry.nonce === 0 && entry.scheduled === false && entry.result === 'SUCCESS');
+      if (matches?.length !== 1) return { item, missing: true };
+      const [parent] = matches;
+      if (!Number.isSafeInteger(parent.charged_tx_fee) || parent.charged_tx_fee < 0) return { item, missing: true };
       return { item, tinybar: BigInt(parent.charged_tx_fee), transaction: parent };
     } catch {
       return { item, missing: true };
@@ -468,7 +471,7 @@ export async function readSaucerswapPosition({ rpc = defaultRpc, mirror = defaul
     mirror(`tokens/${SAUCERSWAP_POSITION.nft}/nfts/${SAUCERSWAP_POSITION.serial}`).catch(() => null),
     mirror(`accounts/${SAUCERSWAP_POSITION.vault}/tokens?limit=100`).catch(() => null),
     mirror(`blocks/${BigInt(block.number)}`).catch(() => null),
-    readCosts(mirror, SAUCERSWAP_COSTS),
+    readSaucerswapGas(mirror, SAUCERSWAP_COSTS),
   ]);
   const after = await rpc('eth_getBlockByNumber', [pinned, false]);
   if (after?.hash !== block.hash) throw new Error('The canonical Hedera EVM block changed during the read');

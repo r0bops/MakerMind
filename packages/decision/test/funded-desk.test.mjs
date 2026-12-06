@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildFundedDesk } from '../funded-desk.mjs';
 
+import { readSaucerswapGas } from '../saucerswap-position.mjs';
+import { readRobinhoodGas } from '../robinhood-position.mjs';
 import { historicalGasCost } from '../funded-gas.mjs';
 import eth from '../../dashboard/test/fixtures/robinhood-position.json' with { type: 'json' };
 import hbar from '../../dashboard/test/fixtures/saucerswap-position.json' with { type: 'json' };
@@ -93,4 +95,22 @@ test('historical conversion requires each observed receipt and native fee to mat
   const s = { ...saucerswap, net: { status: 'converted', netRaw: '-80485' } };
   assert.equal(buildFundedDesk({ robinhood: r, saucerswap: s }).total.net.afterGasRaw, '-95823');
   assert.equal(buildFundedDesk({ robinhood: r, saucerswap }).total.net.afterGasRaw, undefined);
+});
+
+test('fees are charged to a position only for its own setup transactions', async () => {
+  const [tx] = eth.costs.transactions;
+  const readEth = hash => readRobinhoodGas(async () => ({ transactionHash: hash, status: '0x1',
+    gasUsed: '0x2', effectiveGasPrice: '0x3' }), [tx]);
+  assert.equal((await readEth(tx.hash)).wei, 6n);
+  assert.deepEqual((await readEth('0x' + 'f'.repeat(64))).missing, [tx.hash]);
+
+  const [item] = hbar.costs.transactions;
+  const parent = { transaction_id: item.txId, nonce: 0, scheduled: false, result: 'SUCCESS', charged_tx_fee: 10 };
+  const readHbar = transactions => readSaucerswapGas(async () => ({ transactions }), [item]);
+  const unrelated = { ...parent, transaction_id: '0.0.1-1000000000-000000001' };
+  const child = { ...parent, nonce: 1 };
+  assert.equal((await readHbar([unrelated, child, parent])).tinybar, 10n);
+  for (const rows of [[child], [unrelated], [parent, parent], [{ ...parent, scheduled: true }]]) {
+    assert.deepEqual((await readHbar(rows)).missing, [item.txId]);
+  }
 });

@@ -374,11 +374,11 @@ async function readToken(rpc, address, method, args, blockTag, fallback) {
   }
 }
 
-async function readGas(rpc, transactions) {
+export async function readRobinhoodGas(rpc, transactions) {
   const receipts = await Promise.all(transactions.map(async (item) => {
     try {
       const receipt = await rpc('eth_getTransactionReceipt', [item.hash]);
-      if (!receipt || receipt.status !== '0x1') return { item, missing: true };
+      if (receipt?.transactionHash?.toLowerCase() !== item.hash.toLowerCase() || receipt.status !== '0x1') return { item, missing: true };
       const gasUsed = BigInt(receipt.gasUsed);
       const effectiveGasPrice = BigInt(receipt.effectiveGasPrice ?? receipt.gasPrice);
       return { item, gasUsed, effectiveGasPrice, feeWei: gasUsed * effectiveGasPrice };
@@ -451,7 +451,7 @@ export async function readRobinhoodPosition({ rpc = robinhoodTestnetRpc, blockTa
     readToken(rpc, expectedKey[1], 'balanceOf', [owner[0]], pinned, null),
   ]);
   const wallet = usdgBalance == null || tslaBalance == null ? null : { usdgRaw: BigInt(usdgBalance), tslaRaw: BigInt(tslaBalance) };
-  const gas = await readGas(rpc, ROBINHOOD_SETUP_TRANSACTIONS);
+  const gas = await readRobinhoodGas(rpc, ROBINHOOD_SETUP_TRANSACTIONS);
   const after = await readBlock(rpc, block.raw.number);
   if (after.hash !== block.hash) throw new Error('The canonical block changed during the read');
 
