@@ -24,11 +24,11 @@ ESCALATE record and the earlier #495 settlement separately.
 
 ### Hosted browser verification
 
-The live deployment reported revision `d913f743d3698e6c91f2bebdbca0579b7f1d76ab` on 6 December. Clean Chromium contexts at 1366×900 and 390×844 reached the funded desk, verified the 0.5 mmrUSDC swap, opened the recorded #495 reduction link and displayed the #530 escalation. A browser-local receipt outage exposed the retry control. The recorded decision stayed visible. [Release CI](https://github.com/r0bops/MakerMind/actions/runs/47622721800) · [Scaffold smoke test](https://github.com/r0bops/MakerMind/actions/runs/47622721706)
+On 6 December the hosted deployment reported `404ace99b7c28aec31c18098eb4246ae9231a314` before and after the browser checks. The merged template and desk also passed [release CI](https://github.com/r0bops/MakerMind/actions/runs/47628476935) and the [Scaffold HBAR smoke test](https://github.com/r0bops/MakerMind/actions/runs/47628476855). Clean Chromium contexts at 1366×900 and 390×844 reached the funded desk, verified the 0.5 mmrUSDC swap, opened the recorded #495 reduction link and displayed the #530 escalation. A browser-local receipt outage exposed the retry control. The recorded decision stayed visible. [Release CI](https://github.com/r0bops/MakerMind/actions/runs/47622721800) · [Scaffold smoke test](https://github.com/r0bops/MakerMind/actions/runs/47622721706)
 
 Repeat the check against the final revision with `node packages/dashboard/scripts/verify-release.mjs "$RELEASE_URL" "$RELEASE_SHA"`. The script reads the deployed revision before and after both browser sessions and checks the reduction on Hedera’s testnet Mirror Node.
 
-### Recording for the deployed revision
+### Recording for the earlier release
 
 The captioned, silent walkthrough of deployed revision `d913f743d3698e6c91f2bebdbca0579b7f1d76ab` runs 2:25.76. It shows the #495 settlement and HashScan receipt, the separate #530 escalation, the Robinhood testnet desk and a USDC depeg replay. The submission owner has the local H.264 file, `MakerMind-judge-d913f74.mp4`, at 1440×810. SHA-256: `af2da6cd9cf1059b9c4645ec91ebe766b84ca3fc72b143da181c40205bec7f9f`. Check the release revision before submission and refresh the recording if a different build is selected.
 
