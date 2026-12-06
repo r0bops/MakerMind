@@ -52,6 +52,19 @@ function decodeEvents(receipt, address, iface, name) {
     .map((item) => iface.parseLog(item).args);
 }
 
+export async function readRobinhoodNftCustody(tokenId, rpc = robinhoodTestnetRpc) {
+  const [network, head] = await Promise.all([rpc('eth_chainId', []), rpc('eth_getBlockByNumber', ['latest', false])]);
+  assert(BigInt(network) === robinhoodPool.chainId && head?.number && head.timestamp && /^0x[0-9a-f]{64}$/i.test(head.hash),
+    'A pinned Robinhood testnet block is required');
+  const [[owner], [liquidity]] = await Promise.all(['ownerOf', 'getPositionLiquidity'].map(method =>
+    call(rpc, robinhoodPool.manager, position, method, [tokenId], head.number)));
+  const pinned = await rpc('eth_getBlockByNumber', [head.number, false]);
+  assert(pinned?.hash === head.hash, 'Robinhood position block changed');
+  return { id: String(tokenId), network: 'eip155:46630', chainId: Number(robinhoodPool.chainId), owner: comparable(owner),
+    liquidity: String(liquidity), open: liquidity > 0n, block: String(BigInt(head.number)), blockHash: head.hash,
+    observedAt: new Date(Number(BigInt(head.timestamp)) * 1000).toISOString(), source: 'robinhood-testnet-rpc' };
+}
+
 export function decodeSlot0(word) {
   const packed = BigInt(word);
   return {

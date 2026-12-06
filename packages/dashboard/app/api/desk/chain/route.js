@@ -4,6 +4,7 @@ import { compareVenueQuotes, quoteNetworks, readSaucerswapEthQuote } from '../..
 import { assetOf } from '../../../../lib/assets.js';
 import { readFundedDataSpend } from '../../../../../decision/funded-data-spend.mjs';
 import { buildFundedDesk } from '../../../../../decision/funded-desk.mjs';
+import { readRobinhoodNftCustody } from '../../../../../decision/uniswap-v4-position.mjs';
 import { readRobinhoodPositionCached } from '../../../../../decision/robinhood-position.mjs';
 import { readSaucerswapPositionCached } from '../../../../../decision/saucerswap-position.mjs';
 import { readSepoliaPositionCached } from '../../../../../decision/sepolia-position.mjs';
@@ -14,10 +15,6 @@ const SAUCER = 'https://api.saucerswap.finance';
 const SAUCER_SITE = 'https://www.saucerswap.finance';
 const MIRROR = 'https://testnet.mirrornode.hedera.com/api/v1/topics';
 const TOPICS = { messages: '0.0.11720942', decisions: '0.0.11720113' };
-const RHC_RPC = process.env.MAKERMIND_RHC_RPC_URL ?? 'https://rpc.testnet.chain.robinhood.com';
-const POSITION_MANAGER = '0x58daec3116aae6d93017baaea7749052e8a04fa7';
-const POSITION_ID = 1102981n;
-const RHC_OWNER = '0x8eed9b6fbe43e34a683fb467ffbb7e6f82dbc4cb';
 const cache = (globalThis.__makermindChain2 ??= {});
 
 export const dynamic = 'force-dynamic';
@@ -85,24 +82,23 @@ export async function GET(request) {
     ...Object.values(TOPICS).map((topic) => settle(async () => { const [latest] = (await json(`${MIRROR}/${topic}/messages?order=desc&limit=1`)).messages;
       return { topic, at: latest ? Math.round(Number(latest.consensus_timestamp) * 1000) : null, source: 'hedera-mirror-node',
         count: latest?.sequence_number ?? 0, lastAt: latest ? Math.round(Number(latest.consensus_timestamp) * 1000) : null }; })),
-    settle(async () => { const data = `0x1efeed33${POSITION_ID.toString(16).padStart(64, '0')}`;       // getPositionLiquidity(uint256)
-      const { result } = await json(RHC_RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: POSITION_MANAGER, data }, 'latest'] }) });
-      return { id: POSITION_ID.toString(), network: 'eip155:46630', chainId: 46630, owner: RHC_OWNER, source: 'robinhood-testnet-rpc',
-        observedAt: new Date().toISOString(), liquidity: BigInt(result).toString(), open: BigInt(result) > 0n }; }),
+    settle(() => readRobinhoodNftCustody(1102981n)),
   ]);
   const at = Date.now();
   const last = cached.body ?? {};
+  const displayedPosition = position ?? (last.position && { ...last.position, stale: true });
   const merged = { at, servedAt: new Date(at).toISOString(), pool: pool ?? last.pool ?? null, messages: messages ?? last.messages ?? null,
-    decisions: decisions ?? last.decisions ?? null, position: position ?? last.position ?? null, quotes: raw,
+    decisions: decisions ?? last.decisions ?? null, position: displayedPosition ?? null, quotes: raw,
     venues: Object.keys(venues).length ? venues : null, robinhoodPosition, saucerswapPosition, sepoliaPosition, fundedDesk,
     source: {
       status: 'live', asset: asset.id, pair: asset.pair, observedAt: new Date(at).toISOString(), fetchedAt: new Date(at).toISOString(),
       networks: Object.values(raw).map(({ network }) => network).filter(Boolean).filter((value, index, list) => list.indexOf(value) === index),
       venues: Object.fromEntries(Object.entries(raw).map(([id, quote]) => [id, { network: quote.network ?? quoteNetworks[id], observedAt: quote.observedAt ?? quote.at ?? null,
         source: quote.source, stale: Boolean(quote.stale || venues[id]?.stale) }])),
-      position: position ? { network: 'eip155:46630', chainId: 46630, owner: RHC_OWNER, observedAt: position.observedAt, source: position.source } : null,
+      position: displayedPosition ? { network: displayedPosition.network, chainId: displayedPosition.chainId, owner: displayedPosition.owner,
+        observedAt: displayedPosition.observedAt, source: displayedPosition.source, stale: Boolean(displayedPosition.stale) } : null,
       robinhoodPosition: { status: robinhoodPosition?.status ?? 'unavailable', network: 'eip155:46630', chainId: 46630,
-        owner: robinhoodPosition?.owner?.observed ?? RHC_OWNER, observedAt: robinhoodPosition?.asOf?.timestamp ?? null,
+        owner: robinhoodPosition?.owner?.observed ?? null, observedAt: robinhoodPosition?.asOf?.timestamp ?? null,
         source: robinhoodPosition?.source ?? 'robinhood-position', stale: Boolean(robinhoodPosition?.stale) },
     } };
   cached.at = at; cached.body = merged;
