@@ -201,3 +201,5 @@ A restart reconciles the original Hedera transaction ID.
 Before publishing, the worker may refresh a stale market read twice in a
 one-minute window. Custody or authority failures stop the run. An unavailable
 binding or a risk veto cannot be cleared by refreshing the quote.
+
+The read-only HCS publishers support an offline preflight. Run `node packages/decision/publish-hedera-decision-hcs.mjs --check` for the recorded Hedera decision or `node packages/decision/publish-live-decision-hcs.mjs --check` for the Robinhood observation. Both proposal and risk payloads carry the scoring version, digest, full commit, and a hash of the saved decision. The preflight checks the scoring files at that Git revision and the single-message size limit. Publication time and observation time are separate.
