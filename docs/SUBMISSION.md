@@ -95,6 +95,10 @@ Record one clean take, then a backup take with the live endpoint pre-warmed (the
 5. Link the README, [LIVE_DECISION.md](LIVE_DECISION.md), the model benchmark, and the #530 escalation record and the #495 settlement receipt.
 6. Confirm the submission before 17:00 UTC and save the confirmation.
 
+### Project details · How it’s built
+
+We tuned the questions we ask the agents and the rules that turn their answers into a decision. We compared 42 votes from Jev, GPT-6 Luna Decision and Gemini Decision across 14 cases, then tested Gemini separately as the Risk Officer. In one simulated case, Gemini voted to approve a reduction but rated it only 48.1% likely to execute safely. The desk escalated the proposal because that was below its 50% threshold. [Benchmark](evidence/decision-model-benchmark.json) · [Risk Officer replay](evidence/risk-officer-escalation-2026-12-06.json)
+
 ## If the owner signs before recording
 
 1. Verify an eligible reference, a positive reduction score and an independent approval for the exact terms. Then the owner opens `/demo/funding`, arms the heartbeat and signs before expiry.

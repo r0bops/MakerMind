@@ -144,6 +144,8 @@ Two real results from 5 December 2026:
 
 Both are on the public testnet record. The desk refusing to trade on a bad price is a result we want to show. [Full write-up](docs/LIVE_DECISION.md)
 
+We benchmarked Jev, GPT-6 Luna Decision and Gemini Decision on seven historical cases and seven held-out scenarios. In one stress test, all three chose to reduce liquidity, yet each put the chance of safe execution below 35%. We used that result to check the desk’s voting rule. A safety estimate below 50% blocks execution. [Benchmark results](docs/evidence/decision-model-benchmark.json)
+
 ## Markets and venues
 
 | Venue          | Chain           | Pool | Order book | In the demo                                                 |
