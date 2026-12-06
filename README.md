@@ -9,7 +9,7 @@
 [![x402 payments](https://img.shields.io/badge/x402-HBAR%20payments-f5f5f5)](docs/X402_SIGNAL.md)
 [![HCS-10 agents](https://img.shields.io/badge/HCS--10-agent%20messaging-8259ef)](#agent-identity)
 
-**[Watch the demo video and see the showcase page](https://ethglobal.com/showcase/makermind-j5orp)** · [Verify the demo in five public records](docs/JUDGE_GUIDE.md) · [Product requirements](HACKATHON-PRD.md) · [Pitch](MakerMind_Pitch.pdf)
+**[Try the live desk](https://makermind.fullmetal.finance/)** ([wallet-free walkthrough](https://makermind.fullmetal.finance/demo)) · **[Watch the demo video and see the showcase page](https://ethglobal.com/showcase/makermind-j5orp)** · [Verify the demo in five public records](docs/JUDGE_GUIDE.md) · [Product requirements](HACKATHON-PRD.md) · [Pitch](MakerMind_Pitch.pdf)
 
 ## The pitch in one minute
 
